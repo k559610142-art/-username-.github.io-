@@ -110,7 +110,16 @@ function spendDiamonds(cost,commit){
   if(!received)entryCharacters[index]=character;
  }
 }
-window.GameEntry={buyDiamondProduct,spendDiamonds,login:loginLocally,selectSlot:selectCharacterSlot,startCreate:startCharacterCreation,create:createLocalCharacter,enter:enterSelectedCharacter,logout:logoutLocally,backToSelect:returnToSelection,saveActive:saveActiveCharacter,get state(){return window.gameFlowState},get characters(){return JSON.parse(JSON.stringify(entryCharacters))},get selectedSlot(){return entrySelectedSlot}};
+// 單機傭兵團（2026-12-09）：一次改動同帳號多個角色的存檔欄位（鑽石、傭兵點數、合約），存檔失敗就整筆還原。
+function updateEntryCharacters(mutate){
+ if(window.gameFlowState!=='playing'||!entryLoggedIn||window.LocalServerClient?.online)throw Error('請使用目前登入的角色操作。');
+ const before=entryCharacters,next=JSON.parse(JSON.stringify(entryCharacters));
+ mutate(next);
+ entryCharacters=next;
+ if(!saveActiveCharacter()){entryCharacters=before;throw Error('無法存檔，操作未完成。');}
+ return true;
+}
+window.GameEntry={buyDiamondProduct,spendDiamonds,updateCharacters:updateEntryCharacters,login:loginLocally,selectSlot:selectCharacterSlot,startCreate:startCharacterCreation,create:createLocalCharacter,enter:enterSelectedCharacter,logout:logoutLocally,backToSelect:returnToSelection,saveActive:saveActiveCharacter,get state(){return window.gameFlowState},get characters(){return JSON.parse(JSON.stringify(entryCharacters))},get selectedSlot(){return entrySelectedSlot}};
 restoreRememberedLoginAccount();
 addEventListener('pagehide',saveActiveCharacter);updateEntrySelection();setEntryScreen('login');document.querySelector('#login-submit').disabled=false;
 

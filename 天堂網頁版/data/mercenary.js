@@ -4,6 +4,114 @@
 //   跟隨＝傭兵由假人 AI 操控（fake-players.js hireBot＋npc-social.js adopt），跟著你打你正在打的怪，合約到期離開；
 //   任務＝傭兵不出現在畫面，時間到在「我的傭兵」領取經驗與金幣。
 //  點數商店：用傭兵點數換道具（商品在 mercenary-data.js）。鑽石百貨公司的錢包旁顯示傭兵點數。
+// 單機傭兵團（2026-12-09 使用者要求：正式網站沒有多人伺服器時傭兵也要能用；雲端傭兵開放後自動改走雲端）。
+//  公告板＝傭兵公會的 AI 傭兵（每天換一批，等級貼近目前角色，雇用費全歸公會）＋同帳號其他角色登記的傭兵（照多人規則：公會抽 20%，其餘鑽石和傭兵點數給那個角色）。
+//  資料：登記與占用狀態存 localStorage「lineage-merc-offline:帳號」；鑽石、點數、合約、每日免費次數寫在角色存檔（GameEntry.updateCharacters）。
+const OfflineMerc=(()=>{
+ const R=window.MERCENARY_RULES,ROLES=['騎士','妖精','法師','王族','黑妖'];
+ const NAMES=['老兵葛雷','獵人艾琳','流浪劍士','灰鷹','石盾','銀箭','夜梟','赤狐','鐵拳','白楊','霜刃','黑曜'];
+ const fail=text=>{throw Error(text);};
+ const key=()=>'lineage-merc-offline:'+(typeof entryAccount==='string'?entryAccount:'');
+ function store(){try{const s=JSON.parse(localStorage.getItem(key())||'null');return s&&typeof s==='object'?{listings:s.listings||{},busy:s.busy||{}}:{listings:{},busy:{}};}catch{return {listings:{},busy:{}};}}
+ function keep(s){try{localStorage.setItem(key(),JSON.stringify(s));}catch{fail('無法儲存傭兵資料，請允許瀏覽器的本機儲存。');}}
+ const roster=()=>window.GameEntry?.characters||[];
+ const me=()=>roster().find(c=>c?.id===window.activeCharacterId)||null;
+ const level=()=>Math.max(1,Math.min(100,window.activeCharacterLevel||me()?.level||1));
+ function seeded(seed){let s=seed>>>0||1;return ()=>{s=Math.imul(s^s>>>15,2246822507)+1013904223>>>0;return s/4294967296;};}
+ function hash(text){let h=2166136261;for(const ch of text)h=Math.imul(h^ch.codePointAt(0),16777619);return h>>>0;}
+ function weaponFor(role,lv,rand){
+  const items=window.INTERFACE_CATALOG?.items||[],bow=role==='妖精';
+  const list=items.filter(i=>i.kind==='weapon'&&Array.isArray(i.damage)&&(!i.allowed||i.allowed.includes(role))&&(['bow','singlebow'].includes(i.type)===bow)).sort((a,b)=>a.damage[1]-b.damage[1]);
+  if(!list.length)return [];
+  const at=Math.floor(Math.min(.6,lv/100*.6+rand()*.08)*(list.length-1));
+  return [{key:'weapon:'+list[at].id,slot:'weapon',enchant:Math.min(9,Math.floor(lv/12))}];
+ }
+ // 傭兵公會的 AI 傭兵：同一天、同一角色等級帶看到同一批
+ function guild(){
+  const day=R.missionDay(),lv=level(),band=Math.floor(lv/5),rand=seeded(hash(day+':'+band+':'+key())),names=NAMES.slice();
+  for(let i=names.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[names[i],names[j]]=[names[j],names[i]];}
+  return Array.from({length:8},(_,i)=>{
+   const role=ROLES[Math.floor(rand()*ROLES.length)],l=Math.max(1,Math.min(100,band*5+Math.floor(rand()*11)-3));
+   return {id:'guild:'+day+':'+band+':'+i,guild:true,owner:'guild',name:names[i]+'（公會）',role,gender:rand()<.5?0:1,level:l,
+    maxHp:40+l*14+Math.floor(rand()*l*4),maxMp:10+l*4,equipment:weaponFor(role,l,rand),hires:Math.floor(rand()*40),price:R.suggestPrice(l)+Math.floor(rand()*3)};
+  });
+ }
+ function view(id,row,now){const c=roster().find(x=>x?.id===id);return {...row.snapshot,id,owner:'self',name:(c?.name||row.snapshot.name)+'（本帳號）',price:row.price,hires:row.hires||0,updated:row.updated,busyUntil:row.busyUntil>now?row.busyUntil:0};}
+ function board(s,now){
+  const self=window.activeCharacterId;
+  const own=Object.entries(s.listings).filter(([id,row])=>id!==self&&row.busyUntil<=now&&roster().some(c=>c?.id===id)).map(([id,row])=>view(id,row,now));
+  return [...own,...guild().filter(m=>!(s.busy[m.id]>now))];
+ }
+ const activeContract=k=>!!k&&(k.mode==='follow'?k.until>Date.now():!k.claimed);
+ // 跟伺服器一樣：跟隨合約到期就清掉；順手釋放已結束合約占用的傭兵
+ function settle(s,now){
+  for(const [id,until]of Object.entries(s.busy))if(until<=now)delete s.busy[id];
+  const k=me()?.mercContract;
+  if(k&&k.mode==='follow'&&k.until<=now){window.GameEntry.updateCharacters(list=>{const c=list.find(x=>x?.id===window.activeCharacterId);if(c)c.mercContract=null;});}
+ }
+ function release(s,k){if(!k?.mercId)return;if(s.listings[k.mercId]?.hiredBy===window.activeCharacterId){s.listings[k.mercId].busyUntil=0;s.listings[k.mercId].hiredBy=null;}delete s.busy[k.mercId];}
+ function receive(itemKey,count){const [kind,id]=itemKey.split(':');if(!window.OwnedInventory?.receive(kind,Number(id),count))fail('背包空間不足或無法存檔，請整理背包後再試。');}
+ function handle(route,input){
+  if(window.gameFlowState!=='playing'||!me())fail('請先進入遊戲。');
+  const now=Date.now(),s=store();settle(s,now);
+  const c=me();
+  if(route==='/api/merc/board'){keep(s);const mine=s.listings[c.id];return {board:board(s,now),mine:mine?view(c.id,mine,now):null};}
+  if(route==='/api/merc/register'){
+   const price=Math.round(Number(input.price));if(!(price>=R.priceMin&&price<=R.priceMax))fail('價格要在 '+R.priceMin+'～'+R.priceMax+' 鑽石之間。');
+   const equipment=(window.OwnedInventory?.snapshot||[]).filter(e=>e.slot).map(({key,slot,enchant,weaponBlessing,attributeScroll,attributeRank})=>({key,slot,enchant,weaponBlessing,attributeScroll,attributeRank}));
+   const fields=['ac','meleeBonus','meleeHitBonus','rangedBonus','rangedHitBonus'],combat=input.combat;
+   const snapshot={name:c.name,role:c.role,gender:c.gender,level:level(),maxHp:Number.isSafeInteger(maxHp)?maxHp:0,maxMp:Number.isSafeInteger(maxMp)?maxMp:0,
+    equipment,weapon:equipment.find(e=>e.slot==='weapon')||null,
+    combat:combat&&fields.every(f=>Number.isSafeInteger(combat[f])&&Math.abs(combat[f])<=1000)?Object.fromEntries(fields.map(f=>[f,combat[f]])):null};
+   const old=s.listings[c.id];s.listings[c.id]={price,snapshot,hires:old?.hires||0,updated:now,busyUntil:old?.busyUntil||0,hiredBy:old?.hiredBy||null};keep(s);return {};
+  }
+  if(route==='/api/merc/withdraw'){const row=s.listings[c.id];if(row&&row.busyUntil>now)fail('傭兵正在被雇用中，合約結束後才能撤下。');delete s.listings[c.id];keep(s);return {};}
+  if(route==='/api/merc/hire'){
+   const hours=Number(input.hours);if(!R.hours.includes(hours))fail('雇用時數不正確。');
+   const mode=input.mode==='mission'?'mission':'follow',mission=mode==='mission'?R.missions.find(m=>m.id===input.missionId):null;if(mode==='mission'&&!mission)fail('請選擇任務。');
+   if(activeContract(c.mercContract))fail('你已經雇用了一名傭兵，請等合約結束或解約。');
+   const id=String(input.mercId||'');let merc,ownerId=null;
+   if(id.startsWith('guild:')){merc=guild().find(m=>m.id===id);if(!merc)fail('這名公會傭兵今天已經換班，請重新整理公告板。');if(s.busy[id]>now)fail('這名傭兵正在執行別的合約。');}
+   else{
+    const row=s.listings[id];if(!row)fail('這名傭兵已經撤下。');if(id===c.id)fail('不能雇用自己的角色。');if(row.busyUntil>now)fail('這名傭兵已被雇用，請選別的傭兵。');
+    if(!roster().some(x=>x?.id===id)){delete s.listings[id];keep(s);fail('傭兵角色已不存在。');}
+    merc={...row.snapshot,price:row.price};ownerId=id;
+   }
+   const used=R.freeMissionsUsed(c.mercMissionDaily,now),payWithToken=!!mission&&used>=R.freeMissions;
+   if(mission&&payWithToken!==(input.useToken===true))fail(payWithToken?'每日免令牌額度已用完，請選擇使用傭兵令牌。':'今日仍有免令牌接取額度，請選擇接取任務。');
+   const cost=payWithToken?0:merc.price*hours,fee=ownerId?Math.floor(cost*R.feeRate):cost,balance=c.diamonds||0;if(balance<cost)fail('鑽石不足，需要 '+cost+' 鑽石。');
+   if(payWithToken){
+    const next=OwnedInventory.snapshot;if(!DBGameRules.takeItem(next,R.missionTokenKey,1))fail('每日 '+R.freeMissions+' 次免費接取已用完，需要 1 枚傭兵任務令牌。');
+    if(!OwnedInventory.applyChange(next))fail('無法扣除傭兵任務令牌，請稍後再試。');
+   }
+   const points=R.points(hours),snap={name:merc.name,role:merc.role,gender:merc.gender,level:merc.level,maxHp:merc.maxHp,maxMp:merc.maxMp,equipment:merc.equipment||[],weapon:merc.weapon||null,combat:merc.combat||null};
+   const contract={id:(crypto.randomUUID?.()||now.toString(36)+Math.random().toString(36).slice(2)),mercId:id,...snap,mode,missionId:mission?.id||null,hours,cost,start:now,until:now+hours*3600000,claimed:false};
+   window.GameEntry.updateCharacters(list=>{
+    const self=list.find(x=>x?.id===c.id);self.diamonds=balance-cost;self.mercContract=contract;
+    if(mission&&!payWithToken)self.mercMissionDaily={day:R.missionDay(now),used:used+1};
+    const owner=ownerId&&list.find(x=>x?.id===ownerId);if(owner){owner.diamonds=(owner.diamonds||0)+cost-fee;owner.mercPoints=(owner.mercPoints||0)+points;}
+   });
+   if(ownerId){s.listings[ownerId].busyUntil=contract.until;s.listings[ownerId].hiredBy=c.id;s.listings[ownerId].hires=(s.listings[ownerId].hires||0)+1;
+    window.GameChat?.say('你的角色 '+contract.name+' 被 '+c.name+' 雇用 '+hours+' 小時：收入 '+(cost-fee)+' 鑽石（公會手續費 '+fee+'），傭兵點數 +'+points+'。','system');}
+   else s.busy[id]=contract.until;
+   keep(s);return {contract};
+  }
+  if(route==='/api/merc/dismiss'){const k=c.mercContract;if(!k)fail('目前沒有雇用傭兵。');release(s,k);window.GameEntry.updateCharacters(list=>{list.find(x=>x?.id===c.id).mercContract=null;});keep(s);return {};}
+  if(route==='/api/merc/claim'){
+   const k=c.mercContract;if(!k||k.mode!=='mission'||k.claimed)fail('沒有可領取的任務。');if(k.until>now)fail('任務尚未完成。');
+   const reward=R.missionReward(k.level,k.hours,k.missionId);if(reward.gold)receive('etcitem:40308',reward.gold);
+   release(s,k);window.GameEntry.updateCharacters(list=>{list.find(x=>x?.id===c.id).mercContract=null;});keep(s);return {reward};
+  }
+  if(route==='/api/merc/shop'){
+   const item=R.shop.find(x=>x.id===input.itemId);if(!item)fail('商品不存在。');const points=c.mercPoints||0;if(points<item.cost)fail('傭兵點數不足。');
+   receive(item.key,item.count);window.GameEntry.updateCharacters(list=>{list.find(x=>x?.id===c.id).mercPoints=points-item.cost;});return {};
+  }
+  fail('未知的傭兵操作。');
+ }
+ const run=async(route,data={})=>handle(route,data);
+ return {offline:true,call:run,act:run};
+})();
+
 const Mercenary=(()=>{
  const R=window.MERCENARY_RULES,el=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls||'';if(text!==undefined)n.textContent=text;return n;};
  const button=(text,fn)=>{const b=el('button','dc-button',text);b.type='button';b.onclick=fn;return b;};
@@ -15,6 +123,9 @@ const Mercenary=(()=>{
  const me=()=>window.GameEntry?.characters.find(c=>c?.id===window.activeCharacterId)||null;
  const contract=()=>cloudEconomy()?(cloudOwner===window.activeCharacterId?cloudBoard?.contract||null:null):me()?.mercContract||null;
  const online=()=>!!window.LocalServerClient?.online;
+ // 沒有本機多人伺服器、雲端傭兵也沒開時，改用瀏覽器內的單機傭兵團（OfflineMerc，規則照 local-test-server.cjs 的 /api/merc/*）。
+ const api=()=>online()?window.LocalServerClient:OfflineMerc;
+ const ready=()=>online()||window.gameFlowState==='playing';
  const fmtTime=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000);return (h?h+' 小時 ':'')+(h||m?m+' 分 ':'')+(h?'':s+' 秒');};
  const itemOf=key=>INTERFACE_CATALOG.items.find(i=>i.kind+':'+i.id===key);
  function close(){generation++;armed=null;win?.remove();win=null;}
@@ -27,9 +138,10 @@ const Mercenary=(()=>{
   const body=el('div','dc-body merc-body');win.append(body);
   if(tab===3&&cloudEconomy())cloudShopView(body);
   else if(cloudEconomy())cloudMercView(body);
-  else if(tab===4)missionView(body);
-  else if(!online())body.append(el('div','dc-empty','傭兵團需要登入本機多人伺服器：其他玩家上傳的傭兵、鑽石與傭兵點數都由伺服器保管。'));
-  else [boardView,registerView,contractView,shopView][tab](body);
+  else{
+   if(!online())body.append(el('p','dc-muted merc-offline','單機模式：公告板有傭兵公會的 AI 傭兵（每天換一批）和你帳號裡已登記的其他角色。多人傭兵開放後會自動切換。'));
+   [boardView,registerView,contractView,shopView,missionView][tab](body);
+  }
   const status=el('p','dc-notice',notice);status.setAttribute('role','status');win.append(status);
  }
  function applyCloudContract(result){
@@ -162,7 +274,8 @@ const Mercenary=(()=>{
  }
  function registerView(body){
   const c=me();if(!c)return;
-  body.append(el('p','dc-muted','把目前角色的資料（職業、等級、HP、武器）上傳到傭兵公告板。被雇用時由 AI 操控你的角色分身，你不用在線；雇主付的鑽石（扣除 '+Math.round(R.feeRate*100)+'% 手續費）和公會發的傭兵點數會直接進你的角色，信件會通知你。'));
+  body.append(el('p','dc-muted',online()?'把目前角色的資料（職業、等級、HP、武器）上傳到傭兵公告板。被雇用時由 AI 操控你的角色分身，你不用在線；雇主付的鑽石（扣除 '+Math.round(R.feeRate*100)+'% 手續費）和公會發的傭兵點數會直接進你的角色，信件會通知你。'
+   :'單機模式：登記後，同帳號的其他角色可以在公告板雇用這個角色的分身。雇主付的鑽石（扣除 '+Math.round(R.feeRate*100)+'% 手續費）和公會發的傭兵點數會直接進這個角色。多人傭兵開放後，請再登記一次才會出現在其他玩家的公告板。'));
   const box=el('div','merc-register');
   box.append(el('p','merc-meta','目前角色：'+c.name+'｜'+c.role+'｜Lv.'+(window.activeCharacterLevel||c.level||1)));
   if(mine)box.append(el('p','merc-meta','已登記：每小時 💎 '+mine.price+'｜等級 '+mine.level+'｜被雇用 '+mine.hires+' 次'),...(mine.busyUntil?[el('p','merc-meta','目前被雇用中（合約到 '+new Date(mine.busyUntil).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'），期間不會出現在公告板，也不能撤下。')]:[]));else if(board)box.append(el('p','merc-meta','尚未登記傭兵。'));
@@ -200,18 +313,17 @@ const Mercenary=(()=>{
   const needsToken=()=>freeLeft()<=0;
   const payment=(merc,hours)=>needsToken()?'傭兵任務令牌 ×1':merc?'💎 '+merc.price*hours:'依傭兵與派遣時數計算';
   body.append(el('h2','','可接傭兵任務'),el('p','dc-muted','每天前 '+R.freeMissions+' 次接取免令牌，臺灣時間 05:00 重置。額外接取每次只消耗 1 枚傭兵任務令牌。完成後可在「我的傭兵」領獎。'));
-  if(!online())body.append(el('p','dc-muted','登入本機多人伺服器後即可選擇傭兵並接取任務。'));
   if(active){body.append(el('p','merc-meta','目前已有傭兵合約，完成或解約後才能接取下一個任務。'));if(k.mode==='mission')contractView(body);}
   const grid=el('div','dc-products merc-grid merc-missions');
   for(const mission of R.missions){
    const card=el('article','dc-product merc-card'),merc=el('select','merc-select'),hours=el('select','merc-select');merc.setAttribute('aria-label',mission.name+'的傭兵');hours.setAttribute('aria-label',mission.name+'的任務時數');
    for(const m of board||[]){const opt=el('option','',m.name+'｜Lv.'+m.level+'｜💎'+m.price+'/小時');opt.value=m.id;merc.append(opt);}
-   if(!merc.options.length){const opt=el('option','',online()?(board?'目前沒有可雇用傭兵':'載入傭兵中…'):'登入後選擇傭兵');opt.value='';merc.append(opt);}
+   if(!merc.options.length){const opt=el('option','',ready()?(board?'目前沒有可雇用傭兵':'載入傭兵中…'):'登入後選擇傭兵');opt.value='';merc.append(opt);}
    for(const h of R.hours){const opt=el('option','',h+' 小時');opt.value=h;hours.append(opt);}
    const reward=el('p','merc-meta'),cost=el('p','merc-cost'),reason=el('p','merc-meta');
    const selected=()=>board?.find(m=>String(m.id)===merc.value);
    const enoughDiamonds=(m,h)=>(me()?.diamonds||0)>=m.price*h;
-   const canTake=useToken=>online()&&!busy&&!active&&!!selected()&&needsToken()===useToken&&(useToken?tokens()>0:enoughDiamonds(selected(),Number(hours.value)));
+   const canTake=useToken=>ready()&&!busy&&!active&&!!selected()&&needsToken()===useToken&&(useToken?tokens()>0:enoughDiamonds(selected(),Number(hours.value)));
    function accept(useToken){
     if(!canTake(useToken)){sync();return;}
     const m=selected(),h=Number(hours.value),key='mission:'+mission.id+':'+m.id+':'+h+':'+useToken;
@@ -229,7 +341,7 @@ const Mercenary=(()=>{
    const actions=el('div','merc-mission-actions');actions.append(take,useTokenButton);
    const sync=()=>{armed=null;take.textContent='接取任務';useTokenButton.textContent='使用傭兵令牌';const m=selected(),h=Number(hours.value);if(m){const r=R.missionReward(m.level,h,mission.id);reward.textContent='獎勵：經驗 +'+r.experience.toLocaleString()+'、金幣 +'+r.gold.toLocaleString();}else reward.textContent='獎勵依傭兵等級與派遣時數計算';
     cost.textContent='費用：'+payment(m,h);
-    reason.textContent=!online()?'需登入多人伺服器':active?'已有進行中的傭兵合約':!m?(board?'目前沒有可雇用傭兵':'正在載入傭兵'):needsToken()?(tokens()>0?'可額外接取｜持有令牌 '+tokens()+' 枚':'免費接取已用完，缺少傭兵任務令牌'):!enoughDiamonds(m,h)?'鑽石不足':'今日免費接取剩餘 '+freeLeft()+'／'+R.freeMissions+' 次';take.disabled=!canTake(false);useTokenButton.disabled=!canTake(true);merc.disabled=hours.disabled=!online()||busy||active;};
+    reason.textContent=!ready()?'請先進入遊戲':active?'已有進行中的傭兵合約':!m?(board?'目前沒有可雇用傭兵':'正在載入傭兵'):needsToken()?(tokens()>0?'可額外接取｜持有令牌 '+tokens()+' 枚':'免費接取已用完，缺少傭兵任務令牌'):!enoughDiamonds(m,h)?'鑽石不足':'今日免費接取剩餘 '+freeLeft()+'／'+R.freeMissions+' 次';take.disabled=!canTake(false);useTokenButton.disabled=!canTake(true);merc.disabled=hours.disabled=!ready()||busy||active;};
    merc.onchange=hours.onchange=sync;sync();card.append(el('h3','',mission.name),el('p','merc-meta',mission.note),merc,hours,reward,cost,reason,actions);grid.append(card);
   }
   body.append(grid);
@@ -242,11 +354,11 @@ const Mercenary=(()=>{
    card.append(img,el('h3','',(item?.name||s.key)+' × '+s.count),el('span','dc-price','⚔ '+s.cost+' 點'),buy);grid.append(card);}
   body.append(grid);
  }
- async function load(){if(!online()||window.gameFlowState!=='playing')return;const token=generation;try{const r=await LocalServerClient.call('/api/merc/board');if(win&&token===generation){board=r.board;mine=r.mine;render();}}catch(e){if(win&&token===generation){notice=e.message;board=[];render();}}}
- async function run(route,data,ok,reload=false){if(busy)return;busy=true;render();try{await LocalServerClient.act(route,data);notice=ok;}catch(e){notice=e.message;}finally{busy=false;}reopen();if(reload||tab===0||tab===4)load();}
+ async function load(){if(cloudEconomy()||window.gameFlowState!=='playing')return;const token=generation;try{const r=await api().call('/api/merc/board');if(win&&token===generation){board=r.board;mine=r.mine;render();}}catch(e){if(win&&token===generation){notice=e.message;board=[];render();}}}
+ async function run(route,data,ok,reload=false){if(busy)return;busy=true;render();try{await api().act(route,data);notice=ok;}catch(e){notice=e.message;}finally{busy=false;}reopen();if(reload||tab===0||tab===4)load();}
  // act() 會重新安裝存檔並重進遊戲，視窗要重新掛回畫面
  function reopen(){if(window.gameFlowState!=='playing'){close();return;}if(!win||!document.body.contains(win)){win=null;open(tab,true);}else render();}
- async function claimReward(){if(busy)return;busy=true;render();try{const r=await LocalServerClient.act('/api/merc/claim',{});const reward=r.reward||{experience:0,gold:0};if(reward.experience&&window.OwnedInventory)OwnedInventory.reward(reward.experience,[]);notice='任務完成：經驗 +'+reward.experience.toLocaleString()+'、金幣 +'+reward.gold.toLocaleString()+'。';window.GameChat?.say('傭兵任務完成，獲得經驗 '+reward.experience.toLocaleString()+'、金幣 '+reward.gold.toLocaleString()+'。','system');}catch(e){notice=e.message;}finally{busy=false;}reopen();}
+ async function claimReward(){if(busy)return;busy=true;render();try{const r=await api().act('/api/merc/claim',{});const reward=r.reward||{experience:0,gold:0};if(reward.experience&&window.OwnedInventory)OwnedInventory.reward(reward.experience,[]);notice='任務完成：經驗 +'+reward.experience.toLocaleString()+'、金幣 +'+reward.gold.toLocaleString()+'。';window.GameChat?.say('傭兵任務完成，獲得經驗 '+reward.experience.toLocaleString()+'、金幣 '+reward.gold.toLocaleString()+'。','system');}catch(e){notice=e.message;}finally{busy=false;}reopen();}
  function open(startTab=0,keepNotice=false){if(window.gameFlowState!=='playing')return;tab=startTab;if(!keepNotice)notice='';generation++;armed=null;
   if(!win){win=el('section','diamond-commerce mercenary-window');win.setAttribute('role','dialog');win.setAttribute('aria-label','傭兵團');document.querySelector('.game').append(win);}
   cloudPoints=null;render();win.querySelector('.dc-close')?.focus();if(tab===3&&cloudEconomy())loadCloudPoints();else if(tab<2||tab===4)load();}

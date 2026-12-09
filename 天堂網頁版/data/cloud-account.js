@@ -60,26 +60,72 @@ const TmCloud=(()=>{
   const values=['mapId','x','y','hp','mp','maxHp','maxMp'];
   if(!character||!values.every(key=>Number.isSafeInteger(character[key])&&character[key]>=0))return null;
   const {level,maxHp,maxMp}=character.vitalGrowth||{};
+  // 2026-12-09 修正：伺服器拒收 hp＞maxHp、mp＞maxMp 或超過 7 位數的座標狀態（TM_FORMAT），
+  //  卸下加血裝備、變身結束等情況存到的 hp 可能暫時高於上限，整個帳號就會一直「同步失敗」而無法登入。
+  const cap=value=>Math.min(9999999,value);
+  const fixed=Object.fromEntries(values.map(key=>[key,cap(character[key])]));
+  fixed.hp=Math.min(fixed.hp,fixed.maxHp);fixed.mp=Math.min(fixed.mp,fixed.maxMp);
   return {
-   ...Object.fromEntries(values.map(key=>[key,character[key]])),
+   ...fixed,
    vitalGrowth:Number.isInteger(level)?{level,maxHp,maxMp}:null,
    statAllocations:(character.statAllocations||[]).map(({key,level})=>({key,level})),
    elixirStats:(character.elixirStats||[]).map(({key,level})=>({key,level}))
   };
  }
  const checkpointStamp=character=>JSON.stringify(checkpointOf(character));
+ // 2026-12-09 修正角色遺失：
+ //  舊版 install 只照雲端名冊重建本機存檔，名冊還沒上傳成功（斷線、登入過期、衝突）的新角色會被直接覆蓋掉；
+ //  本機存檔讀取失敗時還會用空白倉庫覆蓋原檔。現在：
+ //  ① 記住雲端確認過的角色 ID；本機有、雲端沒有、也從沒被雲端確認過的角色＝尚未上傳，保留並重新上傳。
+ //  ② 雲端確認過卻不在名冊（另一台裝置刪除）或放不回欄位的角色，整筆存進備份，不直接丟掉。
+ //  ③ 本機存檔讀不出來時中止登入，不覆蓋原檔。
+ const knownKey=key=>'lineage-cloud-roster-known:'+key;
+ const backupKey=key=>'lineage-cloud-roster-backup:'+key;
+ function knownIds(key){try{const ids=JSON.parse(localStorage.getItem(knownKey(key))||'null');return Array.isArray(ids)?new Set(ids):null;}catch{return null;}}
+ function rememberIds(key,roster){try{localStorage.setItem(knownKey(key),JSON.stringify(roster.filter(Boolean).map(c=>c.id)));}catch{}}
+ function backupCharacters(key,rows){
+  if(!rows.length)return;
+  try{
+   const list=JSON.parse(localStorage.getItem(backupKey(key))||'[]');
+   for(const row of rows)list.push({savedAt:new Date().toISOString(),character:row});
+   localStorage.setItem(backupKey(key),JSON.stringify(list.slice(-20)));
+  }catch{}
+ }
+ // 本機沒有存檔、只用新手資料補出來的角色。帶著它們的資產快照不能用目前版本號覆蓋雲端，否則雲端裝備會被新手背包蓋掉。
+ const starterIds=new Set();
  function install(state){
   const key=accountKey(),roster=state.characters||empty();
   let cached=empty(),warehouse=[];
-  try{cached=CharacterStore.load(key);warehouse=CharacterStore.warehouse(key);}catch{}
+  try{cached=CharacterStore.load(key);warehouse=CharacterStore.warehouse(key);}
+  catch(error){
+   if(localStorage.getItem('lineage-web-characters-v1:'+encodeURIComponent(key))!==null)
+    throw Error('本機角色存檔讀取失敗，已停止同步以免覆蓋。請回報作者，不要清除瀏覽器資料。');
+  }
   const characters=roster.map(c=>{
    if(!c)return null;
    const match=cached.find(row=>row?.id===c.id);
+   if(!match)starterIds.add(c.id);
    return match?{...match,...c}:starter(c);
   });
+  const known=knownIds(key),lost=[];let kept=0;
+  cached.forEach((row,slot)=>{
+   if(!row||characters.some(c=>c?.id===row.id))return;
+   const deletedElsewhere=known?.has(row.id);
+   const nameTaken=characters.some(c=>c&&c.name.toLocaleLowerCase()===row.name.toLocaleLowerCase());
+   const target=characters[slot]===null?slot:characters.indexOf(null);
+   if(deletedElsewhere||nameTaken||target<0){lost.push(row);return;}
+   characters[target]=row;kept++;
+  });
+  backupCharacters(key,lost);
   const saved=prevSave(key,characters,warehouse);
   revision=Number(state.revision)||0;
-  acknowledged=JSON.stringify(rosterOf(saved));
+  rememberIds(key,roster);
+  acknowledged=JSON.stringify(rosterOf(roster));
+  const local=rosterOf(saved),serialized=JSON.stringify(local);
+  pending=serialized!==acknowledged?{roster:local,serialized}:null;
+  if(pending){clearTimeout(timer);timer=setTimeout(()=>flush().catch(()=>{}),0);}
+  if(kept)selectionMessage('有 '+kept+' 個角色尚未同步到雲端，正在重新上傳。');
+  else if(lost.length)selectionMessage('有 '+lost.length+' 個角色已不在雲端名冊，本機資料已另存備份。');
   if(entryAccount===key){
    entryCharacters=saved;
    if(window.gameFlowState==='selection'){entrySelectedSlot=-1;updateEntrySelection();}
@@ -135,7 +181,10 @@ const TmCloud=(()=>{
   if(!force&&assetBaseline===sent)return;
   const revisionKey='lineage-cloud-assets-revision:'+key;
   const previous=localStorage.getItem(revisionKey);
-  const data=await rpc('tm_sync_beta_account_assets',{p_revision:previous===null?null:Number(previous),p_snapshot:payload});
+  const placeholder=Object.keys(payload.characters).some(id=>starterIds.has(id));
+  // 有補出來的新手角色時不帶版本號：雲端已有資料就回傳雲端版本（conflict）並讀回，不會被新手背包覆蓋。
+  const data=await rpc('tm_sync_beta_account_assets',{p_revision:previous===null||placeholder?null:Number(previous),p_snapshot:payload});
+  if(placeholder)starterIds.clear();
   if(!user||accountKey()!==key)return;
   const rows=CharacterStore.load(key),latest=accountAssets(key,rows);
   const changed=JSON.stringify(latest)!==sent;
@@ -187,17 +236,20 @@ const TmCloud=(()=>{
    try{
     revision=Number(await rpc('tm_save_roster',{p_revision:revision,p_characters:send.roster}));
     acknowledged=send.serialized;
+    rememberIds(accountKey(),send.roster);
     selectionMessage('角色名冊已同步。');
    }catch(error){
     pending??=send;
     if(String(error.message).includes('TM_CONFLICT')){
      const latest=await rpc('tm_load_roster');
-     install(latest);
      pending=null;
-     selectionMessage('另一個裝置已更新角色名冊，已載入最新資料。');
+     install(latest); // 本機尚未上傳的角色會保留並重新排入上傳（install 會設定 pending）
+     if(!pending)selectionMessage('另一個裝置已更新角色名冊，已載入最新資料。');
      return;
     }
     selectionMessage('角色名冊尚未同步，請確認網路後重試。');
+    // 失敗後自動重試，不必等玩家下一次操作
+    clearTimeout(timer);timer=setTimeout(()=>flush().catch(()=>{}),15000);
     throw error;
    }
   })();
@@ -308,11 +360,14 @@ const TmCloud=(()=>{
   user=account;
   try{
    install(await rpc('tm_load_roster'));
+   // 先把保留下來的未同步角色上傳；名冊沒有的角色，經驗與資產同步都會被伺服器拒絕（TM_CHARACTER）。
+   if(pending){clearTimeout(timer);await flushRoster();}
+   // 經驗／位置或資產同步失敗時仍讓玩家看到角色名冊；進入角色前（enterAfterSync）會再同步一次，失敗才擋。
    if(progressEnabled){
     for(const character of CharacterStore.load(accountKey()))if(character)progressQueue.add(character.id);
-    await flushProgress();
+    await flushProgress().catch(()=>{selectionMessage('部分角色進度尚未同步，進入遊戲前會再試一次。');});
    }
-   if(assetsEnabled)await flushAssets(true);
+   if(assetsEnabled)await flushAssets(true).catch(()=>{selectionMessage('裝備與背包尚未同步，進入遊戲前會再試一次。');});
    if(document.querySelector('#login-remember')?.checked){try{localStorage.setItem(rememberedLoginAccountKey,email);}catch{}}
    if(!enterLoginAccount(accountKey()))throw Error('無法開啟角色名冊。');
   }catch(error){
@@ -332,7 +387,7 @@ const TmCloud=(()=>{
    await flush();
    const {error}=await (await sdk()).auth.signOut({scope:'local'});
    if(error)throw error;
-   user=null;revision=0;acknowledged='';progressQueue.clear();assetBaseline=null;
+   user=null;revision=0;acknowledged='';pending=null;progressQueue.clear();assetBaseline=null;starterIds.clear();
    return prevLogout();
   }catch{window.toast?.('操作未完成，請確認網路後再登出。');}
   finally{authBusy=false;}
