@@ -165,6 +165,7 @@ const NpcSocial=(()=>{
   if(b.step||b.action&&time<b.action.end)return true;
   if(CharacterActions.dead)return true;
   const f=b.fp;
+  if(recoverMercMana(b,time))return true;
   const valid=t=>t?.hp&&!t.spawn.ally&&!t.spawn.resident&&(t.spawn.mapId||0)===map()&&
    !combatSafe(t,worldX,worldY)&&!combatSafe(t,b.x,b.y)&&!combatSafe(t,t.x,t.y)&&distance(t,player())<=16&&
    (!t.spawn.bot||FakePlayers.canPartyAttack(t));
@@ -177,7 +178,8 @@ const NpcSocial=(()=>{
   f.partyTarget=target;
   if(target){
    window.FakePlayers?.usePartySpeedPotions?.(b,time);
-   const reach=b.spawn.npc.ranged||1;
+   const skill=target.spawn.bot?null:mercAttackSkill(b,target,time);
+   const reach=skill?mercSkillRange(b,skill):b.spawn.npc.ranged||1;
    if(distance(b,target)>reach||!IslandCombat.clearShot(b.x,b.y,target.x,target.y)){
     if(approach(b,target,time,stepToward))return true;
     blocked.set(target,time+1500);f.partyTarget=null;
@@ -187,10 +189,12 @@ const NpcSocial=(()=>{
    if(time<(b.fp.ready||0))return true;
    const speed=window.FakePlayers?.partySpeedFactor?.(b,time)??1;
    const duration=b.fp.look.attackMs*speed,teamOwner=owner,teamMap=map();b.fp.ready=time+duration+200*speed;
+   if(skill)payMercSkill(b,skill,time);
    const dx=Math.sign(target.x-b.x),dy=Math.sign(target.y-b.y),heading=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]].findIndex(([x,y])=>x===dx&&y===dy);if(heading>=0)b.heading=heading;
-   b.action={clip:'attack',start:time,end:time+duration};
+   b.action={clip:skill&&skill.id!==132?'skill':'attack',start:time,end:time+duration};
    setTimeout(()=>{
     if(owner!==teamOwner||window.activeCharacterId!==teamOwner||map()!==teamMap||!party.has(b)||!usable(b)||b.fp.retreatUntil||CharacterActions.dead||!valid(target)||distance(b,target)>reach||!IslandCombat.clearShot(b.x,b.y,target.x,target.y))return;
+    if(skill){hitWithMercSkill(b,target,skill);return;}
     const amount=FakePlayers.attackDamage(b,target);
     if(!amount){target.rangedMissUntil=now()+650;return;}
     if(target.spawn.bot)FakePlayers.partyHit(target,window.ClassBuffs?.allyOut?.(b,amount)??amount);
@@ -198,6 +202,62 @@ const NpcSocial=(()=>{
    },duration*.45);return true;
   }
   if(distance(b,player())>3)stepToward(b,worldX,worldY,time);return true;
+ }
+ function mercSkillRange(b,skill){return skill.id===132?b.spawn.npc.ranged:skill.range>0?skill.range:10;}
+ function mercSkillReady(b,skill,time){
+  const m=b.fp.mercMagic;
+  return !skill.material&&!skill.materialCount&&m.mp>=skill.mp&&
+   (!skill.hp||b.hp-skill.hp>=Math.max(1,b.spawn.npc.hp*.55))&&!(time<m.cooldowns.get(skill.id));
+ }
+ function payMercSkill(b,skill,time){
+  const m=b.fp.mercMagic;
+  m.mp-=skill.mp||0;b.hp-=skill.hp||0;
+  m.cooldowns.set(skill.id,time+Math.max(skill.reuse||0,1500));
+ }
+ function recoverMercMana(b,time){
+  const m=b.fp.mercMagic;
+  if(!m?.skills.length||!b.spawn.npc.mp||time<m.mpRecoveryAt)return;
+  m.mpRecoveryAt=time+5000;
+  m.mp=Math.min(b.spawn.npc.mp,m.mp+1);
+  if(m.role!=='妖精'||m.mp>b.spawn.npc.mp*.35||time<(b.fp.ready||0))return;
+  const skill=[146,130].map(id=>m.skills.find(s=>s.id===id)).find(s=>s&&mercSkillReady(b,s,time));
+  if(!skill)return;
+  payMercSkill(b,skill,time);
+  m.mp=Math.min(b.spawn.npc.mp,m.mp+(skill.id===146?15:2));
+  b.fp.ready=time+500;b.action={clip:'skill',start:time,end:time+500};
+  if(skill.gfx)IslandMonsters.playEffect(skill.gfx,b.x,b.y,time,{follow:b});
+  return true;
+ }
+ function mercAttackSkill(b,target,time){
+  const m=b.fp.mercMagic;
+  if(!m)return null;
+  const triple=m.skills.find(s=>s.id===132);
+  if(m.role==='妖精'&&b.spawn.npc.ranged>1&&triple&&mercSkillReady(b,triple,time))return triple;
+  const score=s=>(s.damage[0]||0)+((s.damage[1]||0)+1)*(s.damage[2]||0)/2;
+  return m.skills.filter(s=>s.target==='attack'&&s.damage?.some(Boolean)&&mercSkillReady(b,s,time)&&distance(b,target)<=mercSkillRange(b,s))
+   .sort((a,b)=>score(b)-score(a)||a.id-b.id)[0]||null;
+ }
+ function hitWithMercSkill(b,target,skill){
+  if(skill.id===132){
+   for(let i=0;i<3&&target.hp;i++){
+    const time=now();
+    FakePlayers.shoot(b,target,time+i*65,'bow');
+    const damage=FakePlayers.attackDamage(b,target);
+    if(damage)IslandMonsters.botHit(target,damage,{party:true,attacker:b});
+    else target.rangedMissUntil=time+650;
+   }
+   return;
+  }
+  if(skill.gfx)IslandMonsters.playEffect(skill.gfx,target.x,target.y,now(),{follow:target});
+  const npc=target.spawn.npc,magic=window.PlayerAbilityRules;
+  const power=magic.intelligencePower(b.fp.mercMagic.intelligence);
+  const hit=Math.max(5,Math.min(95,85+b.spawn.npc.level-npc.level+2*power-(npc.mr||0)/2));
+  if(Math.random()*100>=hit){target.rangedMissUntil=now()+650;return;}
+  const [base,sides,dice]=skill.damage;
+  let raw=base||0;
+  for(let i=0;i<dice;i++)raw+=1+Math.floor(Math.random()*Math.max(1,sides));
+  const damage=Math.max(0,Math.floor(raw*(1+power*.05)*magic.mrFactor(npc.mr||0)*magic.elementalFactor(skill,npc.elements)));
+  if(damage)IslandMonsters.botHit(target,damage,{party:true,attacker:b});
  }
  function tick(){
   if(!checkOwner())return;

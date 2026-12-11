@@ -141,6 +141,10 @@ const FakePlayers=(()=>{
   const mob={spawn:{bot:true,mapId:window.activeMapId||0,npc,heading:ri(0,7),respawn:[0,0]},region:[x-50,y-50,x+50,y+50],x,y,homeX:x,homeY:y,hp:npc.hp,heading:ri(0,7),rest:0,phase:Math.random()*1800,step:null,
    fp:{look,red:false,clan:'傭兵團',state:'hunt',think:0,chatAt:movementTime()+rnd(30000,90000),ready:0,target:null,since:movementTime(),pk:false,pkCd:Infinity,merc:spec.id}};
   mob.fp.combatProfile={quality:Math.min(.98,lv/90),gear,weapon,attack,mercCombat:spec.combat};
+  const learned=Array.isArray(spec.learnedSkills)?spec.learnedSkills:[];
+  const skills=[...new Set(learned)].map(id=>playerSkillData.skills[id]).filter(Boolean);
+  mob.fp.mercMagic={role:spec.role,mp:npc.mp,intelligence:spec.intelligence??spec.stats?.int??10,
+   mpRecoveryAt:movementTime()+5000,cooldowns:new Map(),skills};
   preloadLook(look);IslandMonsters.addAlly(mob);return mob;}
  const preloaded=new Set();
  function preloadLook(look){if(preloaded.has(look.id))return;preloaded.add(look.id);const files=new Set();for(const list of Object.values(islandMonsterFrames[look.id]||{}))for(const f of list)files.add(f[0]);IslandMonsters.preload([...files]);}
@@ -574,5 +578,5 @@ const FakePlayers=(()=>{
   const reply=whisperReply(b,text);if(reply)setTimeout(()=>window.GameChat?.say('[密語] '+to+'：'+reply,'whisper'),rnd(1500,4000));});
  function setEnabled(on){enabled=!!on;maintain();}
  function setRed(on){redOn=!!on;maintain();}
- return {hireBot,canFight,canPartyAttack,partyHit,combatProfile,attackDamage,partyPotion,usePartySpeedPotions,partySpeedFactor,canAttack,update,label,hurt,monsterHurt,drawShots,openStall,get stalls(){stallInit();return stalls;},sampleStall:()=>genStall().items.map(i=>itemById.get(i.id)?.name),setRed,get redOn(){return redOn;},get count(){return bots().length;},get enabled(){return enabled;},setEnabled,looks};
+ return {hireBot,shoot,canFight,canPartyAttack,partyHit,combatProfile,attackDamage,partyPotion,usePartySpeedPotions,partySpeedFactor,canAttack,update,label,hurt,monsterHurt,drawShots,openStall,get stalls(){stallInit();return stalls;},sampleStall:()=>genStall().items.map(i=>itemById.get(i.id)?.name),setRed,get redOn(){return redOn;},get count(){return bots().length;},get enabled(){return enabled;},setEnabled,looks};
 })();window.FakePlayers=FakePlayers;

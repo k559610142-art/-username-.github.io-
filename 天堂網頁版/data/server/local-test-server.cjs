@@ -439,6 +439,7 @@ function createGameServer(options={}){
        const snap={name:c.name,role:c.role,gender:c.gender,level:int(c.level||1,1,100),
         maxHp:Number.isSafeInteger(c.maxHp)?c.maxHp:0,maxMp:Number.isSafeInteger(c.maxMp)?c.maxMp:0,
         stats:c.stats,statAllocations:c.statAllocations,elixirStats:c.elixirStats,equipment,
+        learnedSkills:c.skills?.ids||[],
         weapon:equipment.find(e=>e.slot==='weapon')||null,
         combat:combat&&fields.every(key=>Number.isSafeInteger(combat[key])&&Math.abs(combat[key])<=1000)
          ?Object.fromEntries(fields.map(key=>[key,combat[key]])):null};

@@ -814,6 +814,7 @@ const TmCloud=(()=>{
  function getMyMercRegistration(){return cloudMercRpc('tm_get_my_merc_registration');}
  async function registerMerc(captureSnapshot){
   const account=accountKey(),id=window.activeCharacterId;
+  linkedSkills.add(account+':'+id);
   if(!saveActiveCharacter())throw Error('請先同步角色與裝備。');
   await flush();
   if(accountKey()!==account||window.activeCharacterId!==id)throw Error('角色已變更，請重新操作。');
