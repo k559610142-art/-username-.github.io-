@@ -102,16 +102,17 @@ window.TransformCards = (() => {
     return {success, reward};
   }
   function speedPct(card, label) {
-    for (const effect of card?.fx || []) { const m = new RegExp('^' + label + ' \\+(\\d+)%').exec(effect); if (m) return Number(m[1]); }
-    return 0;
+    const pattern = new RegExp('^' + label + '\\s*\\+\\s*(\\d+(?:\\.\\d+)?)\\s*%$');
+    return Math.max(0, ...[...(card?.fx || []), ...(card?.pb?.fx || [])].map(effect =>
+      Number(effect.trim().match(pattern)?.[1]) || 0));
   }
   function applyEffects() {
     const card = state.active ? byName.get(state.active) : null;
     window.playerMovementModifiers = window.playerMovementModifiers || {};
-    window.playerMovementModifiers.polyMovePct = speedPct(card, '移動速度');
+    window.playerMovementModifiers.polyMovePct = card?.moveSpeedPct ?? speedPct(card, '移動速度');
     const previousCard = window.activeTransformCard;
     window.activeTransformCard = card || null;
-    if ((previousCard?.attributeBonuses || card?.attributeBonuses) && window.DBGameRules) {
+    if (previousCard !== window.activeTransformCard && window.DBGameRules) {
       window.DBGameRules.syncVitals();
       stats();
     }
@@ -359,6 +360,12 @@ window.TransformCards = (() => {
     get canCast() { ensure(); return window.activeTransformCard?.p?.m !== 0; },
     label,
     invalidateSavedState(id) { if(owner===id)owner=''; },
+    speedBonus(action) {
+      const card = window.activeTransformCard;
+      if (action === 'attack') return card?.attackSpeedPct ?? speedPct(card, '攻擊速度');
+      if (action === 'skill') return card?.castSpeedPct ?? Math.max(speedPct(card, '施展速度'), speedPct(card, '施法速度'));
+      return 0;
+    },
     owned: name => (ensure(), ownedCount(name)),
     get collected() { ensure(); return book.filter(card=>ownedCount(card.n)>0).length; },
     get active() { ensure(); return state.active; },

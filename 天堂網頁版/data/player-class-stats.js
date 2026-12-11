@@ -17,8 +17,13 @@ const PlayerClassStats = (() => {
       gearHp += hpr;
       gearMp += mpr;
     }
-    const transformAttributes = window.activeTransformCard?.attributeBonuses;
-    for(const key of Object.keys(attributes))attributes[key]+=(equipmentSets[key]||0)+(window.ClassBuffs?.stats()[key]||0)+(soul[key]||0)+(transformAttributes?.[key]||0);
+    const card = window.activeTransformCard;
+    const nativeTransform = card?.p ? window.DBGameRules?.rows('system_poly_orginal').find(row => row.gfxId === card.p.gfx) : null;
+    const buffStats = window.ClassBuffs?.stats() || {};
+    for (const key of Object.keys(attributes)) {
+      const transformBonus = card?.attributeBonuses?.[key] ?? nativeTransform?.['add' + key[0].toUpperCase() + key.slice(1)] ?? 0;
+      attributes[key] += (equipmentSets[key] || 0) + (buffStats[key] || 0) + (soul[key] || 0) + transformBonus;
+    }
     gearHp += equipmentSets.hpr+(soul.hpr||0);
     gearMp += equipmentSets.mpr+(soul.mpr||0);
     const con = attributes.con || 0, wis = attributes.wis || 0;

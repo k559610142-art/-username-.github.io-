@@ -99,7 +99,7 @@ function playCharacterAction(action,options={}){
  const data=activeCharacterActions(),clip=['skill','death'].includes(action)?action:activeCharacterWeapon()+'_'+action;
  if(!data.timelines[clip])return false;
  if(action==='idle'){stopMovement();characterActionState=null;characterWalkUntil=0;characterIdleStarted=movementTime();refreshCharacter();return true}
- const speedPct = action === 'attack' ? window.activeTransformCard?.attackSpeedPct || 0 : action === 'skill' ? window.activeTransformCard?.castSpeedPct || 0 : 0;
+ const speedPct = window.TransformCards?.speedBonus(action) || 0;
  const appearance=window.activeTransformCard||(action==='death'?window.TransformCards?.deathAppearance:null)||nativeClassAppearance();
  const attackClips = action === 'attack' ? appearance?.attackClips : null;
  const visualClip = attackClips?.[nextClassAttack];
