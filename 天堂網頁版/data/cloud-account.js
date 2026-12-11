@@ -231,7 +231,7 @@ const TmCloud=(()=>{
   const restore=data.conflict===true||(!changed&&(force||restoredArchive));
   for(const [id,asset] of Object.entries(data.snapshot.characters))
    if(asset.skills)linkedSkills.add(key+':'+id);
-  if(data.conflict&&['etcitem:40308','etcitem:990105'].some(item=>applyLiveStackCredit(key,revisionKey,data,item)))return;
+  if(data.conflict&&applyLiveStackCredits(key,revisionKey,data))return;
   if(restore){
    const remote=data.snapshot;
    if(data.conflict)localStorage.setItem('lineage-cloud-account-assets-backup:'+key,JSON.stringify(latest));
@@ -273,26 +273,42 @@ const TmCloud=(()=>{
   if(!value||typeof value!=='object')return value;
   return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalAsset(value[key])]));
  }
- function applyLiveStackCredit(key,revisionKey,data,itemKey){
-  const id=window.activeCharacterId,inventory=window.OwnedInventory;
-  if(!assetBaseline||window.gameFlowState!=='playing'||entryAccount!==key||inventory?.owner!==id)return false;
+ function applyLiveStackCredits(key,revisionKey,data){
+  const activeId=window.activeCharacterId,inventory=window.OwnedInventory;
+  if(!assetBaseline||window.gameFlowState!=='playing'||entryAccount!==key||inventory?.owner!==activeId)return false;
   const previous=JSON.parse(assetBaseline),after=data.snapshot;
-  if(!previous.characters[id]||!after.characters[id])return false;
-  const isCreditedStack=row=>row.key===itemKey&&!row.slot;
-  const countStacks=rows=>rows.filter(isCreditedStack).reduce((total,row)=>total+row.count,0);
-  const withoutStacks=snapshot=>({...snapshot,characters:{...snapshot.characters,[id]:{
-   ...snapshot.characters[id],inventory:snapshot.characters[id].inventory.filter(row=>!isCreditedStack(row))
-  }}});
+  const keys=['etcitem:40308','etcitem:990105'];
+  const isStack=(row,item)=>row.key===item&&!row.slot;
+  const total=(bag,item)=>bag.filter(row=>isStack(row,item)).reduce((sum,row)=>sum+row.count,0);
   const equivalent=(a,b)=>JSON.stringify(canonicalAsset(a))===JSON.stringify(canonicalAsset(b));
-  const oldBag=previous.characters[id].inventory,newBag=after.characters[id].inventory;
-  const increase=countStacks(newBag)-countStacks(oldBag);
-  if(increase<=0||!equivalent(withoutStacks(previous),withoutStacks(after)))return false;
-  const localBag=inventory.snapshot;
-  const unchanged=equivalent(localBag,oldBag);
-  if(!unchanged&&!DBGameRules.addItem(localBag,itemKey,increase))return false;
-  if(!inventory.applyChange(unchanged?newBag:localBag,{skipAutoSell:true}))return false;
+  const withoutCredits=snapshot=>({...snapshot,characters:Object.fromEntries(
+   Object.entries(snapshot.characters).map(([id,entry])=>[id,{...entry,
+    inventory:entry.inventory.filter(row=>!keys.some(item=>isStack(row,item)))
+   }])
+  )});
+  if(!equivalent(withoutCredits(previous),withoutCredits(after)))return false;
+  const rows=CharacterStore.load(key),bags=new Map();
+  for(const [id,entry] of Object.entries(after.characters)){
+   const oldBag=previous.characters[id].inventory,newBag=entry.inventory;
+   const increases=keys.map(item=>[item,total(newBag,item)-total(oldBag,item)]);
+   if(increases.some(([,count])=>count<0))return false;
+   if(!increases.some(([,count])=>count>0)){
+    if(!equivalent(oldBag,newBag))return false;
+    continue;
+   }
+   const row=rows.find(character=>character?.id===id);
+   if(!row)return false;
+   const localBag=id===activeId?inventory.snapshot:structuredClone(row.inventory||[]);
+   if(equivalent(localBag,oldBag)){bags.set(id,newBag);continue;}
+   for(const [item,count] of increases)if(count&&!DBGameRules.addItem(localBag,item,count))return false;
+   bags.set(id,localBag);
+  }
+  if(!bags.size)return false;
+  if(bags.has(activeId)&&!inventory.applyChange(bags.get(activeId),{skipAutoSell:true}))return false;
+  const updated=CharacterStore.load(key).map(row=>row&&row.id!==activeId&&bags.has(row.id)?{...row,inventory:bags.get(row.id)}:row);
+  entryCharacters=prevSave(key,updated);
   localStorage.setItem(revisionKey,String(data.revision));
-  assetBaseline=JSON.stringify(unchanged?accountAssets(key):after);
+  assetBaseline=JSON.stringify(after);
   return true;
  }
  async function flushAssets(force=false){
