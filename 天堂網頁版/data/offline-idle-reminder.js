@@ -17,17 +17,11 @@ window.OfflineIdleReminder=(()=>{
   const video=uiElement('video','');
   video.src='assets/interface/offline-idle-reminder.mp4?v=1';
   video.controls=true;
+  video.defaultMuted=true;
+  video.muted=true;
   video.playsInline=true;
   video.setAttribute('aria-label','掛機滿五分鐘提醒影片');
-  const sound=uiElement('button','','開啟聲音');
-  sound.type='button';
-  sound.hidden=true;
-  sound.onclick=()=>{
-   video.muted=false;
-   sound.hidden=true;
-   video.play().catch(()=>{});
-  };
-  dialog.append(header,video,uiElement('p','','已掛機滿 5 分鐘，可以下線。'),sound);
+  dialog.append(header,video,uiElement('p','','已掛機滿 5 分鐘，可以下線。'));
   dialog.addEventListener('close',()=>{
    video.pause();
    dialog.remove();
@@ -38,12 +32,7 @@ window.OfflineIdleReminder=(()=>{
   document.body.append(dialog);
   dialog.showModal();
   dismiss.focus();
-  video.play().catch(()=>{
-   if(!dialog.open)return;
-   video.muted=true;
-   sound.hidden=false;
-   video.play().catch(()=>{});
-  });
+  video.play().catch(()=>{});
  }
 
  const style=uiElement('style','');
@@ -59,7 +48,6 @@ window.OfflineIdleReminder=(()=>{
  .offline-idle-reminder video{display:block;width:100%;max-height:55dvh;aspect-ratio:16/9;object-fit:contain;border-radius:5px;background:#0b0907}
  .offline-idle-reminder p{margin:12px 0 0}
  .offline-idle-reminder button:not([hidden]):last-child{margin-inline-start:auto}
- .offline-idle-reminder>button{margin-top:10px}
  `;
  document.head.append(style);
 

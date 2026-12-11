@@ -24,6 +24,7 @@ const TmCloud=(()=>{
  let assetBaseline=null;
  let settlingMercMission=false;
  const mercMissionRewards=new Map();
+ const mercAssetDebits=new Map();
  let verifiedVitalStamp=null;
  let assetFlight=null;
  const progressQueue=new Set();
@@ -278,6 +279,8 @@ const TmCloud=(()=>{
   if(!assetBaseline||window.gameFlowState!=='playing'||entryAccount!==key||inventory?.owner!==activeId)return false;
   const previous=JSON.parse(assetBaseline),after=data.snapshot;
   const keys=['etcitem:40308','etcitem:990105'];
+  const debitKey=key+':'+activeId,debit=mercAssetDebits.get(debitKey);
+  if(debit&&!keys.includes(debit.item))keys.push(debit.item);
   const isStack=(row,item)=>row.key===item&&!row.slot;
   const total=(bag,item)=>bag.filter(row=>isStack(row,item)).reduce((sum,row)=>sum+row.count,0);
   const equivalent=(a,b)=>JSON.stringify(canonicalAsset(a))===JSON.stringify(canonicalAsset(b));
@@ -291,8 +294,8 @@ const TmCloud=(()=>{
   for(const [id,entry] of Object.entries(after.characters)){
    const oldBag=previous.characters[id].inventory,newBag=entry.inventory;
    const increases=keys.map(item=>[item,total(newBag,item)-total(oldBag,item)]);
-   if(increases.some(([,count])=>count<0))return false;
-   if(!increases.some(([,count])=>count>0)){
+   if(increases.some(([item,count])=>count<0&&!(id===activeId&&debit?.item===item&&count>=-debit.count)))return false;
+   if(!increases.some(([,count])=>count!==0)){
     if(!equivalent(oldBag,newBag))return false;
     continue;
    }
@@ -300,15 +303,19 @@ const TmCloud=(()=>{
    if(!row)return false;
    const localBag=id===activeId?inventory.snapshot:structuredClone(row.inventory||[]);
    if(equivalent(localBag,oldBag)){bags.set(id,newBag);continue;}
-   for(const [item,count] of increases)if(count&&!DBGameRules.addItem(localBag,item,count))return false;
+   for(const [item,count] of increases){
+    const ok=count>0?DBGameRules.addItem(localBag,item,count):count<0?DBGameRules.takeItem(localBag,item,-count):true;
+    if(!ok)return true; // Retry this known mercenary delta after the local bag can accept it.
+   }
    bags.set(id,localBag);
   }
   if(!bags.size)return false;
-  if(bags.has(activeId)&&!inventory.applyChange(bags.get(activeId),{skipAutoSell:true}))return false;
+  if(bags.has(activeId)&&!inventory.applyChange(bags.get(activeId),{skipAutoSell:true}))return true;
   const updated=CharacterStore.load(key).map(row=>row&&row.id!==activeId&&bags.has(row.id)?{...row,inventory:bags.get(row.id)}:row);
   entryCharacters=prevSave(key,updated);
   localStorage.setItem(revisionKey,String(data.revision));
   assetBaseline=JSON.stringify(after);
+  if(debit)mercAssetDebits.delete(debitKey);
   return true;
  }
  async function flushAssets(force=false){
@@ -523,7 +530,7 @@ const TmCloud=(()=>{
    await flush();
    const {error}=await (await sdk()).auth.signOut({scope:'local'});
    if(error)throw error;
-   user=null;revision=0;acknowledged='';progressQueue.clear();assetBaseline=null;
+   user=null;revision=0;acknowledged='';progressQueue.clear();mercAssetDebits.clear();assetBaseline=null;
    return prevLogout();
   }catch{window.toast?.('操作未完成，請確認網路後再登出。');}
   finally{authBusy=false;}
@@ -867,9 +874,7 @@ const TmCloud=(()=>{
     p_assets_revision:Number(localStorage.getItem(revisionKey))||null});
    if(pendingMercHire()?.id===id)localStorage.removeItem(key);
    if(user&&accountKey()===account&&window.activeCharacterId===characterId){
-    if(Array.isArray(result.inventory)&&JSON.stringify(OwnedInventory.snapshot)===before&&OwnedInventory.applyChange(result.inventory))
-     localStorage.setItem(revisionKey,String(result.assetsRevision));
-    else await flushAssets(true).catch(()=>{});
+    await syncMercDebit(account,characterId,revisionKey,before,result,'etcitem:40308',result.cost??hours*window.MERCENARY_RULES.recruitGoldPerHour);
    }
    return result;
   }catch(error){
@@ -879,6 +884,17 @@ const TmCloud=(()=>{
    if(messages[code]){localStorage.removeItem(key);throw Error(messages[code]);}
    throw error;
   }
+ }
+ async function syncMercDebit(account,characterId,revisionKey,before,result,item,count){
+  if(Array.isArray(result.inventory)&&JSON.stringify(OwnedInventory.snapshot)===before&&
+     OwnedInventory.applyChange(result.inventory,{skipAutoSell:true})){
+   localStorage.setItem(revisionKey,String(result.assetsRevision));
+   assetBaseline=JSON.stringify(accountAssets(account));
+   return;
+  }
+  const key=account+':'+characterId;
+  if(Number.isSafeInteger(count)&&count>0)mercAssetDebits.set(key,{item,count});
+  await flushAssets(true);
  }
  const missionRequestKey=()=>mercHireKey()+':mission';
  function pendingMercMission(){
@@ -937,10 +953,7 @@ const TmCloud=(()=>{
     progressQueue.add(characterId);
     await flushProgress();
    }else if(action==='start'&&useToken){
-    if(Array.isArray(result.inventory)&&JSON.stringify(OwnedInventory.snapshot)===before&&
-       OwnedInventory.applyChange(result.inventory,{skipAutoSell:true}))
-     localStorage.setItem(revisionKey,String(result.assetsRevision));
-    else await flushAssets(true);
+    await syncMercDebit(account,characterId,revisionKey,before,result,'etcitem:990102',1);
    }
   }
   return result;

@@ -1,5 +1,6 @@
 const LocalServerClient=(()=>{
  let online=false,user=null,revision=0,pending=null,inFlight=null,busy=false,timer=null,socialTab='players';
+ let serverState=null;
  const originalSave=CharacterStore.save,originalLogin=loginLocally,originalLogout=logoutLocally;
  const message=text=>document.querySelector('#log').textContent=text;
  async function request(route,options={}){
@@ -7,8 +8,24 @@ const LocalServerClient=(()=>{
   const response=await fetch(route,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json',...options.headers}});
   const data=await response.json();if(!response.ok){const e=Error(data.error||'伺服器未完成操作。');e.status=response.status;throw e;}return data;
  }
+ const comparable=value=>JSON.stringify(value,(_,field)=>field&&typeof field==='object'&&!Array.isArray(field)
+  ?Object.fromEntries(Object.keys(field).sort().map(key=>[key,field[key]])):field);
+ function applyMercIncome(state){
+  if(!serverState||window.gameFlowState!=='playing'||entryAccount!==user?.name)return false;
+  const fields=['diamonds','mercPoints','mercContract','mercMissionDaily'];
+  const gameplay=s=>({warehouse:s.warehouse,characters:s.characters.map(row=>row?
+   Object.fromEntries(Object.entries(row).filter(([key])=>!fields.includes(key))):null)});
+  if(comparable(gameplay(state))!==comparable(gameplay(serverState)))return false;
+  const local=CharacterStore.load(user.name).map(row=>{
+   const remote=row&&state.characters.find(c=>c?.id===row.id);
+   return remote?{...row,...Object.fromEntries(fields.map(key=>[key,remote[key]]))}:row;
+  });
+  revision=state.revision;serverState=state;
+  entryCharacters=originalSave(user.name,local,CharacterStore.warehouse(user.name));
+  return true;
+ }
  function installState(state,reenter=false){
-  revision=state.revision;
+  revision=state.revision;serverState=state;
   originalSave(user.name,state.characters,state.warehouse);
   if(entryAccount===user.name){
    const id=window.activeCharacterId;entryCharacters=JSON.parse(JSON.stringify(state.characters));
@@ -32,9 +49,13 @@ const LocalServerClient=(()=>{
   if(inFlight){await inFlight;if(pending)return flush();return;}
   if(!pending)return;
   const payload=pending;pending=null;
-  inFlight=request('/api/state',{method:'PUT',body:JSON.stringify({...payload,revision})}).then(data=>{revision=data.state.revision;}).catch(async error=>{
+  inFlight=request('/api/state',{method:'PUT',body:JSON.stringify({...payload,revision})}).then(data=>{revision=data.state.revision;serverState=data.state;}).catch(async error=>{
    pending=null;
-   if(error.status===409){const data=await request('/api/state');installState(data.state,true);}
+   if(error.status===409){
+    const data=await request('/api/state');
+    if(applyMercIncome(data.state)){pending={characters:entryCharacters,warehouse:CharacterStore.warehouse(user.name)};return;}
+    installState(data.state,true);
+   }
    throw error;
   }).finally(()=>{inFlight=null;});
   await inFlight;if(pending)return flush();
@@ -61,7 +82,7 @@ const LocalServerClient=(()=>{
   source?.close();source=new EventSource('/api/events');
   source.addEventListener('changed',async()=>{
    if(!user||busy||pending||inFlight)return;
-   try{const data=await request('/api/state');if(data.state.revision>revision)installState(data.state,true);}catch(error){message(error.message);}
+   try{const data=await request('/api/state');if(data.state.revision>revision&&!applyMercIncome(data.state))installState(data.state,true);}catch(error){message(error.message);}
   });
  }
  async function act(route,data={}){
@@ -72,14 +93,14 @@ const LocalServerClient=(()=>{
    const result=await request(route,{method:'POST',body:JSON.stringify({...data,characterId:window.activeCharacterId})});
    pending=null;
    if(result.state){
-    const liveClaim=route==='/api/merc/claim'&&window.gameFlowState==='playing'&&OwnedInventory.owner===window.activeCharacterId;
-    installState(result.state,!liveClaim);
-    if(liveClaim){
-     const next=OwnedInventory.snapshot,gold=result.reward?.gold||0;
-     if((!gold||DBGameRules.addItem(next,'etcitem:40308',gold))&&
-      OwnedInventory.applyChange(next,{skipAutoSell:true}))return result;
+    const liveMerc=route.startsWith('/api/merc/')&&window.gameFlowState==='playing'&&OwnedInventory.owner===window.activeCharacterId;
+    installState(result.state,!liveMerc);
+    if(liveMerc){
      const character=result.state.characters.find(row=>row?.id===window.activeCharacterId);
-     if(character?.inventory)OwnedInventory.applyChange(character.inventory,{skipAutoSell:true});
+     // Allow the live inventory transaction to save against the newly installed revision.
+     busy=false;
+     if(character?.inventory&&comparable(character.inventory)!==comparable(OwnedInventory.snapshot))
+      OwnedInventory.applyChange(character.inventory,{skipAutoSell:true});
     }
    }
    return result;
