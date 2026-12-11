@@ -287,22 +287,27 @@ const Mercenary=(()=>{
  function cloudShopView(body){
   const pending=window.TmCloud.pendingMercTicket();
   const card=el('article','dc-product merc-card');
-  const buy=button(pending?'確認上次兌換':'兌換',redeemCloudTicket);
+  const buy=button(pending?'確認上次兌換':'兌換',()=>redeemCloudTicket());
   buy.disabled=busy||(!pending&&(cloudPoints??0)<300);
   card.append(el('h3','','鑽石抽獎卷 ×1'),el('p','merc-meta','300 傭兵點數'),
    el('p','merc-meta',cloudPoints===null?'讀取雲端點數…':'雲端傭兵點數 '+cloudPoints.toLocaleString()),buy);
+  if(!window.TmCloud.economyEnabled){
+   const recover=button('領取先前入帳的抽獎卷',()=>redeemCloudTicket(true));
+   recover.disabled=busy||pending;
+   card.append(recover);
+  }
   body.append(card);
  }
- async function redeemCloudTicket(){
+ async function redeemCloudTicket(recover=false){
   if(busy)return;
   const token=generation,id=window.activeCharacterId;
   busy=true;
   render();
   try{
-   const result=await window.TmCloud.redeemMercTicket();
+   const result=await (recover?window.TmCloud.deliverMercTicketsToBag():window.TmCloud.redeemMercTicket());
    if(token===generation&&id===window.activeCharacterId){
-    cloudPoints=result.points;
-    notice='鑽石抽獎卷 ×1 已入帳。';
+    if(Number.isFinite(result.points))cloudPoints=result.points;
+    notice=result.delivered?'鑽石抽獎卷 ×'+result.delivered+' 已送入背包。':recover?'目前沒有待領取的雲端抽獎卷。':window.TmCloud.economyEnabled?'鑽石抽獎卷 ×1 已入帳。':'已確認先前兌換，請查看背包。';
    }
   }catch(error){
    if(token===generation&&id===window.activeCharacterId)notice=error.message;

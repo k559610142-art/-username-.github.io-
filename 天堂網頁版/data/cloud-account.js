@@ -231,7 +231,7 @@ const TmCloud=(()=>{
   const restore=data.conflict===true||(!changed&&(force||restoredArchive));
   for(const [id,asset] of Object.entries(data.snapshot.characters))
    if(asset.skills)linkedSkills.add(key+':'+id);
-  if(data.conflict&&applyLiveGoldCredit(key,revisionKey,data))return;
+  if(data.conflict&&['etcitem:40308','etcitem:990105'].some(item=>applyLiveStackCredit(key,revisionKey,data,item)))return;
   if(restore){
    const remote=data.snapshot;
    if(data.conflict)localStorage.setItem('lineage-cloud-account-assets-backup:'+key,JSON.stringify(latest));
@@ -273,24 +273,24 @@ const TmCloud=(()=>{
   if(!value||typeof value!=='object')return value;
   return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalAsset(value[key])]));
  }
- function applyLiveGoldCredit(key,revisionKey,data){
+ function applyLiveStackCredit(key,revisionKey,data,itemKey){
   const id=window.activeCharacterId,inventory=window.OwnedInventory;
   if(!assetBaseline||window.gameFlowState!=='playing'||entryAccount!==key||inventory?.owner!==id)return false;
   const previous=JSON.parse(assetBaseline),after=data.snapshot;
   if(!previous.characters[id]||!after.characters[id])return false;
-  const isGold=row=>row.key==='etcitem:40308'&&!row.slot;
-  const sumGold=rows=>rows.filter(isGold).reduce((total,row)=>total+row.count,0);
-  const withoutGold=snapshot=>({...snapshot,characters:{...snapshot.characters,[id]:{
-   ...snapshot.characters[id],inventory:snapshot.characters[id].inventory.filter(row=>!isGold(row))
+  const isCreditedStack=row=>row.key===itemKey&&!row.slot;
+  const countStacks=rows=>rows.filter(isCreditedStack).reduce((total,row)=>total+row.count,0);
+  const withoutStacks=snapshot=>({...snapshot,characters:{...snapshot.characters,[id]:{
+   ...snapshot.characters[id],inventory:snapshot.characters[id].inventory.filter(row=>!isCreditedStack(row))
   }}});
   const equivalent=(a,b)=>JSON.stringify(canonicalAsset(a))===JSON.stringify(canonicalAsset(b));
   const oldBag=previous.characters[id].inventory,newBag=after.characters[id].inventory;
-  const increase=sumGold(newBag)-sumGold(oldBag);
-  if(increase<=0||!equivalent(withoutGold(previous),withoutGold(after)))return false;
+  const increase=countStacks(newBag)-countStacks(oldBag);
+  if(increase<=0||!equivalent(withoutStacks(previous),withoutStacks(after)))return false;
   const localBag=inventory.snapshot;
   const unchanged=equivalent(localBag,oldBag);
-  if(!unchanged&&!DBGameRules.addItem(localBag,'etcitem:40308',increase))return true;
-  if(!inventory.applyChange(unchanged?newBag:localBag,{skipAutoSell:true}))return true;
+  if(!unchanged&&!DBGameRules.addItem(localBag,itemKey,increase))return false;
+  if(!inventory.applyChange(unchanged?newBag:localBag,{skipAutoSell:true}))return false;
   localStorage.setItem(revisionKey,String(data.revision));
   assetBaseline=JSON.stringify(unchanged?accountAssets(key):after);
   return true;
@@ -939,13 +939,37 @@ const TmCloud=(()=>{
  }
  const mercTicketKey=()=> 'lineage-cloud-merc-ticket:'+user.id+':'+window.activeCharacterId;
  const pendingMercTicket=()=>mercenaryEnabled()&&!!localStorage.getItem(mercTicketKey());
+ async function deliverMercTicketsToBag(requestId=null){
+  const account=accountKey(),id=window.activeCharacterId;
+  if(!assetsEnabled||!saveActiveCharacter())throw Error('目前無法同步背包。');
+  await flush();
+  if(account!==accountKey()||id!==window.activeCharacterId||window.gameFlowState!=='playing'||!mercenaryEnabled())throw Error('角色已變更，請重新操作。');
+  try{
+   const result=await rpc('tm_deliver_merc_raffle_to_bag',{
+    p_character_id:id,p_assets_revision:Number(localStorage.getItem('lineage-cloud-assets-revision:'+account))||null,p_request_id:requestId
+   });
+   if(account===accountKey()&&window.activeCharacterId===id&&(result.delivered||result.replayed)){
+    await flushAssets(true);
+    notifyDiamondWalletChanged(id);
+   }
+   return result;
+  }catch(error){
+   if(error.message==='TM_MERC_BAG_FULL')throw Error('背包已滿，請整理後再領取。');
+   if(error.message==='TM_MERC_SYNC'){
+    if(account===accountKey()&&id===window.activeCharacterId)await flushAssets(true);
+    throw Error('背包版本已更新，請重新操作。');
+   }
+   if(error.code==='PGRST202')throw Error('抽獎卷入背包功能尚未部署。');
+   throw error;
+  }
+ }
  async function redeemMercTicket(){
   if(!mercenaryEnabled())throw Error('雲端傭兵點數商店尚未開放。');
   const key=mercTicketKey(),requestId=localStorage.getItem(key)||crypto.randomUUID();
   localStorage.setItem(key,requestId);
   try{
-   const result=await rpc('tm_redeem_merc_raffle_ticket',{
-    p_character_id:window.activeCharacterId,p_request_id:requestId});
+   const result=economyEnabled()?await rpc('tm_redeem_merc_raffle_ticket',{
+    p_character_id:window.activeCharacterId,p_request_id:requestId}):await deliverMercTicketsToBag(requestId);
    if(localStorage.getItem(key)===requestId)localStorage.removeItem(key);
    return result;
   }catch(error){
@@ -1027,6 +1051,6 @@ const TmCloud=(()=>{
  return {enabled:true,openRegister,openForgot,flush,get giftWarehouseSyncing(){return giftWarehouseLock!==null&&giftWarehouseLock===window.activeCharacterId;},get economyEnabled(){return economyEnabled();},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
   myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,
-  getMercShopPoints,pendingMercTicket,redeemMercTicket,getDailyWalletStatus,openDailyWalletChest,
+  getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
   getMercBoard,getMyMercRegistration,registerMerc,hireMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;
