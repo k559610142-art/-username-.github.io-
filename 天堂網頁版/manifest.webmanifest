@@ -1,6 +1,6 @@
 {
-  "name": "天堂網頁版",
-  "short_name": "天堂網頁版",
+  "name": "這奇怪的天堂",
+  "short_name": "這奇怪的天堂",
   "description": "天堂網頁版：說話之島冒險",
   "id": "./",
   "start_url": "./",
@@ -11,7 +11,7 @@
   "theme_color": "#101a19",
   "lang": "zh-Hant",
   "icons": [
-    { "src": "https://bzozxhkalyuijsrqkmto.supabase.co/storage/v1/object/public/tianmo-assets/assets/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "https://bzozxhkalyuijsrqkmto.supabase.co/storage/v1/object/public/tianmo-assets/assets/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "https://bzozxhkalyuijsrqkmto.supabase.co/storage/v1/object/public/tianmo-assets/assets/app/icon-poster-v1-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "https://bzozxhkalyuijsrqkmto.supabase.co/storage/v1/object/public/tianmo-assets/assets/app/icon-poster-v1-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
