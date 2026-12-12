@@ -1,5 +1,7 @@
 .reference-game #panel:has(.shared-warehouse) {
-  inset: 12px max(8px, calc((100% - 1100px) / 2)) !important;
+  inset: max(4px, env(safe-area-inset-top)) max(8px, calc((100% - 1100px) / 2)) max(12px, env(safe-area-inset-bottom)) !important;
+  height: auto !important;
+  max-height: none !important;
   padding: 0;
   overflow: hidden;
   border: 1px solid #9b805f;
@@ -7,6 +9,7 @@
   background: #191b22;
   box-shadow: 0 12px 40px #000b;
 }
+.reference-game #panel:has(.shared-warehouse) > #close { display: none !important; }
 .reference-game #panelContent:has(.shared-warehouse) { height: 100%; min-height: 0; }
 .shared-warehouse {
   display: flex;
@@ -66,6 +69,7 @@
 .warehouse-checkbox { flex-direction: row-reverse; }
 .warehouse-hint, .warehouse-feedback { font-size: 12px; }
 .warehouse-feedback { min-height: 17px; color: #9bd4c3; }
+.warehouse-feedback:empty { display: none; }
 .warehouse-feedback.is-error { color: #ffa999; }
 .warehouse-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: minmax(0,1fr); gap: 12px; flex: 1 1 260px; min-height: 154px; }
 .warehouse-column { display: flex; flex-direction: column; min-height: 0; }
@@ -80,7 +84,7 @@
   flex: 1 1 0;
   gap: 4px;
   min-height: 0;
-  padding-right: 3px;
+  padding: 0 3px 6px 0;
   overflow: hidden auto;
   overscroll-behavior-y: contain;
   touch-action: pan-y;
@@ -102,7 +106,7 @@
 .warehouse-item small { font-size: 11px; color: #d7bf99; }
 .warehouse-empty { padding: 12px 4px; color: #9f988e; }
 @media(max-width:600px) {
-  .reference-game #panel:has(.shared-warehouse) { inset: 5px !important; }
+  .reference-game #panel:has(.shared-warehouse) { inset: max(4px, env(safe-area-inset-top)) 5px max(8px, env(safe-area-inset-bottom)) !important; }
   .shared-warehouse { gap: 7px; padding: 0 8px 8px; font-size: 12px; }
   .warehouse-heading { margin: 0 -8px; padding: 8px; }
   .shared-warehouse .warehouse-heading h2 { font-size: 19px; }
