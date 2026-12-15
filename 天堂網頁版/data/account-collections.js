@@ -29,6 +29,7 @@
   const pets={};
   for(const source of sources)for(const [id,pet] of Object.entries(window.MonsterPetCollars?.profiles(source?.pets)||{})){
    const old=pets[id];
+   if(old?.absorbed||pet.absorbed){pets[id]={absorbed:true};continue;}
    const cooldownUntil=Math.max(old?.cooldownUntil||0,pet.cooldownUntil||0);
    pets[id]={aptitude:Math.max(old?.aptitude||0,pet.aptitude),xp:Math.max(old?.xp||0,pet.xp),
     ...(cooldownUntil?{cooldownUntil}:{})};
@@ -53,9 +54,12 @@
    const occupied={cards:new Set(),dolls:new Set(),wuhun:new Set(),pets:new Set()};
    participants.forEach((row,i)=>{
     const next=withShared(kind,values[i],shared);
-    if(kind==='tdj'&&next.petActive!=null){
-     if(occupied.pets.has(next.petActive))next.petActive=null;
-     else occupied.pets.add(next.petActive);
+    if(kind==='tdj'){
+     next.petActives=(next.petActives??[next.petActive]).filter(id=>{
+      if(!id||shared.pets[id]?.absorbed||occupied.pets.has(id))return false;
+      occupied.pets.add(id);return true;
+     });
+     delete next.petActive;
     }
     for(const [slot,record] of kind==='cards'?[['cards',next]]:[['dolls',next.dolls],['wuhun',next.wuhun]]){
      if(record.active==null)continue;
@@ -94,6 +98,7 @@
   return !!id&&rows().some(row=>{
    if(row.id===window.activeCharacterId)return false;
    const saved=read(kind==='cards'?'cards':'tdj',row.id);
+   if(kind==='pets')return (saved?.petActives??[saved?.petActive]).includes(id);
    const active=kind==='cards'?saved?.active:kind==='pets'?saved?.petActive:saved?.[kind]?.active;
    return active!=null&&String(canonical(active))===String(canonical(id));
   });

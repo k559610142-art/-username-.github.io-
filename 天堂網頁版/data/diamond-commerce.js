@@ -142,7 +142,7 @@ const DiamondCommerce=(()=>{
   preview.preload='metadata';preview.muted=true;preview.playsInline=true;preview.src=cfg.video;
   preview.addEventListener('loadedmetadata',()=>{if(preview.duration>.25)preview.currentTime=.25;},{once:true});
   art.append(preview);
-  detail.append(el('h2','',cfg.title),el('p','dc-muted','8 種寵物各 12.5%。資質 50～100 等機率取得。重複抽到同種寵物會保留較高資質與原有進度。'));
+  detail.append(el('h2','',cfg.title),el('p','dc-muted','8 種寵物各 12.5%。資質 50～100 等機率取得。每次抽到的寵物都會獨立登記，可在寵物欄吸收同種寵物的較高資質。'));
   const pool=el('details','dc-pet-pool'),list=el('ul');
   for(const {name} of MythicPets.pets)list.append(el('li','',name));
   pool.append(el('summary','dc-button','查看獎池與機率'),list);detail.append(pool);

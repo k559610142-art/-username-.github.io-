@@ -7,7 +7,7 @@ window.TdjSystems = (() => {
   const wuhunById = new Map(wuhunData.map(w => [w.id, w]));
   let restoredEnchant = null;
   let owner = '', state = null;
-  const blank = () => ({petActive:null,pets:{},dolls: {owned: {}, active: null}, enchant: {stones: {}, weapons: Object.create(null)}, wuhun: {owned: {}, active: null, ringSlots:Array(6).fill(null), ringV:2, rings: {}}});
+  const blank = () => ({petActives:[],pets:{},dolls: {owned: {}, active: null}, enchant: {stones: {}, weapons: Object.create(null)}, wuhun: {owned: {}, active: null, ringSlots:Array(6).fill(null), ringV:2, rings: {}}});
   // 魂槽升階（2026-11-15 使用者設計）：品級順序；第 i 槽只能獻祭第 i 階武魂（放入即消耗、不能拿回、不給能力）；裝備第 N 階武魂要前 N 槽都已獻祭
   const WUHUN_TIERS = ['下品', '上品', '極品', '千年', '萬年', '上古', '四神獸'];
   function ringMissing(w) { const t = WUHUN_TIERS.indexOf(w?.tier); const out = []; for (let i = 0; i < Math.min(Math.max(t, 0), 6); i++) if (state.wuhun.ringSlots[i] == null) out.push(WUHUN_TIERS[i]); return out; }
@@ -36,7 +36,7 @@ window.TdjSystems = (() => {
       }
       if (saved) {
         state.pets=window.MonsterPetCollars?.profiles(saved.pets)||{};
-        if(window.MonsterPetCollars?.byNpc.has(saved.petActive))state.petActive=saved.petActive;
+        state.petActives=(saved.petActives??[saved.petActive]).filter(id=>window.MonsterPetCollars?.template(id)&&!state.pets[id]?.absorbed);
         for (const [k, n] of Object.entries(saved.dolls?.owned || {})) {const canonical=DOLL_ID_ALIASES[k]||+k;if(dollById.has(canonical)&&Number.isSafeInteger(n)&&n>0)state.dolls.owned[canonical]=Math.min(2147483647,(state.dolls.owned[canonical]||0)+n);}
         const activeDoll=DOLL_ID_ALIASES[saved.dolls?.active]||saved.dolls?.active;if(dollOwned(activeDoll))state.dolls.active=String(activeDoll);
         state.dolls.magicBarrierSpent=saved.dolls?.magicBarrierSpent===true;
@@ -53,16 +53,35 @@ window.TdjSystems = (() => {
     return true;
   }
   function save() { if (owner) try { window.AccountCollections.save('tdj',owner,state); } catch (error) { /* 存不了只在本次有效 */ } }
-  function setPetActive(id){
-    if(!playing()||id!==null&&!window.MonsterPetCollars?.byNpc.has(id))return false;
-    if(id!==null&&MonsterPetCollars.remainingCooldown(state.pets[id]))return false;
-    return commitPetState({...state,petActive:id});
+  function setPetActive(id,on=true){
+    if(!playing()||!MonsterPetCollars.template(id)||state.pets[id]?.absorbed)return false;
+    if(on&&MonsterPetCollars.remainingCooldown(state.pets[id]))return false;
+    const petActives=state.petActives.filter(n=>n!==id);
+    if(on)petActives.push(id);
+    return commitPetState({...state,petActives});
+  }
+  function addPet(id,aptitude,apply){
+    if(!playing())return false;
+    let instance=id;
+    if(state.pets[id]||Summons.registeredPet(id)){
+      instance=-100000-id;
+      while(state.pets[instance])instance-=100000;
+    }
+    return updatePet(instance,aptitude,apply);
+  }
+  function absorbPet(id,source){
+    if(!playing()||id===source||MonsterPetCollars.species(id)!==MonsterPetCollars.species(source)||
+       !Summons.registeredPet(id)||!Summons.registeredPet(source)||state.petActives.includes(source)||
+       AccountCollections.reserved('pets',source)||AccountCollections.reserved('pets',id))return false;
+    const target=state.pets[id]||{aptitude:50,xp:0},donor=state.pets[source]||{aptitude:50,xp:0};
+    if(donor.aptitude<=target.aptitude)return false;
+    return commitPetState({...state,pets:{...state.pets,[id]:{...target,aptitude:donor.aptitude},[source]:{absorbed:true}}});
   }
   function markPetDead(id){
-    if(!playing()||state.petActive!==id)return false;
+    if(!playing()||!state.petActives.includes(id))return false;
     const profile=state.pets[id]||{aptitude:50,xp:0};
     const cooldownUntil=Date.now()+MonsterPetCollars.deathCooldownMs;
-    const next={...state,petActive:null,pets:{...state.pets,[id]:{...profile,cooldownUntil}}};
+    const next={...state,petActives:state.petActives.filter(n=>n!==id),pets:{...state.pets,[id]:{...profile,cooldownUntil}}};
     return commitPetState(next);
   }
   function commitPetState(next){
@@ -70,9 +89,21 @@ window.TdjSystems = (() => {
     state=next;
     return true;
   }
+  function creditPetTeam(gains,apply){
+    if(!playing())return false;
+    const pets={...state.pets};
+    for(const {id,gain} of gains){
+      const profile=pets[id]||{aptitude:50,xp:0};
+      if(profile.absorbed||!Summons.registeredPet(id)||!Number.isSafeInteger(gain)||gain<1)return false;
+      pets[id]={...profile,xp:Math.min(MonsterPetCollars.maxXp,profile.xp+gain)};
+    }
+    const next={...state,pets};
+    if(!AccountCollections.commit('tdj',owner,next,apply))return false;
+    state=next;return true;
+  }
   function petProfile(id){return ensure()?state.pets[id]:undefined;}
   function updatePet(id,aptitude,apply,gain=1){
-    if(!playing()||!window.MonsterPetCollars?.byNpc.has(id))return false;
+    if(!playing()||!window.MonsterPetCollars?.template(id)||state.pets[id]?.absorbed)return false;
     const previous=state.pets[id];
     if(aptitude!==null&&(!Number.isInteger(aptitude)||aptitude<1||aptitude>100||previous&&aptitude<=previous.aptitude))return false;
     const xp=previous?.xp||0;
@@ -1288,7 +1319,9 @@ window.TdjSystems = (() => {
   }
   const get = () => (ensure(), state);
   return {
-    petProfile,updatePet,setPetActive,markPetDead,get petActive(){return ensure()?state.petActive:null;},
+    petProfile,creditPetTeam,updatePet,addPet,absorbPet,setPetActive,markPetDead,
+    get petIds(){return ensure()?Object.keys(state.pets).map(Number).filter(id=>!state.pets[id].absorbed):[];},
+    get petActives(){return ensure()?state.petActives.slice():[];},
     useItem,
     invalidateSavedState(id){if(owner===id)owner='';},
     isEnchantLoot, creditEnchantLoot,

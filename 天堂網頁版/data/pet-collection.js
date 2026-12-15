@@ -13,11 +13,17 @@ window.PetCollection=(()=>{
   let loading=Boolean(window.TmCloud?.signedIn),shopError='',busy=false;
   const render=()=>{
    updateButtons.length=0;
-   const pets=[...MonsterPetCollars.byNpc.values()].filter(pet=>Summons.registeredPet(pet.npcId));
-   for(const profile of Summons.shopPets){
-    const pet=MythicPets.byId.get(profile.id);
-    pets.push({...pet,npcId:pet.id,shop:true});
-   }
+   const ids=new Set([...MonsterPetCollars.byNpc.keys(),...TdjSystems.petIds]);
+   const pets=[...ids].filter(id=>Summons.registeredPet(id)).map(id=>({
+    ...MonsterPetCollars.template(id),npcId:id,profile:TdjSystems.petProfile(id)||{aptitude:50,xp:0}
+   }));
+   for(const profile of Summons.shopPets)pets.push({...MythicPets.template(profile.id),npcId:profile.id,profile,shop:true});
+   const team=AssistSystem.snapshot.petTeam;
+   const active=id=>Summons.activePetIds().includes(id);
+   const reserved=p=>p.shop?p.profile.characterId&&p.profile.characterId!==window.activeCharacterId:AccountCollections.reserved('pets',p.npcId);
+   const counts=new Map();
+   for(const p of pets){p.number=(counts.get(p.id)||0)+1;counts.set(p.id,p.number);}
+   const label=p=>p.name+' #'+p.number;
    list.replaceChildren();
    if(loading)list.append(el('p','dc-muted','讀取商城寵物中…'));
    if(shopError){
@@ -29,14 +35,13 @@ window.PetCollection=(()=>{
     const card=el('article','dc-product'),action=el('button','dc-button');
     action.type='button';
     const updateButton=()=>{
-     const profile=pet.shop?Summons.shopPets.find(row=>row.id===pet.id):null;
+     const profile=pet.profile;
      const cooldown=pet.shop?MonsterPetCollars.remainingCooldown(profile):Summons.petCooldown(pet.npcId);
      const remaining=Math.ceil(cooldown/1000);
-     const active=(pet.shop?Summons.activeShopPet:Summons.activeRegisteredPet)===pet.npcId;
-     const reserved=pet.shop?profile?.characterId&&profile.characterId!==window.activeCharacterId:AccountCollections.reserved('pets',pet.npcId);
+     const deployed=active(pet.npcId),taken=reserved(pet);
      const time=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
-     const label=remaining?'冷卻中 '+time:reserved?'使用中':active?'收回':'召喚';
-     action.disabled=Boolean(busy||remaining||reserved);
+     const label=remaining?'冷卻中 '+time:taken?'使用中':deployed?'收回':'召喚';
+     action.disabled=Boolean(busy||remaining||taken);
      if(action.textContent===label)return;
      action.textContent=label;
      action.setAttribute('aria-label',label+' '+pet.name);
@@ -46,21 +51,73 @@ window.PetCollection=(()=>{
     action.onclick=async()=>{
      if(!pet.shop){if(Summons.toggleRegisteredPet(pet.npcId))render();return;}
      busy=true;updateButton();
-     try{await Summons.toggleShopPet(pet.id);}
+     try{await Summons.toggleShopPet(pet.npcId);}
      catch(error){toast(error.message);await load();}
      finally{busy=false;if(box.open)render();}
     };
-    const stats=pet.shop?MythicPets.stats(pet.id,Summons.shopPets.find(row=>row.id===pet.id)):
-     MonsterPetCollars.stats(pet.npcId,TdjSystems.petProfile(pet.npcId));
+    const stats=pet.shop?MythicPets.stats(pet.id,pet.profile):
+     MonsterPetCollars.stats(pet.npcId,pet.profile);
     const labels=(hp,attack,hit)=>'最大 HP +'+hp+' ／ 普攻 +'+attack+' ／ 命中 +'+hit;
     card.style.gap='6px';
-    card.append(MythicPets.portrait(pet.npcId,pet.name),el('h3','',pet.name+(pet.shop?'（商城）':'')),el('p','', 'Lv.'+stats.level+'　資質 '+stats.aptitude+'／100'),
+    card.append(MythicPets.portrait(pet.shop?pet.id:MonsterPetCollars.species(pet.npcId),pet.name),el('h3','',label(pet)+(pet.shop?'（商城）':'')),el('p','', 'Lv.'+stats.level+'　資質 '+stats.aptitude+'／100'),
      el('p','', (stats.required?'經驗 '+stats.progress+'／'+stats.required:'已達最高等級')+'　成長倍率 '+(stats.multiplier*100).toFixed(1).replace(/\.0$/,'')+'%'),
      el('p','', '最大 HP '+stats.maxHp+' ／ 普攻 '+stats.physicalAttack+' ／ 命中 '+stats.accuracy),
      el('p','dc-muted','升級累計 '+labels(stats.hp,stats.attack,stats.hit)));
     if(stats.next)card.append(el('p','dc-muted','下次升級 '+labels(...stats.next)));
     for(const line of card.querySelectorAll("p,h3"))line.style.margin="2px 0";
-    card.append(action);
+    const check=el('input'),deploy=el('label','',' 出戰');
+    check.type='checkbox';check.checked=team.includes(pet.npcId);check.disabled=busy||!!reserved(pet)&&!check.checked;
+    check.setAttribute('aria-label',label(pet)+' 出戰');
+    check.onchange=async()=>{
+     if(!AssistSystem.selectPet(pet.npcId,check.checked)){check.checked=!check.checked;return;}
+     if(!check.checked&&active(pet.npcId)){
+      busy=true;
+      try{
+       if(pet.shop)await Summons.toggleShopPet(pet.npcId,null,true);
+       else Summons.toggleRegisteredPet(pet.npcId);
+      }catch(error){toast(error.message);}
+      finally{busy=false;}
+     }else if(check.checked&&!active(pet.npcId)&&Summons.petSpaceError())toast(Summons.petSpaceError()+' 空間足夠時會自動召喚。');
+     if(box.open)render();
+    };
+    deploy.prepend(check);
+    const absorb=el('button','dc-button','吸收資質'),sources=el('select');
+    absorb.type='button';
+    sources.style.cssText='max-width:100%;color:#ffe2a2;background:#22170e;padding:5px';
+    sources.setAttribute('aria-label',label(pet)+' 吸收來源');
+    for(const other of pets){
+     if(other.id!==pet.id||other.profile.aptitude<=pet.profile.aptitude||reserved(other)||other.profile.characterId||active(other.npcId)||team.includes(other.npcId))continue;
+     const level=MonsterPetCollars.calculateStats(other,other.profile).level;
+     sources.add(new Option(label(other)+' Lv.'+level+' 資質 '+other.profile.aptitude,other.npcId));
+    }
+    absorb.disabled=busy||!!reserved(pet)||!sources.length;
+    absorb.onclick=async()=>{
+     const source=pets.find(p=>p.npcId===Number(sources.value));
+     if(!source||busy||!confirm('消耗 '+sources.selectedOptions[0].text+'，將 '+label(pet)+' 資質從 '+pet.profile.aptitude+' 提升至 '+source.profile.aptitude+'？主寵保留等級與經驗，來源寵物會永久消失。'))return;
+     busy=true;render();
+     try{
+      const ok=pet.shop?await Summons.absorbShopPet(pet.npcId,source.npcId):TdjSystems.absorbPet(pet.npcId,source.npcId);
+      if(!ok)throw Error();
+      Summons.refreshPetGrowth(pet.npcId);toast('已吸收資質，主寵等級與經驗保留。');
+     }catch{toast('吸收失敗，請確認來源寵物未出戰且資質較高。');}
+     finally{busy=false;if(box.open)render();}
+    };
+    card.append(deploy,action);
+    if(pet.shop&&pet.profile.characterId===window.activeCharacterId&&!active(pet.npcId)){
+     const recall=el('button','dc-button','解除雲端出戰');
+     recall.type='button';recall.disabled=busy;
+     recall.onclick=async()=>{
+      if(busy)return;
+      busy=true;
+      try{await Summons.toggleShopPet(pet.npcId,null,true);}
+      catch(error){toast(error.message);}
+      finally{busy=false;if(box.open)render();}
+     };
+     card.append(recall);
+    }
+    if(sources.length)card.append(sources);
+    else card.append(el('small','dc-muted','需有同種、資質較高且未出戰的寵物'));
+    card.append(absorb);
     list.append(card);
    }
   };
@@ -70,7 +127,7 @@ window.PetCollection=(()=>{
    catch(error){shopError=error.message;}
    finally{loading=false;if(box.open)render();}
   }
-  body.append(list);box.append(heading,body);game.append(box);panel=box;
+  body.append(el('p','dc-notice','最多出戰 3 隻，每隻占用 6 點魅力。勾選出戰會啟用自動召喚，取消勾選會收回該隻寵物。'),list);box.append(heading,body);game.append(box);panel=box;
   refresh=render;
   const timer=setInterval(()=>{
    if(window.gameFlowState!=='playing'){box.close();return;}

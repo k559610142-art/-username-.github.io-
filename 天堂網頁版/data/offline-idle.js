@@ -252,13 +252,18 @@ const OfflineIdle=(()=>{
    const res=PlayerProgression.roll(pick.mob(),{potionRate:segments[segment]?.rate??1});
    experience+=res.experience;for(const d of res.loot){const o=loot.get(d.key)||{key:d.key,count:0,name:d.name};o.count+=d.count;loot.set(d.key,o)}
   }
-  const petId=record.petId;
-  const delay=Math.max(0,Number(record.petDelay)||0);
-  const petKills=duration>0?Math.floor(record.kills*Math.max(0,huntingMs-delay)/duration):0;
-  const pet=window.MonsterPetCollars?.byNpc.get(petId);
-  const petGain=pet&&window.Summons?.registeredPet(petId)?
-   Math.min(petKills,MonsterPetCollars.maxXp-(TdjSystems.petProfile(petId)?.xp||0)):0;
-  return {petId,petGain,petKills,kills,dailyKills,experience,loot:[...loot.values()],...supplies};
+  const gains=[],shopKills={},seen=new Set();
+  for(const {petId:id,petDelay} of (record.pets||[record]).slice(0,3)){
+   if(!id||seen.has(id))continue;
+   seen.add(id);
+   const delay=Math.max(0,Number(petDelay)||0);
+   const count=duration>0?Math.floor(record.kills*Math.max(0,huntingMs-delay)/duration):0;
+   if(window.MythicPets?.template(id)){shopKills[id]=count;continue;}
+   if(!window.Summons?.registeredPet(id))continue;
+   const gain=Math.min(count,MonsterPetCollars.maxXp-(TdjSystems.petProfile(id)?.xp||0));
+   if(gain>0)gains.push({id,gain});
+  }
+  return {gains,shopKills,kills,dailyKills,experience,loot:[...loot.values()],...supplies};
  }
  function grant(result){
   const stack=key=>ITEM_USE_RULES.definitions[key]?.stackable;
@@ -267,16 +272,15 @@ const OfflineIdle=(()=>{
   const balance=()=>OwnedInventory.items?.find(e=>e.key==='etcitem:40308')?.count||0;
   const before=balance();
   const commit=loot=>OwnedInventory.reward(result.experience,loot,result.consume,result.potionBuffs,restock,true);
-  for(const loot of tries)if(result.petGain?TdjSystems.updatePet(result.petId,null,()=>commit(loot),result.petGain):commit(loot)){
-   if(result.petGain)Summons.refreshPetGrowth(result.petId);
+  for(const loot of tries)if(result.gains.length?TdjSystems.creditPetTeam(result.gains,()=>commit(loot)):commit(loot)){
+   for(const {id} of result.gains)Summons.refreshPetGrowth(id);
    const net=balance()-before,expense=restock?.cost||0;
    return {loot,dropped:result.loot.length-loot.length,net,expense,income:net+expense};
   }
   return null;
  }
  function petLine(result){
-  const pet=window.MonsterPetCollars?.byNpc.get(result.petId);
-  return pet?[uiElement('p','',pet.name+' 經驗 +'+result.petGain.toLocaleString()+'（最高 50 級）')]:[];
+  return result.gains.map(({id,gain})=>uiElement('p','',MonsterPetCollars.template(id).name+' 經驗 +'+gain.toLocaleString()+'（最高 50 級）'));
  }
  function incomeLine({income,expense,net}){
   return uiElement('p','','天幣收入 '+income.toLocaleString()+'，支出 '+expense.toLocaleString()+'，淨收益 '+net.toLocaleString()+' 天幣。');
@@ -353,7 +357,7 @@ const OfflineIdle=(()=>{
    const saved=window.GameEntry?.characters.find(row=>row?.id===id);
    if(saved?.offlineHuntReceipt!==request){
     const record=result.record,ms=result.ms,reward=simulate(record,ms);
-    if(window.MythicPets?.byId.has(record.petId))localStorage.setItem(key+':pet',JSON.stringify({request,kills:reward.petKills}));
+    if(Object.keys(reward.shopKills).length)localStorage.setItem(key+':pet',JSON.stringify({request,kills:reward.shopKills}));
     grantingReceipt=request;
     try{got=grant(reward);}finally{grantingReceipt=null;}
     if(!got){
@@ -376,13 +380,13 @@ const OfflineIdle=(()=>{
    }
    await window.TmCloud.flush();
    if(id!==window.activeCharacterId||window.gameFlowState!=='playing')return;
-   const shop=window.MythicPets?.byId.get(result.record.petId);
+   const shop=(result.record.pets||[result.record]).some(p=>window.MythicPets?.template(p.petId));
    const award=shop?JSON.parse(localStorage.getItem(key+':pet')||'null'):null;
    const finished=await cloudCall('finish',request,award?.request===request?{petKills:award.kills}:null);
    localStorage.removeItem(key+':pet');
    if(shop&&id===window.activeCharacterId&&window.gameFlowState==='playing'){
     if(Number.isInteger(finished?.petGain)){
-     toast(shop.name+' 離線經驗 +'+finished.petGain.toLocaleString()+'（最高 50 級）');
+     toast('商城寵物離線經驗合計 +'+finished.petGain.toLocaleString()+'（最高 50 級）');
      window.Summons?.loadShopPets().catch(()=>{});
     }else toast('商城寵物離線經驗尚未開放。');
    }

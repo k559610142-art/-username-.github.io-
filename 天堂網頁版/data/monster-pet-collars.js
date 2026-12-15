@@ -56,10 +56,15 @@ const MonsterPetCollars=(()=>{
   const pet=byKey.get('etcitem:'+id);
   return pet?.variants?.[Math.min(99,Math.floor(rng()*100))]?.id??id;
  }
+ // 舊寵物沿用 NPC 編號。新個體使用負數，末五位為物種編號。
+ const species=id=>id<0?-id%100000:id;
+ const template=id=>byNpc.get(species(id));
  function profiles(records){
   const valid={};
   for(const [id,record] of Object.entries(records||{})){
-   if(!byNpc.has(+id)||!Number.isInteger(record?.aptitude)||record.aptitude<1||record.aptitude>100||
+   if(!Number.isSafeInteger(+id)||!template(+id))continue;
+   if(record?.absorbed){valid[id]={absorbed:true};continue;}
+   if(!Number.isInteger(record?.aptitude)||record.aptitude<1||record.aptitude>100||
     !Number.isInteger(record.xp)||record.xp<0)continue;
    const {cooldownUntil}=record;
    valid[id]={aptitude:record.aptitude,xp:Math.min(maxXp,record.xp),
@@ -78,5 +83,5 @@ const MonsterPetCollars=(()=>{
    progress:xp-5*level*(level-1),required:level===maxLevel?0:10*level,
    next:level===maxLevel?null:bonuses(level+1).map((value,index)=>value-[hp,attack,hit][index])};
  }
- return {byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(byNpc.get(id),record),maxXp};
+ return {species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record),maxXp};
 })();window.MonsterPetCollars=MonsterPetCollars;

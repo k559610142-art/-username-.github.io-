@@ -214,9 +214,9 @@ test('寵物只計冷卻後的有效離線時間，未出戰不發放，經驗�
  for(const [petId,delay,xp,expected] of [[45034,599999,0,100],[45034,0,0,120],[45034,3600000,0,0],[45034,0,12249,1],[null,0,0,0]]){
   const f=fixture({petId,petDelay:delay,mapId:0,ms:300000,kills:10,npcs:{45549:{count:10,exp:1}}},{offlineMinutes:60});
   let gained=0;
-  f.c.MonsterPetCollars={maxXp:12250,byNpc:new Map([[45034,{name:'牧羊犬'}]])};
+  f.c.MonsterPetCollars={maxXp:12250,template:()=>({name:'牧羊犬'})};
   f.c.Summons={registeredPet:id=>id===45034,refreshPetGrowth(){}};
-  f.c.TdjSystems={petProfile:()=>({xp}),updatePet(id,aptitude,commit,n){
+  f.c.TdjSystems={petProfile:()=>({xp}),creditPetTeam([{id,gain:n}],commit){
    assert.equal(id,45034);
    if(!commit())return false;
    gained+=n;
@@ -226,4 +226,20 @@ test('寵物只計冷卻後的有效離線時間，未出戰不發放，經驗�
   assert.equal(gained,expected);
   assert.equal(f.granted.length,1);
  }
+});
+
+test('同種寵物用個體編號各自計算冷卻，離線最多三隻且不重複發放',async()=>{
+ const pets=[45034,-145034,-245034,-345034].map((petId,i)=>({petId,petDelay:i*600000}));
+ const f=fixture({pets,mapId:0,ms:300000,kills:10,npcs:{45549:{count:10,exp:1}}},{offlineMinutes:60});
+ const earned=[];
+ f.c.MonsterPetCollars={maxXp:12250,template:()=>({name:'牧羊犬'})};
+ f.c.Summons={registeredPet:()=>true,refreshPetGrowth(){}};
+ f.c.TdjSystems={petProfile:()=>({xp:0}),creditPetTeam(gains,commit){
+  if(!commit())return false;
+  for(const {id,gain} of gains)earned.push([id,gain]);
+  return true;
+ }};
+ await f.claim();
+ assert.deepEqual(earned,[[45034,120],[-145034,100],[-245034,80]]);
+ assert.equal(f.granted.length,1);
 });

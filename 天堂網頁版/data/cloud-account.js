@@ -1107,12 +1107,16 @@ const TmCloud=(()=>{
    throw error;
   }
  }
+ async function absorbShopPet(character,id,source){
+  if(!user||offlineOnly||character!==window.activeCharacterId)throw Error('請登入雲端角色。');
+  return rpc('tm_absorb_shop_pet',{p_character_id:character,p_target:id,p_source:source});
+ }
  async function shopPetState(action='list',id=null,lease=null,xp=null,characterId=window.activeCharacterId){
   if(!user||offlineOnly||!characterId)throw Error('請登入雲端角色。');
   try{
    return await rpc('tm_shop_pet_state',{p_character_id:characterId,p_action:action,p_pet_id:id,p_lease:lease,p_xp:xp});
   }catch(e){
-   const messages={TM_PET_BUSY:'這隻寵物正由同帳號的其他角色使用。',TM_PET_COOLDOWN:'寵物仍在召喚冷卻中。',TM_PET_NOT_OWNED:'尚未取得這隻寵物。'};
+   const messages={TM_PET_LIMIT:'寵物最多同時出戰 3 隻。',TM_PET_BUSY:'這隻寵物正由同帳號的其他角色使用。',TM_PET_COOLDOWN:'寵物仍在召喚冷卻中。',TM_PET_NOT_OWNED:'尚未取得這隻寵物。'};
    if(e.code==='PGRST202')throw Error('商城寵物雲端功能尚未部署。');
    throw Error(messages[e.message]||e.message);
   }
@@ -1133,7 +1137,7 @@ const TmCloud=(()=>{
   localStorage.setItem(key,request);
   shopPetDebit=true;
   try{
-   const award=await rpc('tm_draw_shop_pet',{p_character_id:characterId,p_request_id:request,p_assets_revision:revision||null});
+   const award=await rpc('tm_draw_shop_pet_instance',{p_character_id:characterId,p_request_id:request,p_assets_revision:revision||null});
    if(user?.id===actor&&revision+1===award.assetsRevision&&baseline?.characters[characterId]?.diamonds===award.diamonds+500){
     const entries=CharacterStore.load(account).map(row=>row?.id===characterId?{...row,diamonds:Math.max(0,(row.diamonds||0)-500)}:row);
     const saved=prevSave(account,entries);
@@ -1152,7 +1156,7 @@ const TmCloud=(()=>{
    const messages={TM_NO_DIAMONDS:'鑽石不足，需要 500 鑽石。',TM_PET_SYNC:'雲端存檔已更新，請重新抽獎。',TM_CHARACTER:'角色已變更，請重新登入。',TM_REQUEST_MISMATCH:'抽獎請求與原角色不符。'};
    if(messages[e.message]||e.code==='PGRST202'){
     localStorage.removeItem(key);
-    throw Error(messages[e.message]||'寵物扭蛋尚未部署。');
+    throw Error(messages[e.message]||'獨立寵物扭蛋尚未部署，未扣除鑽石。');
    }
    throw Error('抽獎結果尚未確認，請重試上次抽獎。系統只會扣款一次。');
   }finally{shopPetDebit=false;}
@@ -1229,7 +1233,7 @@ const TmCloud=(()=>{
  return {enabled:true,openRegister,openForgot,flush,get giftWarehouseSyncing(){return giftWarehouseLock!==null&&giftWarehouseLock===window.activeCharacterId;},get economyEnabled(){return economyEnabled();},
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
-  shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
+  absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
   getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

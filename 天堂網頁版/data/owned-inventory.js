@@ -410,7 +410,7 @@ window.OwnedInventory=(()=>{
   const registration=pet.registrationKey||pet.key;
   const next=clone(entries);
   if(!deduct(next,uid,1))return false;
-  return window.TdjSystems.updatePet(pet.npcId,pet.aptitude,()=>transact(next,{
+  return window.TdjSystems.addPet(pet.npcId,pet.aptitude,()=>transact(next,{
    collection:collection.includes(registration)?collection:[...collection,registration],skipAutoSell:true
   }));
  }

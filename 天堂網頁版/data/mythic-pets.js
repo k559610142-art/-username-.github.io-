@@ -47,6 +47,9 @@ const MythicPets = (() => {
     return {id,name,file,npc,frames,base,growth};
   });
   const byId = new Map(pets.map(pet => [pet.id,pet]));
+  // 新商城個體的末位 1～8 對應原本的八種寵物。
+  const species=id=>id>=1000000?980800+id%10:id;
+  const template=id=>byId.get(species(id));
   function portrait(id,name){
     const shop=byId.get(Number(id));
     const clips=shop?.frames||islandMonsterFrames[islandMonsterTemplates[id]?.gfx];
@@ -72,7 +75,7 @@ const MythicPets = (() => {
     return {aptitude:50+Math.min(50,Math.floor(rng()*51)),xp:0};
   }
   function stats(id,profile){
-    return MonsterPetCollars.calculateStats(byId.get(id),profile);
+    return MonsterPetCollars.calculateStats(template(id),profile);
   }
   let spellArt;
   function register() {
@@ -207,7 +210,7 @@ const MythicPets = (() => {
     pen.strokeText(skill.name,x,y-77*scale);pen.fillText(skill.name,x,y-77*scale);
     pen.restore();
   }
-  return {pets,byId,portrait,rollProfile,stats,register,paintCast,get spellArtReady(){return !!spellArt?.naturalWidth;}};
+  return {pets,byId,species,template,portrait,rollProfile,stats,register,paintCast,get spellArtReady(){return !!spellArt?.naturalWidth;}};
 })();
 
 if (['localhost','127.0.0.1'].includes(location.hostname) &&

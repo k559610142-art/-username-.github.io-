@@ -31,8 +31,14 @@ create table if not exists public.tm_shop_pets (
  lease uuid,
  primary key (user_id,pet_id)
 );
-create unique index if not exists tm_shop_pets_character on public.tm_shop_pets(user_id,character_id)
- where character_id is not null;
+-- Existing IDs remain valid. New IDs keep the species in the last digit.
+alter table public.tm_shop_pets drop constraint if exists tm_shop_pets_pet_id_check;
+alter table public.tm_shop_pets add constraint tm_shop_pets_pet_id_check
+ check (pet_id between 980801 and 980808 or (pet_id>=1000000 and pet_id%10 between 1 and 8));
+create sequence if not exists public.tm_shop_pet_instances start 100000;
+revoke all on sequence public.tm_shop_pet_instances from public,anon,authenticated;
+drop index if exists public.tm_shop_pets_character;
+create index if not exists tm_shop_pets_owner_character on public.tm_shop_pets(user_id,character_id);
 create table if not exists public.tm_shop_pet_draws (
  user_id uuid not null references auth.users(id) on delete cascade,
  request_id uuid not null,
@@ -65,8 +71,8 @@ begin
     where r.user_id=actor and slot->>'id'=pet.character_id
    ) then raise exception 'TM_PET_BUSY'; end if;
    if pet.character_id is distinct from p_character_id or pet.lease is distinct from p_lease then
-    update public.tm_shop_pets set character_id=null,lease=null
-     where user_id=actor and character_id=p_character_id;
+    if (select count(*) from public.tm_shop_pets where user_id=actor and character_id=p_character_id and pet_id<>p_pet_id)>=3
+     then raise exception 'TM_PET_LIMIT'; end if;
     update public.tm_shop_pets set character_id=p_character_id,lease=p_lease
      where user_id=actor and pet_id=p_pet_id;
    end if;
@@ -90,6 +96,26 @@ begin
  ) order by pets.pet_id) from public.tm_shop_pets pets where pets.user_id=actor),'[]'::jsonb);
 end; $$;
 
+create or replace function public.tm_absorb_shop_pet(p_character_id text,p_target integer,p_source integer)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ actor uuid:=public.tm_shop_pet_actor(p_character_id);
+ main public.tm_shop_pets%rowtype;
+ donor public.tm_shop_pets%rowtype;
+begin
+ perform pg_advisory_xact_lock(hashtextextended('shop-pets:'||actor::text,0));
+ select * into main from public.tm_shop_pets where user_id=actor and pet_id=p_target for update;
+ select * into donor from public.tm_shop_pets where user_id=actor and pet_id=p_source for update;
+ if main.pet_id is null or donor.pet_id is null or p_source%10<>p_target%10
+  or donor.aptitude<=main.aptitude or donor.character_id is not null
+  or main.character_id<>p_character_id then raise exception 'TM_PET_INVALID'; end if;
+ update public.tm_shop_pets set aptitude=donor.aptitude where user_id=actor and pet_id=p_target;
+ delete from public.tm_shop_pets where user_id=actor and pet_id=p_source;
+ return public.tm_shop_pet_state(p_character_id);
+end; $$;
+revoke all on function public.tm_absorb_shop_pet(text,integer,integer) from public,anon,authenticated;
+grant execute on function public.tm_absorb_shop_pet(text,integer,integer) to authenticated;
+
 create or replace function public.tm_draw_shop_pet(
  p_character_id text,p_request_id uuid,p_assets_revision bigint
 ) returns jsonb language plpgsql security definer set search_path='' as $$
@@ -97,6 +123,7 @@ declare
  actor uuid := public.tm_shop_pet_actor(p_character_id);
  assets public.tm_beta_account_assets%rowtype;
  pet_id integer;
+ instance_id integer;
  aptitude integer;
  balance bigint;
  award jsonb;
@@ -115,13 +142,12 @@ begin
  if balance is null or balance<500 then raise exception 'TM_NO_DIAMONDS'; end if;
  pet_id:=980801+floor(public.tm_shop_pet_random()*8)::integer;
  aptitude:=50+floor(public.tm_shop_pet_random()*51)::integer;
- insert into public.tm_shop_pets as pets(user_id,pet_id,aptitude)
- values(actor,pet_id,aptitude)
- on conflict on constraint tm_shop_pets_pkey do update set aptitude=greatest(pets.aptitude,excluded.aptitude);
+ instance_id:=nextval('public.tm_shop_pet_instances')*10+pet_id%10;
+ insert into public.tm_shop_pets(user_id,pet_id,aptitude) values(actor,instance_id,aptitude);
  update public.tm_beta_account_assets set revision=revision+1,updated_at=now(),
   snapshot=jsonb_set(snapshot,array['characters',p_character_id,'diamonds'],to_jsonb(balance-500))
  where user_id=actor returning * into assets;
- award:=jsonb_build_object('id',pet_id,'aptitude',aptitude,'characterId',p_character_id,
+ award:=jsonb_build_object('id',pet_id,'instanceId',instance_id,'aptitude',aptitude,'characterId',p_character_id,
   'diamonds',balance-500,'assetsRevision',assets.revision,'tier','商城');
  insert into public.tm_shop_pet_draws values(actor,p_request_id,p_character_id,award);
  return award;
@@ -131,4 +157,12 @@ revoke all on function public.tm_shop_pet_state(text,text,integer,uuid,integer),
  public.tm_draw_shop_pet(text,uuid,bigint) from public,anon,authenticated;
 grant execute on function public.tm_shop_pet_state(text,text,integer,uuid,integer),
  public.tm_draw_shop_pet(text,uuid,bigint) to authenticated;
+-- Updated clients must never pay for the old merge-on-draw operation.
+create or replace function public.tm_draw_shop_pet_instance(p_character_id text,p_request_id uuid,p_assets_revision bigint)
+returns jsonb language sql security invoker set search_path='' as $$
+ select public.tm_draw_shop_pet(p_character_id,p_request_id,p_assets_revision);
+$$;
+revoke all on function public.tm_draw_shop_pet_instance(text,uuid,bigint) from public,anon,authenticated;
+grant execute on function public.tm_draw_shop_pet_instance(text,uuid,bigint) to authenticated;
+notify pgrst,'reload schema';
 commit;

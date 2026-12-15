@@ -26,7 +26,7 @@ const AssistSystem=(()=>{
  const BUYS=[['tp','一般瞬間移動卷軸',10],['home','傳送回家的卷軸',5],['haste','綠色藥水',5],['brave','二段加速',5],['meat','肉',20],['barrier','魔法屏障卷軸',5],['antidote','解毒藥水',5],['wisdom','慎重藥水',5],['blue','藍色藥水',5],['arrow','箭（裝備弓時）',1000]];
  const DIRECT_BUYS=new Set([...POTIONS.map(([key])=>key).filter(key=>key!=='cake'),'meat','antidote','barrier']);
  const MANA_SKILLS=[[130,'心靈轉換'],[146,'魂體轉換'],[39,'魔力奪取']];
- const base=()=>({openHp:0,aoeHp:0,attackHp:0,huntPoint:null,retaliateRed:false,noMobTp:false,noMobSec:10,tpScrollType:'normal',potions:Object.fromEntries(POTIONS.map(([k])=>[k,false])),attackOn:false,attackSkill:null,attackMp:30,buffs:[],list:{},escape:false,healFallback:false,arrowBuyKey:ARROW_KEYS[0],cureOn:false,cureMethod:CURES[0][0],morph:false,morphCard:null,morphLost:false,openOn:false,openSkill:null,openMp:50,aoeOn:false,aoeSkill:null,aoeRange:3,aoeCount:3,aoeMp:50,mindOn:false,mindSkill:130,mindHp:80,mindMp:40,summonOn:false,ringOn:false,expAuto:false,barrierScroll:false,eatOn:false,eatAt:30,returnOn:false,returnHp:80,returnSpot:null,fullOn:false,fullWeight:80,fullSlots:10,fullAct:'home',presets:[null,null,null],dangerOn:false,dangerBoss:true,dangerPlayer:'red',dangerRange:8,petOn:false,petId:null,petAfter:0,dollOn:false,dollId:null,pick:Object.fromEntries(POTIONS.map(([k])=>[k,null])),buy:Object.fromEntries(BUYS.map(([k,,n])=>[k,{on:false,n}]))});
+ const base=()=>({openHp:0,aoeHp:0,attackHp:0,huntPoint:null,retaliateRed:false,noMobTp:false,noMobSec:10,tpScrollType:'normal',potions:Object.fromEntries(POTIONS.map(([k])=>[k,false])),attackOn:false,attackSkill:null,attackMp:30,buffs:[],list:{},escape:false,healFallback:false,arrowBuyKey:ARROW_KEYS[0],cureOn:false,cureMethod:CURES[0][0],morph:false,morphCard:null,morphLost:false,openOn:false,openSkill:null,openMp:50,aoeOn:false,aoeSkill:null,aoeRange:3,aoeCount:3,aoeMp:50,mindOn:false,mindSkill:130,mindHp:80,mindMp:40,summonOn:false,ringOn:false,expAuto:false,barrierScroll:false,eatOn:false,eatAt:30,returnOn:false,returnHp:80,returnSpot:null,fullOn:false,fullWeight:80,fullSlots:10,fullAct:'home',presets:[null,null,null],dangerOn:false,dangerBoss:true,dangerPlayer:'red',dangerRange:8,petOn:false,petTeam:[],petTimers:{},dollOn:false,dollId:null,pick:Object.fromEntries(POTIONS.map(([k])=>[k,null])),buy:Object.fromEntries(BUYS.map(([k,,n])=>[k,{on:false,n}]))});
  let stoneQueue=null;
  let buyOpen=false;
  let state=base(),owner='',dialog=null,tab='hunt',idleSince=0,lastTp=0,retry=new Map(),escapes=[],lostMorph=null,seenMorph=null,lastOpen=null;
@@ -46,8 +46,8 @@ const AssistSystem=(()=>{
   if(Array.isArray(v.presets))s.presets=[0,1,2].map(i=>{const p=v.presets[i];return p&&typeof p==='object'&&p.assist&&typeof p.assist==='object'?{name:typeof p.name==='string'?p.name.slice(0,20):'方案 '+(i+1),at:Number.isFinite(p.at)?p.at:0,assist:p.assist,autoPotion:p.autoPotion&&typeof p.autoPotion==='object'?p.autoPotion:null,range:Number.isInteger(p.range)?p.range:null}:null;});
   s.dangerOn=v.dangerOn===true;s.dangerBoss=v.dangerBoss!==false;s.dangerPlayer=['off','red','all'].includes(v.dangerPlayer)?v.dangerPlayer:'red';s.dangerRange=int(v.dangerRange,3,20,8);
   s.petOn=v.petOn===true;
-  s.petId=Number.isSafeInteger(v.petId)?v.petId:null;
-  s.petAfter=Number.isSafeInteger(v.petAfter)?v.petAfter:0;
+  s.petTeam=[...new Set(Array.isArray(v.petTeam)?v.petTeam:[v.petId])].filter(Number.isSafeInteger).slice(0,3);
+  s.petTimers=Object.fromEntries(Object.entries(v.petTimers||{[v.petId]:v.petAfter}).filter(([,t])=>Number.isSafeInteger(t)&&t>Date.now()));
   s.dollOn=v.dollOn===true;s.dollId=typeof v.dollId==='string'&&v.dollId.length<20?v.dollId:null;
   s.morphCard=typeof v.morphCard==='string'&&v.morphCard.length<80?v.morphCard:null;s.morphLost=v.morphLost===true; // 記憶的變身卡（2026-11-18）
   const skillOk=id=>Number.isInteger(id)&&playerSkillData.skills[id]?id:null;s.openSkill=skillOk(v.openSkill);s.aoeSkill=skillOk(v.aoeSkill);
@@ -271,48 +271,62 @@ const AssistSystem=(()=>{
   retry.set('cure',now+1000);
   return OwnedInventory.use(item.uid);
  }
+ function selectPet(id,on){
+  const team=state.petTeam.filter(n=>n!==id);
+  if(on&&team.length>=3){toast('最多勾選 3 隻寵物。');return false;}
+  if(on)team.push(id);
+  retry.delete('pet'+id);
+  return save({petTeam:team,petOn:on||state.petOn});
+ }
  function rememberPet(id,recalled=false){
-  const petAfter=recalled?Date.now()+MonsterPetCollars.deathCooldownMs:0;
-  retry.delete('pet');
-  if(!save({petId:id,petAfter}))return;
+  const petTimers={...state.petTimers};
+  if(recalled)petTimers[id]=Date.now()+MonsterPetCollars.deathCooldownMs;
+  else delete petTimers[id];
+  retry.delete('pet'+id);
+  save({petTimers});
   window.PetCollection?.refresh();
  }
- const currentPet=()=>Summons.activeRegisteredPet||Summons.activeShopPet;
  function petWait(id){
-  const cooldown=MonsterPetCollars.byNpc.has(id)?Summons.petCooldown(id):
+  const cooldown=MonsterPetCollars.template(id)?Summons.petCooldown(id):
    MonsterPetCollars.remainingCooldown(Summons.shopPets.find(p=>p.id===id));
-  return Math.max(0,state.petAfter-Date.now(),cooldown);
+  return Math.max(0,(state.petTimers[id]||0)-Date.now(),cooldown);
  }
  function offlinePet(){
   if(owner!==window.activeCharacterId)return null;
-  const active=currentPet();
-  if(active)return {petId:active,petDelay:0};
-  const id=state.petId;
-  if(!state.petOn||!id)return null;
-  if(MonsterPetCollars.byNpc.has(id)){
-   if(!Summons.registeredPet(id)||AccountCollections.reserved('pets',id))return null;
-  }else if(!MythicPets.byId.has(id)||!window.TmCloud?.signedIn)return null;
-  return {petId:id,petDelay:petWait(id)};
+  const active=Summons.activePetIds();
+  const capacity=active.length+Summons.freePetSlots();
+  const ids=new Set([...active,...(state.petOn?state.petTeam:[])]);
+  const pets=[];
+  for(const id of ids){
+   if(pets.length>=capacity)break;
+   if(MonsterPetCollars.template(id)){
+    if(!Summons.registeredPet(id)||AccountCollections.reserved('pets',id))continue;
+   }else if(!MythicPets.template(id)||!window.TmCloud?.signedIn)continue;
+   pets.push({petId:id,petDelay:active.includes(id)?0:petWait(id)});
+
+  }
+  return {pets};
  }
  let petPending=false;
  function autoPet(){
-  const id=state.petId,character=owner;
-  if(!state.petOn||!id||petPending||currentPet()||Date.now()<(retry.get('pet')||0)||petWait(id))return;
-  retry.set('pet',Date.now()+15000);
-  if(MonsterPetCollars.byNpc.has(id)){
-   if(Summons.registeredPet(id)&&!AccountCollections.reserved('pets',id)&&Summons.list.length<12)
-    Summons.toggleRegisteredPet(id);
+  if(!state.petOn||petPending||!state.petTeam.length||!Summons.freePetSlots())return;
+  const character=owner,active=Summons.activePetIds();
+  const id=state.petTeam.find(n=>!active.includes(n)&&Date.now()>=(retry.get('pet'+n)||0)&&!petWait(n));
+  if(!id)return;
+  retry.set('pet'+id,Date.now()+15000);
+  if(MonsterPetCollars.template(id)){
+   if(Summons.registeredPet(id)&&!AccountCollections.reserved('pets',id))Summons.toggleRegisteredPet(id);
    return;
   }
-  if(!MythicPets.byId.has(id)||!window.TmCloud?.signedIn)return;
+  if(!MythicPets.template(id)||!window.TmCloud?.signedIn)return;
   const ready=()=>window.gameFlowState==='playing'&&character===owner&&character===window.activeCharacterId&&
-   state.petOn&&state.petId===id&&!CharacterActions.dead&&hp>0&&!currentPet()&&!petWait(id);
+   state.petOn&&state.petTeam.includes(id)&&!CharacterActions.dead&&hp>0&&!Summons.activePetIds().includes(id)&&!petWait(id);
   petPending=true;
   Summons.loadShopPets().then(()=>{
    const pet=Summons.shopPets.find(p=>p.id===id);
    if(ready()&&pet&&(!pet.characterId||pet.characterId===character))return Summons.toggleShopPet(id,ready);
   }).catch(error=>{
-   if(ready()){retry.set('pet',Date.now()+60000);toast('寵物自動召喚失敗，稍後重試。'+error.message);}
+   if(ready()){retry.set('pet'+id,Date.now()+60000);toast('寵物自動召喚失敗，稍後重試。'+error.message);}
   }).finally(()=>{petPending=false;});
  }
  function tick(){
@@ -601,13 +615,12 @@ const AssistSystem=(()=>{
  function summonPage(){const p=el('div'),id=summonSkill(),last=Summons.lastName,list=Summons.list;
   {const cur=window.TdjSystems?.dolls?.active,mem=state.dollId;
    p.append(head('魔法娃娃'),group(row('🧸','沒有娃娃時自動召喚','記住的娃娃：'+(mem?dollName(mem):'（還沒有，召喚一次就會記住）')+'。'+(cur?'目前召喚：'+dollName(cur)+'。':'目前沒有召喚。')+(dollPaused?'（你手動解除了召喚，暫停到下次手動召喚）':'')+'需要材料的娃娃，材料不足時每分鐘再試一次',switcher(state.dollOn,on=>save({dollOn:on}),'自動召喚魔法娃娃'))));}
-  const petId=currentPet()||state.petId;
-  const pet=MonsterPetCollars.byNpc.get(petId)||MythicPets.byId.get(petId);
-  const sec=petId&&!currentPet()?Math.ceil(petWait(petId)/1000):0;
-  const status=!pet?'請先在寵物欄召喚一次':currentPet()?'目前召喚：'+pet.name:
-   '記住的寵物：'+pet.name+(sec?' · 剩餘 '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):'');
-  p.append(head('寵物'),group(row('🐾','自動召喚寵物',status+'。收回或倒下後，滿 10 分鐘自動召喚上次使用的寵物。離線掛機每擊殺 1 隻，出戰寵物獲得 1 點經驗。',
-   switcher(state.petOn,on=>save({petOn:on,petId,petAfter:currentPet()?0:state.petAfter}),'自動召喚寵物'))));
+  const status=state.petTeam.map(id=>{
+   const pet=MonsterPetCollars.template(id)||MythicPets.template(id);
+   const sec=Math.ceil(petWait(id)/1000);
+   return (pet?.name||'寵物')+(sec?' '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):'');
+  }).join('、');
+  p.append(head('寵物'),group(row('🐾','自動召喚寵物',(status||'請在寵物欄勾選出戰')+'。最多 3 隻，每隻占用 6 點魅力。收回或倒下滿 10 分鐘後自動召喚。',switcher(state.petOn,on=>save({petOn:on}),'自動召喚寵物'))));
   p.append(head('自動召喚'),group(
    row(sico(id,job==='妖精'?154:51),'沒有召喚物時自動施放',id?playerSkillData.skills[id].name+' · 掛機（AUTO）時身邊沒有召喚物就施放':'還沒學會召喚術／召喚屬性精靈',switcher(state.summonOn,on=>id||!on?save({summonOn:on}):(toast('還沒學會召喚魔法。'),false),'自動召喚')),
    row(ico('armor:20284','💍'),'戴召喚控制戒指時召喚上次手選的',last?'上次手選：'+last:'先手動用一次召喚控制戒指選單選怪物',switcher(state.ringOn,on=>save({ringOn:on}),'召喚控制戒指自動召喚'))));
@@ -635,13 +648,13 @@ const AssistSystem=(()=>{
   p.append(head('獲得道具'),items.length?group(...items.map(([k,n])=>row(ico(k,'📦'),(catalog.get(k)?.name||k)+' ×'+n.toLocaleString(),null))):el('p','assist-note','（還沒有）'));
   const reset=el('button','act','統計歸零');reset.type='button';reset.onclick=()=>{resetStats();render();};p.append(group(row('🔄','重新開始計算','重新整理或換角色也會歸零',reset)));return p;}
  // 方案分頁：3 組設定一鍵切換；把目前設定複製給同帳號其他角色
- function capture(){const a=JSON.parse(JSON.stringify(state));for(const k of ['presets','returnSpot','morphCard','morphLost','petId','petAfter'])delete a[k];return {assist:a,autoPotion:{...AutoPotion.snapshot},range:IslandCombat.autoRange};}
- function applyPreset(p){const keep={petId:state.petId,petAfter:state.petAfter,presets:state.presets,returnSpot:state.returnSpot,morphCard:state.morphCard,morphLost:state.morphLost};if(!save({...base(),...p.assist,...keep}))return false;
+ function capture(){const a=JSON.parse(JSON.stringify(state));for(const k of ['presets','returnSpot','morphCard','morphLost','petTeam','petTimers'])delete a[k];return {assist:a,autoPotion:{...AutoPotion.snapshot},range:IslandCombat.autoRange};}
+ function applyPreset(p){const keep={petTeam:state.petTeam,petTimers:state.petTimers,presets:state.presets,returnSpot:state.returnSpot,morphCard:state.morphCard,morphLost:state.morphLost};if(!save({...base(),...p.assist,...keep}))return false;
   if(p.autoPotion&&!AutoPotion.configure(p.autoPotion,true))return false;
   if(Number.isInteger(p.range))IslandCombat.setAutoRange(p.range);return true;}
  function copyTo(id){if(!GameEntry.saveActive())return '目前角色存檔失敗。';const chars=GameEntry.characters,i=chars.findIndex(c=>c?.id===id);if(i<0)return '找不到角色。';
   const c=chars[i],d=capture(),old=c.assist&&typeof c.assist==='object'?c.assist:{};
-  chars[i]={...c,assist:{...d.assist,petId:old.petId,petAfter:old.petAfter,presets:old.presets||[null,null,null],morphCard:old.morphCard||null,morphLost:false,returnSpot:null},autoPotion:{...(c.autoPotion||{key:null,threshold:50,enabled:false}),threshold:d.autoPotion.threshold,homeEnabled:d.autoPotion.homeEnabled,homeThreshold:d.autoPotion.homeThreshold}};
+  chars[i]={...c,assist:{...d.assist,petTeam:old.petTeam,petTimers:old.petTimers,presets:old.presets||[null,null,null],morphCard:old.morphCard||null,morphLost:false,returnSpot:null},autoPotion:{...(c.autoPotion||{key:null,threshold:50,enabled:false}),threshold:d.autoPotion.threshold,homeEnabled:d.autoPotion.homeEnabled,homeThreshold:d.autoPotion.homeThreshold}};
   try{entryCharacters=CharacterStore.save(entryAccount,chars);}catch(e){return '儲存失敗：'+(e.message||e);}return '';}
  function presetPage(){const p=el('div');
   const rows=state.presets.map((pr,i)=>{const saveB=el('button','act','存入'),use=el('button','act','套用'),del=el('button','act','清除');saveB.type=use.type=del.type='button';
@@ -663,5 +676,5 @@ const AssistSystem=(()=>{
   body=el('div','assist-body');dialog.append(h,tabs,body);game.append(dialog);hud.setAttribute('aria-pressed','true');render();return true;}
  function close(){dialog?.remove();dialog=null;buyOpen=false;hud.setAttribute('aria-pressed','false');}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog)close();});
- return {activate,open,close,skip,prefer,tick,rememberPet,offlinePet,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
+ return {activate,open,close,skip,prefer,tick,selectPet,rememberPet,offlinePet,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
 })();window.AssistSystem=AssistSystem;
