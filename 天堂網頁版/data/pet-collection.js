@@ -3,6 +3,7 @@ window.PetCollection=(()=>{
  const el=(tag,cls,text)=>uiElement(tag,cls,text);
  function open(){
   if(window.gameFlowState!=='playing'||panel?.open)return;
+  const owner=window.activeCharacterId;
   const box=el('dialog','diamond-commerce daily-check-in');
   box.setAttribute('aria-label','寵物欄');
   const heading=el('div','dc-heading'),close=el('button','dc-close','✕');
@@ -117,7 +118,29 @@ window.PetCollection=(()=>{
     }
     if(sources.length)card.append(sources);
     else card.append(el('small','dc-muted','需有同種、資質較高且未出戰的寵物'));
-    card.append(absorb);
+    const release=el('button','dc-button','放生');
+    release.type='button';
+    release.disabled=busy;
+    release.setAttribute('aria-label','放生 '+label(pet));
+    release.onclick=async()=>{
+     if(busy||!box.open||owner!==window.activeCharacterId||window.gameFlowState!=='playing')return;
+     if(reserved(pet)||active(pet.npcId)||AssistSystem.snapshot.petTeam.includes(pet.npcId)||pet.shop&&pet.profile.characterId){
+      toast('請先取消出戰並收回寵物，解除使用後才能放生。');return;
+     }
+     const name=label(pet)+(pet.shop?'（商城）':'');
+     if(!confirm('確定要放生「'+name+'」嗎？\nLv.'+stats.level+'　資質 '+stats.aptitude+'／100\n放生後寵物將永久消失，無法復原。'))return;
+     busy=true;render();
+     try{
+      const ok=pet.shop?await Summons.releaseShopPet(pet.npcId):TdjSystems.releasePet(pet.npcId);
+      if(owner===window.activeCharacterId)toast(ok?'已放生「'+name+'」。':'放生失敗，請重新確認寵物狀態。');
+     }catch(error){
+      if(owner===window.activeCharacterId){
+       toast(error.message==='TM_FORMAT'?'商城寵物放生功能尚未開放。':'放生結果未確認，請重新查看寵物欄。');
+       if(pet.shop)await load();
+      }
+     }finally{busy=false;if(box.open)render();}
+    };
+    card.append(absorb,release);
     list.append(card);
    }
   };
@@ -130,7 +153,7 @@ window.PetCollection=(()=>{
   body.append(el('p','dc-notice','最多出戰 3 隻，每隻占用 6 點魅力。勾選出戰會啟用自動召喚，取消勾選會收回該隻寵物。'),list);box.append(heading,body);game.append(box);panel=box;
   refresh=render;
   const timer=setInterval(()=>{
-   if(window.gameFlowState!=='playing'){box.close();return;}
+   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId){box.close();return;}
    for(const update of updateButtons)update();
   },250);
   box.addEventListener('close',()=>{

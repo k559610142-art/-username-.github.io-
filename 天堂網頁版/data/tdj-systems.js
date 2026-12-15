@@ -69,6 +69,12 @@ window.TdjSystems = (() => {
     }
     return updatePet(instance,aptitude,apply);
   }
+  function releasePet(id){
+    if(!playing()||!Summons.registeredPet(id)||state.petActives.includes(id)||
+       AccountCollections.reserved('pets',id)||AssistSystem.snapshot.petTeam.includes(id))return false;
+    // 保留移除標記，避免舊項圈登記在重新登入後復原。
+    return commitPetState({...state,pets:{...state.pets,[id]:{absorbed:true}}});
+  }
   function absorbPet(id,source){
     if(!playing()||id===source||MonsterPetCollars.species(id)!==MonsterPetCollars.species(source)||
        !Summons.registeredPet(id)||!Summons.registeredPet(source)||state.petActives.includes(source)||
@@ -1319,7 +1325,7 @@ window.TdjSystems = (() => {
   }
   const get = () => (ensure(), state);
   return {
-    petProfile,creditPetTeam,updatePet,addPet,absorbPet,setPetActive,markPetDead,
+    petProfile,creditPetTeam,updatePet,addPet,absorbPet,releasePet,setPetActive,markPetDead,
     get petIds(){return ensure()?Object.keys(state.pets).map(Number).filter(id=>!state.pets[id].absorbed):[];},
     get petActives(){return ensure()?state.petActives.slice():[];},
     useItem,

@@ -58,12 +58,15 @@ declare
  actor uuid := public.tm_shop_pet_actor(p_character_id);
  pet public.tm_shop_pets%rowtype;
 begin
- if p_action is null or p_action not in ('list','summon','recall','death','gain') then raise exception 'TM_FORMAT'; end if;
+ if p_action is null or p_action not in ('list','summon','recall','death','gain','release') then raise exception 'TM_FORMAT'; end if;
  if p_action <> 'list' then
   perform pg_advisory_xact_lock(hashtextextended('shop-pets:'||actor::text,0));
   select * into pet from public.tm_shop_pets where user_id=actor and pet_id=p_pet_id;
   if not found then raise exception 'TM_PET_NOT_OWNED'; end if;
-  if p_action='summon' then
+  if p_action='release' then
+   if pet.character_id is not null then raise exception 'TM_PET_BUSY'; end if;
+   delete from public.tm_shop_pets where user_id=actor and pet_id=p_pet_id;
+  elsif p_action='summon' then
    if p_lease is null then raise exception 'TM_FORMAT'; end if;
    if pet.cooldown_until>clock_timestamp() then raise exception 'TM_PET_COOLDOWN'; end if;
    if pet.character_id is not null and pet.character_id<>p_character_id and exists(
