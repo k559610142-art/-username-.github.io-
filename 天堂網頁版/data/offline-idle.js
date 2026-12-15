@@ -257,8 +257,16 @@ const OfflineIdle=(()=>{
   const stack=key=>ITEM_USE_RULES.definitions[key]?.stackable;
   const tries=[result.loot,result.loot.filter(d=>stack(d.key)),[]];
   const restock=result.restock?.orders.length?result.restock:undefined;
-  for(const loot of tries)if(OwnedInventory.reward(result.experience,loot,result.consume,result.potionBuffs,restock))return {loot,dropped:result.loot.length-loot.length};
+  const balance=()=>OwnedInventory.items?.find(e=>e.key==='etcitem:40308')?.count||0;
+  const before=balance();
+  for(const loot of tries)if(OwnedInventory.reward(result.experience,loot,result.consume,result.potionBuffs,restock,true)){
+   const net=balance()-before,expense=restock?.cost||0;
+   return {loot,dropped:result.loot.length-loot.length,net,expense,income:net+expense};
+  }
   return null;
+ }
+ function incomeLine({income,expense,net}){
+  return uiElement('p','','天幣收入 '+income.toLocaleString()+'，支出 '+expense.toLocaleString()+'，淨收益 '+net.toLocaleString()+' 天幣。');
  }
  function restockLine(result){
   if(!result.restock?.orders.length)return [];
@@ -300,7 +308,7 @@ const OfflineIdle=(()=>{
   if(got.dropped)lines.push(uiElement('p','','背包放不下，有 '+got.dropped+' 種道具沒有領到。'));
   if(result.huntingMs<ms)lines.push(uiElement('p','',(result.shortage||'補給不足')+'，有效狩獵時間 '+fmt(result.huntingMs)+'。'));
   if(result.names.length)lines.push(uiElement('p','','消耗：'+result.names.map(row=>row.name+' × '+row.count).join('、')));
-  lines.push(...restockLine(result));
+  lines.push(...restockLine(result),incomeLine(got));
   panel('離線掛機獎勵',lines);updateReferenceHud?.();
  }
  async function claimCloud(id,resume,retries=4){
@@ -348,7 +356,7 @@ const OfflineIdle=(()=>{
      uiElement('p','','擊殺 '+reward.kills.toLocaleString()+' 隻，經驗 +'+reward.experience.toLocaleString()),
      ...(reward.huntingMs<ms?[uiElement('p','',(reward.shortage||'補給不足')+'，有效狩獵時間 '+fmt(reward.huntingMs)+'。')]:[]),
      ...(reward.names.length?[uiElement('p','','消耗：'+reward.names.map(row=>row.name+' × '+row.count).join('、'))]:[]),
-     ...restockLine(reward),
+     ...restockLine(reward),incomeLine(got),
      uiElement('p','','道具：'+(got.loot.map(row=>row.name+' × '+row.count.toLocaleString()).join('、')||'沒有掉落'))
     ]);
    }

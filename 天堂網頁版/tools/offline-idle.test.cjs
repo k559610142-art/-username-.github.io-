@@ -39,7 +39,7 @@ function fixture(record,{random=[],real=false,offlineMinutes=1}={}){
  const node=()=>({append(){},replaceChildren(){},setAttribute(){},classList:{add(){},remove(){}},querySelector:()=>node()});
  const c={activeCharacterId:'hero',activeCharacterLevel:72,activeMapId:record?.mapId??303,gameFlowState:'playing',worldX:0,worldY:0,
   CharacterActions:{dead:false},IslandCombat:{mode:'auto'},WorldMaps:{name:()=> '夢幻之島'},performance:{now:()=>elapsed},
-  DailyQuests:{countsAsKill:spawn=>spawn.npc?.kind==='L1Monster'&&!spawn.boss,bump:(...args)=>daily.push(args)},
+  DailyQuests:{recordHuntGold(){},countsAsKill:spawn=>spawn.npc?.kind==='L1Monster'&&!spawn.boss,bump:(...args)=>daily.push(args)},
   IslandMonsters:{dreamIslandLevelRange:(map,boss)=>map===303?(boss?[70,70]:[6,70]):undefined},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   document:{addEventListener(){},querySelector:()=>node()},uiElement:()=>node(),cancelPointerGesture(){},updateReferenceHud(){},toast(){},
@@ -49,8 +49,9 @@ function fixture(record,{random=[],real=false,offlineMinutes=1}={}){
  c.window=c;c.Math.random=()=>random.length?random.shift():0;vm.createContext(c);
  if(real){
   c.nativeMonsterFiles=new Set();c.panel=()=>{};
-  for(const name of ['monster-action-index.js','island-monster-data.js','dungeon-monster-data.js','interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','weapon-blessing.js','db-game-rules.js','kill-reward-data.js','player-progression.js'])vm.runInContext(read(name),c,{filename:name});
+  for(const name of ['monster-action-index.js','island-monster-data.js','dungeon-monster-data.js','interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','weapon-blessing.js','removed-items.js','db-game-rules.js','kill-reward-data.js','player-progression.js'])vm.runInContext(read(name),c,{filename:name});
  }else{
+  c.INTERFACE_CATALOG={items:[{kind:"etcitem",id:1,type:"arrow",name:"箭矢"}]};
   c.islandMonsterSpawns=[{npcId:45549,mapId:303,npc:{name:'閃電球',kind:'L1Monster',level:7,exp:1}},{npcId:45642,mapId:303,boss:true,npc:{name:'[BOSS] 土精靈王',kind:'L1Monster',level:60,exp:1}}];
   c.PlayerProgression={roll:()=>({experience:1,loot:[]})};
  }
@@ -169,4 +170,42 @@ test('正式掉落規則：舊夢幻之島紀錄仍可掉祝福卷軸，原生�
  const totals=loot=>{const rows=new Map();for(const e of loot)rows.set(e.key,(rows.get(e.key)||0)+e.count);return [...rows].sort(([a],[b])=>a.localeCompare(b));};
  assert.deepEqual(totals(actual),totals(baseline));
  assert.equal(actual.find(e=>e.key==='etcitem:140087')?.count,1);
+});
+
+test('離線結算以入帳差額和補貨費分列收入、支出與負淨收益',async()=>{
+ const f=fixture({mapId:0,ms:300000,kills:5,npcs:{45549:{count:5,exp:10}},supplies:{'etcitem:1':10},autoBuy:['etcitem:1']},{offlineMinutes:5});
+ const lines=[],gold={uid:'g',key:'etcitem:40308',count:100};
+ f.c.OwnedInventory.items=[gold];
+ f.c.ITEM_USE_RULES.definitions['etcitem:1']={stackable:true};
+ f.c.AssistSystem={offlineRestock:()=>[{key:'etcitem:1',name:'箭矢',count:20,cost:12}]};
+ const el=f.c.uiElement;
+ f.c.uiElement=(tag,cls,text)=>{if(tag==='p')lines.push(text);return el();};
+ f.c.OwnedInventory.reward=(xp,loot,used,buffs,order,offline)=>{
+  assert.equal(offline,true);
+  gold.count+=7-order.cost;
+  return true;
+ };
+ await f.claim();
+ assert.equal(gold.count,95);
+ assert(lines.includes('天幣收入 7，支出 12，淨收益 -5 天幣。'));
+});
+
+test('自動補貨保護補血藥水及箭矢，關閉補貨後恢復原販賣設定',()=>{
+ const keys=['etcitem:40010','etcitem:40743','etcitem:40015'];
+ const c={MutationObserver:class{observe(){}},document:{createElement:()=>({}),head:{append(){}}},activeCharacterId:'hero',INTERFACE_CATALOG:{items:keys.map(key=>({kind:'etcitem',id:Number(key.split(':')[1])}))},
+  AUTO_SELL_DATA:{prices:{[keys[0]]:22,[keys[2]]:10},protectedItems:[]},DOLL_RESALE_PRICES:new Map(),
+  AutoPotion:{offlineRestock:()=>[{key:keys[0]}]},AssistSystem:{offlineRestock:()=>[{key:keys[1]}]}};
+ c.window=c;
+ vm.runInNewContext(read('auto-sell.js'),c);
+ c.AutoSell.activate({enabled:true,keys});
+ const rows=keys.map(key=>({key,count:100}));
+ for(const convert of [c.AutoSell.processRows,c.AutoSell.prepareLoot]){
+  const result=convert(rows);
+  assert.equal(result.total,1000);
+  assert.deepEqual(Array.from(result.rows,r=>r.key),[keys[0],keys[1],'etcitem:40308']);
+ }
+ c.AutoPotion.offlineRestock=c.AssistSystem.offlineRestock=()=>[];
+ const sold=c.AutoSell.processRows(rows);
+ assert.equal(sold.total,3200);
+ assert.equal(sold.rows.length,1);
 });

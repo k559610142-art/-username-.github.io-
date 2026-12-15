@@ -236,18 +236,24 @@ const AssistSystem=(()=>{
    if(!returning&&now>=returnAt&&pctOf(hp,maxHp)>=state.returnHp&&!busy()&&(retry.get('ret')||0)<=now){retry.set('ret',now+5000);if(goBack(now))return true;}}
   return false;}
  // 掛機統計（AUTO 中才算）
- const stats={ms:0,kills:0,exp:0,coins:0,deaths:0,items:{},since:Date.now()};let base0=null,lastT=0,wasDead=false;
+ const stats={ms:0,kills:0,exp:0,coins:0,expenses:0,deaths:0,items:{},since:Date.now()};let base0=null,lastT=0,wasDead=false;
+ function recordCoins(delta,sales=0){
+  if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId||IslandCombat.mode!=='auto')return;
+  // 同筆交易可能同時買入補給和賣出物品。
+  stats.coins+=sales+Math.max(0,delta-sales);
+  stats.expenses+=Math.max(0,sales-delta);
+ }
  function counts(){const m={};for(const e of owned())m[e.key]=(m[e.key]||0)+e.count;return m;}
  function track(){
   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId||OwnedInventory.owner!==owner){base0=null;return;}
   const t=Date.now(),auto=IslandCombat.mode==='auto',exp=Number(window.activeCharacterExperience)||0,dead=!!CharacterActions.dead||hp<=0;
   if(dead&&!wasDead&&(auto||stats.ms))stats.deaths++;wasDead=dead;
   if(base0&&auto){stats.ms+=Math.min(2000,t-lastT);if(exp>base0.exp)stats.exp+=exp-base0.exp;const c=counts();
-   for(const [k,n] of Object.entries(c)){const d=n-(base0.c[k]||0);if(d<=0)continue;if(k==='etcitem:40308')stats.coins+=d;else stats.items[k]=(stats.items[k]||0)+d;}}
+   for(const [k,n] of Object.entries(c)){const d=n-(base0.c[k]||0);if(d<=0||k==='etcitem:40308')continue;stats.items[k]=(stats.items[k]||0)+d;}}
   lastT=t;}
  function snap(){if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return;base0={exp:Number(window.activeCharacterExperience)||0,c:counts()};}
  const award=PlayerProgression.award.bind(PlayerProgression);PlayerProgression.award=function(mob){const ok=award(mob);if(ok&&IslandCombat.mode==='auto'&&owner===window.activeCharacterId)stats.kills++;return ok;};
- function resetStats(){Object.assign(stats,{ms:0,kills:0,exp:0,coins:0,deaths:0,items:{},since:Date.now()});}
+ function resetStats(){Object.assign(stats,{ms:0,kills:0,exp:0,coins:0,expenses:0,deaths:0,items:{},since:Date.now()});}
  function autoCure(now){
   if(!state.cureOn||!window.IslandNpcAi?.poisoned||(retry.get('cure')||0)>now)return false;
   if(state.cureMethod==='skill'){
@@ -567,7 +573,9 @@ const AssistSystem=(()=>{
  function statsPage(){const p=el('div'),h=stats.ms/3600000,per=n=>h>=0.01?Math.round(n/h).toLocaleString()+'／小時':'—',tm=Math.floor(stats.ms/1000);
   const fmt=tm>=3600?Math.floor(tm/3600)+' 小時 '+Math.floor(tm%3600/60)+' 分':Math.floor(tm/60)+' 分 '+tm%60+' 秒';
   p.append(head('本次掛機（AUTO 中才計算）'),group(row('⏱️','掛機時間',fmt),row('⚔️','擊殺 '+stats.kills.toLocaleString()+' 隻',per(stats.kills)),row('✨','經驗 +'+stats.exp.toLocaleString(),per(stats.exp)),
-   row(ico('etcitem:40308','💰'),'天幣 +'+stats.coins.toLocaleString(),per(stats.coins)+'（含自動出售；自動購買花掉的不扣）'),row('💀','死亡 '+stats.deaths+' 次',null)));
+   row(ico('etcitem:40308','💰'),'天幣收入 '+stats.coins.toLocaleString(),per(stats.coins)+'（含自動販賣）'),
+   row('🛒','天幣支出 '+stats.expenses.toLocaleString(),per(stats.expenses)+'（含自動補貨）'),
+   row('💰','淨收益 '+(stats.coins-stats.expenses).toLocaleString()+' 天幣',per(stats.coins-stats.expenses)),row('💀','死亡 '+stats.deaths+' 次',null)));
   const items=Object.entries(stats.items).sort((a,b)=>b[1]-a[1]);
   p.append(head('獲得道具'),items.length?group(...items.map(([k,n])=>row(ico(k,'📦'),(catalog.get(k)?.name||k)+' ×'+n.toLocaleString(),null))):el('p','assist-note','（還沒有）'));
   const reset=el('button','act','統計歸零');reset.type='button';reset.onclick=()=>{resetStats();render();};p.append(group(row('🔄','重新開始計算','重新整理或換角色也會歸零',reset)));return p;}
@@ -600,5 +608,5 @@ const AssistSystem=(()=>{
   body=el('div','assist-body');dialog.append(h,tabs,body);game.append(dialog);hud.setAttribute('aria-pressed','true');render();return true;}
  function close(){dialog?.remove();dialog=null;buyOpen=false;hud.setAttribute('aria-pressed','false');}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog)close();});
- return {activate,open,close,skip,prefer,tick,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return JSON.parse(JSON.stringify(stats));},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
+ return {activate,open,close,skip,prefer,tick,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
 })();window.AssistSystem=AssistSystem;

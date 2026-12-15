@@ -5,9 +5,12 @@ const AutoSell=(()=>{
  function activate(value){state=validate(value);owner=window.activeCharacterId||'';close();}
  function action(key){if(window.MonsterPetCollars?.byKey.has(key))return {kind:'keep',price:0};const price=AUTO_SELL_DATA.prices[key]??(key.startsWith('etcitem:')?DOLL_RESALE_PRICES.get(Number(key.slice(8))):undefined);if(Number.isSafeInteger(price)&&price>=0)return {kind:'sell',price};return protectedItems.has(key)?{kind:'keep',price:0}:{kind:'delete',price:0};}
  function label(key){const a=action(key);return a.kind==='sell'?'販賣 '+a.price.toLocaleString()+' 天幣／個':a.kind==='delete'?'無法販賣 → 刪除':'禁止刪除 → 保留';}
+ function restockKeys(){
+  return new Set([...(window.AssistSystem?.offlineRestock?.()||[]),...(window.AutoPotion?.offlineRestock?.()||[])].map(o=>o.key));
+ }
  function convert(rows){
-  if(!state.enabled||owner!==window.activeCharacterId)return {rows,total:0};const selected=new Set(state.keys),kept=[];let total=0;
-  for(const row of rows){if(row.key===money||row.slot||row.enchant||row.soul||row.weaponBlessing||!selected.has(row.key)){kept.push(row);continue;}// 2026-11-22 穿戴中、強化過（+N）、BOSS 附魔的裝備不自動賣
+  if(!state.enabled||owner!==window.activeCharacterId)return {rows,total:0};const selected=new Set(state.keys),kept=[];let total=0,supplies;
+  for(const row of rows){if(row.key===money||row.slot||row.enchant||row.soul||row.weaponBlessing||!selected.has(row.key)||(supplies??=restockKeys()).has(row.key)){kept.push(row);continue;}// 2026-11-22 穿戴中、強化過（+N）、BOSS 附魔的裝備不自動賣
 const a=action(row.key);if(a.kind==='keep'){kept.push(row);continue;}total+=a.price*row.count;if(!Number.isSafeInteger(total)||total>2147483647)return {error:'自動販賣超過天幣上限，物品未處理。'};}
   return {rows:kept,total};
  }
@@ -73,7 +76,8 @@ const a=action(row.key);if(a.kind==='keep'){kept.push(row);continue;}total+=a.pr
  }
  function render(){if(!host)return;const body=host.querySelector('.auto-sell-scroll'),toggle=host.querySelector('input[type=checkbox]');toggle.checked=state.enabled;host.querySelector('.auto-sell-status').textContent=message;body.replaceChildren();
   if(saleKey)body.append(saleForm(saleKey));
-  const row=(target,key,chosen,held)=>{const item=catalog.get(key);if(!item)return;const r=uiElement('div','auto-sell-row'),info=uiElement('div'),name=uiElement('strong','',item.name),detail=uiElement('small','',label(key)),b=uiElement('button','',chosen?'移除':'加入'),actions=uiElement('div','auto-sell-actions');b.type='button';b.dataset.itemKey=key;b.dataset.command=chosen?'remove':'add';b.disabled=!chosen&&action(key).kind==='keep';b.onclick=()=>{chosen?remove(key):add(key);render();};actions.append(b);
+  const supplies=restockKeys();
+  const row=(target,key,chosen,held)=>{const item=catalog.get(key);if(!item)return;const r=uiElement('div','auto-sell-row'),info=uiElement('div'),name=uiElement('strong','',item.name),detail=uiElement('small','',supplies.has(key)?'自動補貨中，暫停自動販賣與刪除':label(key)),b=uiElement('button','',chosen?'移除':'加入'),actions=uiElement('div','auto-sell-actions');b.type='button';b.dataset.itemKey=key;b.dataset.command=chosen?'remove':'add';b.disabled=!chosen&&action(key).kind==='keep';b.onclick=()=>{chosen?remove(key):add(key);render();};actions.append(b);
    if(held&&action(key).kind==='sell'&&sellingCount(key)>0){const sell=uiElement('button','','販售');sell.type='button';sell.onclick=()=>{saleKey=key;message='';render();body.scrollTop=0;body.querySelector('.auto-sell-sale input').focus();};actions.append(sell);}
    info.append(name,detail);const picture=itemIcon(item);picture.loading="eager";r.append(picture,info,actions);target.append(r);};
   const grid=(target,keys,chosen,held=false)=>{if(!keys.length)return;const list=uiElement('div','auto-sell-grid');for(const key of keys)row(list,key,chosen(key),held);target.append(list);};

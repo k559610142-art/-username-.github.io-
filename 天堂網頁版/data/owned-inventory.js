@@ -86,6 +86,10 @@ window.OwnedInventory=(()=>{
   if(effect.position){worldX=effect.position.x;worldY=effect.position.y;}
   const mode=visualMode(entries);if(mode!==oldMode||CharacterActions.dead!==(hp<=0))CharacterActions.reset(mode);
   if(!window.GameEntry?.saveActive(effect.checkIn)){entries=old;warehouse=oldStorage;collection=oldCollection;skillState=oldSkills;window.activeElixirStats=oldElixirs;window.playerAttributes=oldAttributes;window.activePotionBuffs=oldBuffs;hp=oldHp;mp=oldMp;worldX=oldX;worldY=oldY;if(CharacterActions.weapon!==oldMode||CharacterActions.dead!==(oldHp<=0))CharacterActions.reset(oldMode);sync();toast('儲存失敗，物品與狀態未變更。');return false}
+  if(!effect.warehouse&&!effect.offline){
+   const delta=(entries.find(e=>e.key===money)?.count||0)-(old.find(e=>e.key===money)?.count||0);
+   if(delta||autoResult?.total)window.AssistSystem?.recordCoins?.(delta,autoResult?.total||0);
+  }
   const arrow=effect.arrowUid&&entries.find(entry=>entry.uid===effect.arrowUid);
   if(arrow&&entries.length===old.length&&entries.every((entry,i)=>entry.uid===old[i].uid&&(entry===arrow||entry.count===old[i].count))){
    sync();
@@ -95,7 +99,7 @@ window.OwnedInventory=(()=>{
   if(saleGold>0)window.DailyQuests?.bump('sellGold',saleGold);
   return true;
  }
- function reward(gain,loot,consume=null,potionBuffs,restock){
+ function reward(gain,loot,consume=null,potionBuffs,restock,offline=false){
   const tdj=window.TdjSystems;
   const enchantLoot=tdj ? loot.filter(tdj.isEnchantLoot) : [];
   if(enchantLoot.length)loot=loot.filter(drop=>!tdj.isEnchantLoot(drop));
@@ -122,7 +126,7 @@ window.OwnedInventory=(()=>{
   window.activeCharacterExperience=experience;
   window.activeCharacterLevel=PlayerProgression.levelFor(experience);
   PlayerGrowth.advance(window.activeCharacterLevel);
-  const commit=()=>transact(next,{skills:DBGameRules.automaticSkills(job,window.activeCharacterLevel,skillState),potionBuffs,saleGold:autoLoot?.total});
+  const commit=()=>transact(next,{skills:DBGameRules.automaticSkills(job,window.activeCharacterLevel,skillState),potionBuffs,offline,saleGold:autoLoot?.total});
   const result=enchantLoot.length?tdj.creditEnchantLoot(enchantLoot,commit):commit();
   if(!result){window.activeCharacterExperience=oldExperience;window.activeCharacterLevel=oldLevel;hp=previousVitals.hp;mp=previousVitals.mp;maxHp=previousVitals.maxHp;maxMp=previousVitals.maxMp;window.activeVitalGrowth=previousVitals.growth;sync();}
   return result;
