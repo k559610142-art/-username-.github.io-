@@ -5,9 +5,17 @@
 (()=>{
  const items=INTERFACE_CATALOG.items,byKey=new Map(items.map(i=>[i.kind+':'+i.id,i]));
  for(const item of items){
-  const tier=item.id>=200000&&item.id<300000?2:item.id>=100000&&item.id<200000?0:-1;if(tier<0)continue;
-  const prefix=tier===0?'祝福':'受詛咒的',base=byKey.get(item.kind+':'+(item.id-(tier===0?100000:200000))),rule=ITEM_USE_RULES.definitions[item.kind+':'+item.id];
-  if(!base||base.name!==item.name||rule&&rule.bless!==tier)continue;
+  const rule=ITEM_USE_RULES.definitions[item.kind+':'+item.id];
+  const equipment=item.kind==='weapon'||item.kind==='armor';
+  const nativeBless=rule?.bless;
+  if(equipment&&nativeBless===0)rule.bless=1;
+  const tier=item.id>=200000&&item.id<300000?2:item.id>=100000&&item.id<200000?0:-1;
+  if(tier<0||rule&&nativeBless!==tier)continue;
+  const baseKey=item.kind+':'+(item.id-(tier===0?100000:200000));
+  if(byKey.get(baseKey)?.name!==item.name)continue;
+  // 舊版同名裝備只保留圖鑑對應，祝福由賦予祝福卷軸逐件授予。
+  if(equipment&&tier===0){item.collectionBaseKey=baseKey;continue;}
+  const prefix=tier===0?'祝福':'受詛咒的';
   item.baseName=item.name;item.name=prefix+item.name;item[tier===0?'blessed':'cursed']=true;
  }
 })();

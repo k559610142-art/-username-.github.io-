@@ -12,8 +12,7 @@ function equipPreviewItem(item){const row=OwnedInventory.items.find(e=>itemKey(e
 function removePreviewItem(slot){const row=OwnedInventory.items.find(e=>e.slot===slot);return row?OwnedInventory.unequip(row.uid):false}
 function previewArmorClass(){if(window.NativeCombatRules)return NativeCombatRules.armorClass();const items=OwnedInventory.items;return 10+EquipmentSets.read(items).ac+items.filter(e=>e.slot&&e.item.kind==='armor').reduce((n,e)=>n+e.item.ac-(e.enchant||0),0)}
 function isBlessedEquipment(item){
- if(item.weaponBlessing==='blessed')return true;
- return item.blessed&&!item.unidentified&&!item.cursed&&(item.kind==='weapon'||item.kind==='armor');
+ return item.weaponBlessing==='blessed'&&(item.kind==='weapon'||item.kind==='armor');
 }
 const blessedEquipmentIcons=new Map();
 function drawBlessedEquipmentIcon(img){

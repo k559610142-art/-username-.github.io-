@@ -81,12 +81,12 @@ test('防具、盾牌與飾品三種結果、實戰 AC／MR、倉庫與重新讀
 test('存檔失敗回復卷軸、武器狀態及穿戴',()=>{
  for(const rng of [0,.5,.9]){const {c,bag,api}=fixture(undefined,true),before=JSON.stringify(bag.snapshot);c.Math.random=()=>rng;assert.equal(api.apply('s','w'),false);assert.equal(JSON.stringify(bag.snapshot),before);assert.equal(c.CharacterActions.weapon,'sword');}
 });
-test('強化值與原生祝福／詛咒不代表已賦予祝福，成功不改動這兩個欄位',()=>{
+test('清除原生祝福，卷軸成功後保留精煉與詛咒欄位',()=>{
  for(const enchant of [0,6,9])for(const bless of [0,1,2]){
   const {c,bag,api}=fixture([{uid:'w',key:'weapon:1',count:1,slot:null,enchant,bless},{uid:'s',key:'etcitem:990201',count:1}]);
   assert.equal(api.error(bag.items[0]),'');assert.equal(bag.items[0].weaponBlessing,undefined);
   c.Math.random=()=>0;assert.equal(api.apply('s','w'),true);
-  const row=bag.items[0];assert.equal(row.enchant,enchant);assert.equal(row.bless,bless);assert.equal(row.weaponBlessing,'blessed');assert.equal(row.item.name,'祝福的 長劍');
+  const row=bag.items[0];assert.equal(row.enchant,enchant);assert.equal(row.bless,bless===0?1:bless);assert.equal(row.weaponBlessing,'blessed');assert.equal(row.item.name,'祝福的 長劍');
  }
 });
 test('弓只增加遠攻，原始目錄不受污染；倉庫與重新載入保留狀態',()=>{
@@ -120,7 +120,7 @@ test('毀損修復捲只解除毀損，保留精煉、屬性、附魔與原生�
  assert(!bag.items.some(entry=>entry.uid==='r'));
  bag.activate(bag.snapshot);
  const restored=bag.snapshot.find(entry=>entry.uid==='w');
- const expected={...damaged};delete expected.weaponBlessing;
+ const expected={...damaged,bless:1};delete expected.weaponBlessing;
  assert.deepEqual(JSON.parse(JSON.stringify(restored)),expected);
  assert.equal(bag.items.find(entry=>entry.uid==='a').enchant,4);
  assert.equal(bag.items.find(entry=>entry.uid==='w').item.name,'長劍');
@@ -199,8 +199,17 @@ test('武器與防具祝福跳級最多到 +15，達上限後不再消耗強化�
  assert.deepEqual(Array.from(bag.warehouse,row=>row.enchant),[15,17]);
 });
 test('正式物品目錄的編號不衝突，卷軸使用專用圖示且沒有取得配方',()=>{
- const c={panel(){}};c.window=c;vm.createContext(c);
- for(const name of ['interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','weapon-blessing.js','db-game-rules.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../data',name),'utf8'),c,{filename:name});
+ const c={panel(){},document:{addEventListener(){}}};c.window=c;vm.createContext(c);
+ for(const name of ['interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','blessed-item-names.js','weapon-blessing.js','daily-items.js','removed-items.js','db-game-rules.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../data',name),'utf8'),c,{filename:name});
+ const gear=c.INTERFACE_CATALOG.items.filter(i=>['weapon','armor'].includes(i.kind));
+ for(const item of gear){
+  assert(!item.blessed,item.name);
+  assert.notEqual(c.ITEM_USE_RULES.definitions[item.kind+':'+item.id]?.bless,0,item.name);
+ }
+ assert.equal(gear.find(i=>i.id===100004).collectionBaseKey,'weapon:4');
+ assert.equal(gear.find(i=>i.id===120011).collectionBaseKey,'armor:20011');
+ assert.equal(c.ITEM_USE_RULES.definitions['etcitem:140087'].bless,0);
+ assert.equal(c.ITEM_USE_RULES.definitions['weapon:200001'].bless,2);
  const matches=c.INTERFACE_CATALOG.items.filter(i=>i.id===c.WeaponBlessing.id);assert.equal(matches.length,1);assert.equal(matches[0].name,'賦予祝福卷軸');
  assert.equal(matches[0].icon,'assets/interface/items/weapon-blessing-scroll.png');
  assert(fs.existsSync(path.join(__dirname,'..',matches[0].icon)));
@@ -214,7 +223,7 @@ test('正式物品目錄的編號不衝突，卷軸使用專用圖示且沒有�
 
 test('60 級以上一般怪物 0.3%、BOSS 1% 掉落一張賦予祝福卷軸',()=>{
  const c={
-  panel(){},
+  panel(){},document:{addEventListener(){}},
   Math:Object.create(Math),
   Date:class extends Date{constructor(){super('2026-11-29T12:00:00+08:00');}},
   killRewardData:{drops:{},thresholds:[[1,0],[2,100]],rates:{
@@ -222,7 +231,7 @@ test('60 級以上一般怪物 0.3%、BOSS 1% 掉落一張賦予祝福卷軸',()
   }}
  };
  c.window=c;vm.createContext(c);
- for(const name of ['interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','weapon-blessing.js','db-game-rules.js','player-progression.js']){
+ for(const name of ['interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','blessed-item-names.js','weapon-blessing.js','daily-items.js','removed-items.js','db-game-rules.js','player-progression.js']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../data',name),'utf8'),c,{filename:name});
  }
  const monster=(level,flags={},kind='L1Monster')=>({spawn:{npcId:-1,mapId:0,npc:{name:'測試怪物',kind,level,exp:1},...flags}});

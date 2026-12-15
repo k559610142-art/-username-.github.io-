@@ -1,4 +1,4 @@
-// 賦予祝福狀態沿用武器存檔欄位，和原本的祝福／詛咒及強化值分開保存。
+// 賦予祝福狀態沿用武器存檔欄位，和詛咒及強化值分開保存。
 window.WeaponBlessing=(()=>{
  const id=990201,key='etcitem:'+id,repairId=990202,repairKey='etcitem:'+repairId;
  const template=INTERFACE_CATALOG.items.find(i=>i.kind==='etcitem'&&i.id===40087);

@@ -1,11 +1,10 @@
 // 鑑定卷軸（Appraisal_Reel；使用者 2026-11-16 選「只鑑定祝福／詛咒」）。
-// 掉落的祝福裝備會顯示祝福外觀，仍可用鑑定卷軸完成鑑定；詛咒狀態在鑑定後揭露。
+// 裝備只需鑑定詛咒，卷軸賦予的祝福直接顯示。
 // 載入順序：owned-inventory.js、blessed-item-names.js 之後；OwnedInventory.use 會先問 ItemIdentify.use。
 const ItemIdentify=(()=>{
  const overlay=document.querySelector('#panel'),content=document.querySelector('#panelContent');
  const isScroll=key=>ITEM_USE_RULES.definitions[key]?.handler==='Appraisal_Reel';
- const requiresIdentification=e=>e?.unid&&(e.item?.unidentified||
-  (e.item?.blessed&&['weapon','armor'].includes(e.item.kind)));
+ const requiresIdentification=e=>e?.unid&&e.item?.unidentified;
  const pending=()=>OwnedInventory.items.filter(requiresIdentification);
  function identify(scrollUid,targetUid){
   if(window.gameFlowState!=='playing'||CharacterActions.dead)return '';
