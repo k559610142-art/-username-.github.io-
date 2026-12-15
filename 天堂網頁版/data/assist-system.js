@@ -5,7 +5,7 @@
 //  名單：每張地圖各自的怪物名單，「不打」＝AUTO 不主動找（被打仍還手）、「瞬移」＝附近 8 格出現就用瞬間移動卷軸離開
 //  第 3 期：撐不住先瞬移（一分鐘內第 3 次改回村，auto-potion.js 讓出回村判斷）、補血喝完改喝別種（auto-potion.js healFallback）、
 //   死亡後自動再變身（TransformCards）、開怪技能、範圍技能、洗魔（心靈轉換／魂體轉換／魔力奪取）、召喚分頁（召喚術 51／召喚屬性精靈 154／強力 162，
-//   戴召喚控制戒指時用 Summons.useLast 召喚上次手選的）。遊戲沒有的系統（寵物、夥伴、武器耐久、水中、中毒、木乃伊、經驗藥水效果）不做。
+//   戴召喚控制戒指時用 Summons.useLast 召喚上次手選的）。遊戲沒有的系統（夥伴、武器耐久、水中、中毒、木乃伊、經驗藥水效果）不做。
 //  2026-11-18 第 4 期（使用者「1～6 全做」）：自動吃食物（飽食度）、回村後回原地續掛（用瞬間移動卷軸傳回）、背包／負重快滿處理、
 //   掛機統計（統計分頁）、設定方案 3 組＋複製給同帳號其他角色（方案分頁）、名單「優先打」（island-combat.js 選目標時先找）。
 //  2026-11-18 第 5 期：危險迴避（附近有首領／其他玩家就瞬移）、自動召喚魔法娃娃（記住上次召喚的那隻；手動解除召喚就暫停）。
@@ -26,7 +26,7 @@ const AssistSystem=(()=>{
  const BUYS=[['tp','一般瞬間移動卷軸',10],['home','傳送回家的卷軸',5],['haste','綠色藥水',5],['brave','二段加速',5],['meat','肉',20],['barrier','魔法屏障卷軸',5],['antidote','解毒藥水',5],['wisdom','慎重藥水',5],['blue','藍色藥水',5],['arrow','箭（裝備弓時）',1000]];
  const DIRECT_BUYS=new Set([...POTIONS.map(([key])=>key).filter(key=>key!=='cake'),'meat','antidote','barrier']);
  const MANA_SKILLS=[[130,'心靈轉換'],[146,'魂體轉換'],[39,'魔力奪取']];
- const base=()=>({openHp:0,aoeHp:0,attackHp:0,huntPoint:null,retaliateRed:false,noMobTp:false,noMobSec:10,tpScrollType:'normal',potions:Object.fromEntries(POTIONS.map(([k])=>[k,false])),attackOn:false,attackSkill:null,attackMp:30,buffs:[],list:{},escape:false,healFallback:false,arrowBuyKey:ARROW_KEYS[0],cureOn:false,cureMethod:CURES[0][0],morph:false,morphCard:null,morphLost:false,openOn:false,openSkill:null,openMp:50,aoeOn:false,aoeSkill:null,aoeRange:3,aoeCount:3,aoeMp:50,mindOn:false,mindSkill:130,mindHp:80,mindMp:40,summonOn:false,ringOn:false,expAuto:false,barrierScroll:false,eatOn:false,eatAt:30,returnOn:false,returnHp:80,returnSpot:null,fullOn:false,fullWeight:80,fullSlots:10,fullAct:'home',presets:[null,null,null],dangerOn:false,dangerBoss:true,dangerPlayer:'red',dangerRange:8,dollOn:false,dollId:null,pick:Object.fromEntries(POTIONS.map(([k])=>[k,null])),buy:Object.fromEntries(BUYS.map(([k,,n])=>[k,{on:false,n}]))});
+ const base=()=>({openHp:0,aoeHp:0,attackHp:0,huntPoint:null,retaliateRed:false,noMobTp:false,noMobSec:10,tpScrollType:'normal',potions:Object.fromEntries(POTIONS.map(([k])=>[k,false])),attackOn:false,attackSkill:null,attackMp:30,buffs:[],list:{},escape:false,healFallback:false,arrowBuyKey:ARROW_KEYS[0],cureOn:false,cureMethod:CURES[0][0],morph:false,morphCard:null,morphLost:false,openOn:false,openSkill:null,openMp:50,aoeOn:false,aoeSkill:null,aoeRange:3,aoeCount:3,aoeMp:50,mindOn:false,mindSkill:130,mindHp:80,mindMp:40,summonOn:false,ringOn:false,expAuto:false,barrierScroll:false,eatOn:false,eatAt:30,returnOn:false,returnHp:80,returnSpot:null,fullOn:false,fullWeight:80,fullSlots:10,fullAct:'home',presets:[null,null,null],dangerOn:false,dangerBoss:true,dangerPlayer:'red',dangerRange:8,petOn:false,petId:null,petAfter:0,dollOn:false,dollId:null,pick:Object.fromEntries(POTIONS.map(([k])=>[k,null])),buy:Object.fromEntries(BUYS.map(([k,,n])=>[k,{on:false,n}]))});
  let stoneQueue=null;
  let buyOpen=false;
  let state=base(),owner='',dialog=null,tab='hunt',idleSince=0,lastTp=0,retry=new Map(),escapes=[],lostMorph=null,seenMorph=null,lastOpen=null;
@@ -45,6 +45,9 @@ const AssistSystem=(()=>{
   s.fullWeight=int(v.fullWeight,30,100,80);s.fullSlots=int(v.fullSlots,0,60,10);s.fullAct=v.fullAct==='stop'?'stop':'home';
   if(Array.isArray(v.presets))s.presets=[0,1,2].map(i=>{const p=v.presets[i];return p&&typeof p==='object'&&p.assist&&typeof p.assist==='object'?{name:typeof p.name==='string'?p.name.slice(0,20):'方案 '+(i+1),at:Number.isFinite(p.at)?p.at:0,assist:p.assist,autoPotion:p.autoPotion&&typeof p.autoPotion==='object'?p.autoPotion:null,range:Number.isInteger(p.range)?p.range:null}:null;});
   s.dangerOn=v.dangerOn===true;s.dangerBoss=v.dangerBoss!==false;s.dangerPlayer=['off','red','all'].includes(v.dangerPlayer)?v.dangerPlayer:'red';s.dangerRange=int(v.dangerRange,3,20,8);
+  s.petOn=v.petOn===true;
+  s.petId=Number.isSafeInteger(v.petId)?v.petId:null;
+  s.petAfter=Number.isSafeInteger(v.petAfter)?v.petAfter:0;
   s.dollOn=v.dollOn===true;s.dollId=typeof v.dollId==='string'&&v.dollId.length<20?v.dollId:null;
   s.morphCard=typeof v.morphCard==='string'&&v.morphCard.length<80?v.morphCard:null;s.morphLost=v.morphLost===true; // 記憶的變身卡（2026-11-18）
   const skillOk=id=>Number.isInteger(id)&&playerSkillData.skills[id]?id:null;s.openSkill=skillOk(v.openSkill);s.aoeSkill=skillOk(v.aoeSkill);
@@ -268,11 +271,56 @@ const AssistSystem=(()=>{
   retry.set('cure',now+1000);
   return OwnedInventory.use(item.uid);
  }
+ function rememberPet(id,recalled=false){
+  const petAfter=recalled?Date.now()+MonsterPetCollars.deathCooldownMs:0;
+  retry.delete('pet');
+  if(!save({petId:id,petAfter}))return;
+  window.PetCollection?.refresh();
+ }
+ const currentPet=()=>Summons.activeRegisteredPet||Summons.activeShopPet;
+ function petWait(id){
+  const cooldown=MonsterPetCollars.byNpc.has(id)?Summons.petCooldown(id):
+   MonsterPetCollars.remainingCooldown(Summons.shopPets.find(p=>p.id===id));
+  return Math.max(0,state.petAfter-Date.now(),cooldown);
+ }
+ function offlinePet(){
+  if(owner!==window.activeCharacterId)return null;
+  const active=currentPet();
+  if(active)return {petId:active,petDelay:0};
+  const id=state.petId;
+  if(!state.petOn||!id)return null;
+  if(MonsterPetCollars.byNpc.has(id)){
+   if(!Summons.registeredPet(id)||AccountCollections.reserved('pets',id))return null;
+  }else if(!MythicPets.byId.has(id)||!window.TmCloud?.signedIn)return null;
+  return {petId:id,petDelay:petWait(id)};
+ }
+ let petPending=false;
+ function autoPet(){
+  const id=state.petId,character=owner;
+  if(!state.petOn||!id||petPending||currentPet()||Date.now()<(retry.get('pet')||0)||petWait(id))return;
+  retry.set('pet',Date.now()+15000);
+  if(MonsterPetCollars.byNpc.has(id)){
+   if(Summons.registeredPet(id)&&!AccountCollections.reserved('pets',id)&&Summons.list.length<12)
+    Summons.toggleRegisteredPet(id);
+   return;
+  }
+  if(!MythicPets.byId.has(id)||!window.TmCloud?.signedIn)return;
+  const ready=()=>window.gameFlowState==='playing'&&character===owner&&character===window.activeCharacterId&&
+   state.petOn&&state.petId===id&&!CharacterActions.dead&&hp>0&&!currentPet()&&!petWait(id);
+  petPending=true;
+  Summons.loadShopPets().then(()=>{
+   const pet=Summons.shopPets.find(p=>p.id===id);
+   if(ready()&&pet&&(!pet.characterId||pet.characterId===character))return Summons.toggleShopPet(id,ready);
+  }).catch(error=>{
+   if(ready()){retry.set('pet',Date.now()+60000);toast('寵物自動召喚失敗，稍後重試。'+error.message);}
+  }).finally(()=>{petPending=false;});
+ }
  function tick(){
   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId||OwnedInventory.owner!==owner)return;
   // 倒地的同一刻變身就被取消（TransformCards.onDeath），所以平常就記住目前變身；活著時自己取消變身則清掉，不會被自動變回去
   // 2026-11-18 使用者：記憶使用的變身卡 → 變身中的卡存進設定（morphCard，跟著角色存檔、重新整理也在）；倒地時記下 morphLost，復活後變回記憶的那張
   if(CharacterActions.dead||hp<=0){stoneQueue=null;fullHome=false;if(seenMorph)lostMorph=seenMorph;seenMorph=null;if(state.morphCard&&!state.morphLost)save({morphLost:true});return;}
+  autoPet();
   if(!lostMorph)seenMorph=TransformCards.active||null;
   if(TransformCards.active&&TransformCards.active!==state.morphCard)save({morphCard:TransformCards.active,morphLost:false});
   else if(TransformCards.active&&state.morphLost)save({morphLost:false});
@@ -340,7 +388,7 @@ const AssistSystem=(()=>{
    else if(castAssistSkill(id))retry.set('a',now+800);
   }
  }
- let lastRender=0;setInterval(()=>{track();tick();snap();if(dialog&&tab==='stats'&&Date.now()-lastRender>2000){lastRender=Date.now();render();}},300);
+ let lastRender=0;setInterval(()=>{track();tick();snap();if(dialog&&(tab==='stats'||tab==='summon')&&Date.now()-lastRender>(tab==='summon'?1000:2000)){lastRender=Date.now();render();}},300);
 
  // ---- 介面 ----
  const css=document.createElement('style');css.textContent=`
@@ -553,11 +601,18 @@ const AssistSystem=(()=>{
  function summonPage(){const p=el('div'),id=summonSkill(),last=Summons.lastName,list=Summons.list;
   {const cur=window.TdjSystems?.dolls?.active,mem=state.dollId;
    p.append(head('魔法娃娃'),group(row('🧸','沒有娃娃時自動召喚','記住的娃娃：'+(mem?dollName(mem):'（還沒有，召喚一次就會記住）')+'。'+(cur?'目前召喚：'+dollName(cur)+'。':'目前沒有召喚。')+(dollPaused?'（你手動解除了召喚，暫停到下次手動召喚）':'')+'需要材料的娃娃，材料不足時每分鐘再試一次',switcher(state.dollOn,on=>save({dollOn:on}),'自動召喚魔法娃娃'))));}
+  const petId=currentPet()||state.petId;
+  const pet=MonsterPetCollars.byNpc.get(petId)||MythicPets.byId.get(petId);
+  const sec=petId&&!currentPet()?Math.ceil(petWait(petId)/1000):0;
+  const status=!pet?'請先在寵物欄召喚一次':currentPet()?'目前召喚：'+pet.name:
+   '記住的寵物：'+pet.name+(sec?' · 剩餘 '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):'');
+  p.append(head('寵物'),group(row('🐾','自動召喚寵物',status+'。收回或倒下後，滿 10 分鐘自動召喚上次使用的寵物。離線掛機每擊殺 1 隻，出戰寵物獲得 1 點經驗。',
+   switcher(state.petOn,on=>save({petOn:on,petId,petAfter:currentPet()?0:state.petAfter}),'自動召喚寵物'))));
   p.append(head('自動召喚'),group(
    row(sico(id,job==='妖精'?154:51),'沒有召喚物時自動施放',id?playerSkillData.skills[id].name+' · 掛機（AUTO）時身邊沒有召喚物就施放':'還沒學會召喚術／召喚屬性精靈',switcher(state.summonOn,on=>id||!on?save({summonOn:on}):(toast('還沒學會召喚魔法。'),false),'自動召喚')),
    row(ico('armor:20284','💍'),'戴召喚控制戒指時召喚上次手選的',last?'上次手選：'+last:'先手動用一次召喚控制戒指選單選怪物',switcher(state.ringOn,on=>save({ringOn:on}),'召喚控制戒指自動召喚'))));
   p.append(head('目前召喚物'),list.length?group(...list.map(a=>row('',a.name,'體力 '+a.hp))):el('p','assist-note','（沒有）'),
-   el('p','assist-note','法師用「召喚術」依等級召喚；妖精用「召喚屬性精靈」召喚自己屬性的精靈。沒戴戒指時直接召喚；戴戒指但沒開上面的選項時不會自動召喚（避免一直跳出選單）。寵物、夥伴系統這個遊戲還沒有。'));
+   el('p','assist-note','法師用「召喚術」依等級召喚；妖精用「召喚屬性精靈」召喚自己屬性的精靈。沒戴戒指時直接召喚；戴戒指但沒開上面的選項時不會自動召喚（避免一直跳出選單）。'));
   return p;}
 
  function listPage(){const p=el('div'),map=String(window.activeMapId||0),cur=mapList();
@@ -580,13 +635,13 @@ const AssistSystem=(()=>{
   p.append(head('獲得道具'),items.length?group(...items.map(([k,n])=>row(ico(k,'📦'),(catalog.get(k)?.name||k)+' ×'+n.toLocaleString(),null))):el('p','assist-note','（還沒有）'));
   const reset=el('button','act','統計歸零');reset.type='button';reset.onclick=()=>{resetStats();render();};p.append(group(row('🔄','重新開始計算','重新整理或換角色也會歸零',reset)));return p;}
  // 方案分頁：3 組設定一鍵切換；把目前設定複製給同帳號其他角色
- function capture(){const a=JSON.parse(JSON.stringify(state));for(const k of ['presets','returnSpot','morphCard','morphLost'])delete a[k];return {assist:a,autoPotion:{...AutoPotion.snapshot},range:IslandCombat.autoRange};}
- function applyPreset(p){const keep={presets:state.presets,returnSpot:state.returnSpot,morphCard:state.morphCard,morphLost:state.morphLost};if(!save({...base(),...p.assist,...keep}))return false;
+ function capture(){const a=JSON.parse(JSON.stringify(state));for(const k of ['presets','returnSpot','morphCard','morphLost','petId','petAfter'])delete a[k];return {assist:a,autoPotion:{...AutoPotion.snapshot},range:IslandCombat.autoRange};}
+ function applyPreset(p){const keep={petId:state.petId,petAfter:state.petAfter,presets:state.presets,returnSpot:state.returnSpot,morphCard:state.morphCard,morphLost:state.morphLost};if(!save({...base(),...p.assist,...keep}))return false;
   if(p.autoPotion&&!AutoPotion.configure(p.autoPotion,true))return false;
   if(Number.isInteger(p.range))IslandCombat.setAutoRange(p.range);return true;}
  function copyTo(id){if(!GameEntry.saveActive())return '目前角色存檔失敗。';const chars=GameEntry.characters,i=chars.findIndex(c=>c?.id===id);if(i<0)return '找不到角色。';
   const c=chars[i],d=capture(),old=c.assist&&typeof c.assist==='object'?c.assist:{};
-  chars[i]={...c,assist:{...d.assist,presets:old.presets||[null,null,null],morphCard:old.morphCard||null,morphLost:false,returnSpot:null},autoPotion:{...(c.autoPotion||{key:null,threshold:50,enabled:false}),threshold:d.autoPotion.threshold,homeEnabled:d.autoPotion.homeEnabled,homeThreshold:d.autoPotion.homeThreshold}};
+  chars[i]={...c,assist:{...d.assist,petId:old.petId,petAfter:old.petAfter,presets:old.presets||[null,null,null],morphCard:old.morphCard||null,morphLost:false,returnSpot:null},autoPotion:{...(c.autoPotion||{key:null,threshold:50,enabled:false}),threshold:d.autoPotion.threshold,homeEnabled:d.autoPotion.homeEnabled,homeThreshold:d.autoPotion.homeThreshold}};
   try{entryCharacters=CharacterStore.save(entryAccount,chars);}catch(e){return '儲存失敗：'+(e.message||e);}return '';}
  function presetPage(){const p=el('div');
   const rows=state.presets.map((pr,i)=>{const saveB=el('button','act','存入'),use=el('button','act','套用'),del=el('button','act','清除');saveB.type=use.type=del.type='button';
@@ -608,5 +663,5 @@ const AssistSystem=(()=>{
   body=el('div','assist-body');dialog.append(h,tabs,body);game.append(dialog);hud.setAttribute('aria-pressed','true');render();return true;}
  function close(){dialog?.remove();dialog=null;buyOpen=false;hud.setAttribute('aria-pressed','false');}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog)close();});
- return {activate,open,close,skip,prefer,tick,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
+ return {activate,open,close,skip,prefer,tick,rememberPet,offlinePet,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
 })();window.AssistSystem=AssistSystem;

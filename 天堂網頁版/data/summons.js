@@ -85,7 +85,7 @@ const Summons=(()=>{
    installShopPets(character,await shopPetRpc(character,'list'));
   });
  }
- function toggleShopPet(id){
+ function toggleShopPet(id,autoCheck=null){
   return shopOperation(async character=>{
    if(!window.TmCloud?.signedIn||window.activeCharacterId!==character||window.gameFlowState!=='playing')return false;
    if(CharacterActions.dead)return false;
@@ -93,8 +93,11 @@ const Summons=(()=>{
    await settleShopPetDeaths();
    const saved=shopPets.find(row=>row.id===id);
    if(!saved)return false;
+   if(autoCheck&&(!autoCheck()||allies.some(a=>a.kind==='shopPet'||a.kind==='collar')))return false;
    if(saved.characterId===character&&allies.some(a=>a.kind==='shopPet'&&a.mob.spawn.npcId===id)){
-    return installShopPets(character,await shopPetRpc(character,'recall',id,saved.lease));
+    const recalled=installShopPets(character,await shopPetRpc(character,'recall',id,saved.lease));
+    if(recalled)window.AssistSystem?.rememberPet?.(id,true);
+    return recalled;
    }
    if(allies.some(a=>a.kind==='collar'))throw Error('請先收回目前的地圖寵物。');
    if(!allies.some(a=>a.kind==='shopPet')&&allies.length>=12)throw Error('召喚空間不足。');
@@ -103,7 +106,10 @@ const Summons=(()=>{
    const rows=await shopPetRpc(character,'summon',id,lease);
    const profile=rows.find(row=>row.id===id&&row.lease===lease);
    if(!installShopPets(character,rows)||!profile)return false;
-   if(create(id,worldX,worldY,0,'shopPet',undefined,undefined,{shopProfile:profile}))return true;
+   if((!autoCheck||autoCheck())&&create(id,worldX,worldY,0,'shopPet',undefined,undefined,{shopProfile:profile})){
+    window.AssistSystem?.rememberPet?.(id);
+    return true;
+   }
    installShopPets(character,await shopPetRpc(character,'recall',id,lease));
    throw Error('寵物外觀未能載入，請重試。');
   });
@@ -192,6 +198,11 @@ const Summons=(()=>{
   toast(registered?'已提升 '+pet.name+' 的資質至 '+pet.aptitude+'。':'已登記 '+pet.name+'，資質 '+pet.aptitude+'，可在目錄的寵物欄召喚。');
   return true;
  }
+ function refreshPetGrowth(id){
+  const ally=allies.find(a=>a.kind==='collar'&&a.mob.spawn.npcId===id);
+  if(ally)applyPetGrowth(ally.mob);
+  window.PetCollection?.refresh();
+ }
  function petCooldown(npcId){
   return MonsterPetCollars.remainingCooldown(window.TdjSystems?.petProfile(npcId));
  }
@@ -202,7 +213,7 @@ const Summons=(()=>{
   const pet=MonsterPetCollars.byNpc.get(npcId);
   if(current?.mob.spawn.npcId===npcId){
    if(!window.TdjSystems.setPetActive(null))return false;
-   release(ally=>ally===current);toast('已收回 '+pet.name+'。');return true;
+   release(ally=>ally===current);window.AssistSystem?.rememberPet?.(npcId,true);toast('已收回 '+pet.name+'。');return true;
   }
   if(allies.some(a=>a.kind==='shopPet')){toast('請先收回目前的商城寵物。');return false;}
   if(petCooldown(npcId)){toast('寵物仍在召喚冷卻中。');return false;}
@@ -213,6 +224,7 @@ const Summons=(()=>{
   if(!window.TdjSystems.setPetActive(npcId)){release(other=>other===ally);toast('寵物狀態儲存失敗。');return false;}
   if(current)release(other=>other===current);
   IslandMonsters.playEffect(169,ally.mob.x,ally.mob.y,now());
+  window.AssistSystem?.rememberPet?.(npcId);
   toast('已召喚寵物 '+pet.name+'。');
   return true;
  }
@@ -332,6 +344,7 @@ const Summons=(()=>{
    if(!ally)return;
    allies.splice(allies.indexOf(ally),1);
    IslandMonsters.removeAlly(mob);
+   if(ally.kind==='collar'||ally.kind==='shopPet')window.AssistSystem?.rememberPet?.(mob.spawn.npcId,true);
    if(ally.kind==='collar'){
     if(!window.TdjSystems?.markPetDead(mob.spawn.npcId))toast('寵物狀態儲存失敗。');
     window.PetCollection?.refresh();
@@ -493,6 +506,6 @@ const Summons=(()=>{
  setInterval(tick,500);
  function snapshot(){const t=now();return allies.filter(a=>a.kind!=='shadow'&&a.kind!=='pet'&&a.kind!=='petReference'&&a.kind!=='shopPet'&&a.mob.hp).map(a=>({npcId:a.mob.spawn.npcId,hp:a.mob.hp,cost:a.cost,kind:a.kind,left:a.until===Infinity?null:Math.max(0,Math.round(a.until-t))}));}
  function restore(id,list){pending=Array.isArray(list)&&list.length?{id,list:list.filter(s=>s&&Number.isInteger(s.npcId)&&islandMonsterTemplates[s.npcId]&&s.hp>0).slice(0,12)}:null;}
- return {loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
+ return {refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
  get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;return true;},get lastName(){return lastChosen===null?null:islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;

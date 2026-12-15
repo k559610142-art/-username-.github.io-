@@ -22,6 +22,10 @@ declare
  elapsed bigint;
  gap bigint;
  sample_count bigint;
+ pet_gain integer:=0;
+ pet_xp integer;
+ shop_id integer;
+ pet_wait bigint;
 begin
  if p_id is null or p_action is null or p_action not in ('start','beat','stop','take','finish','release') then
   raise exception 'TM_FORMAT';
@@ -55,6 +59,19 @@ begin
    or coalesce(n.value->>'count','') !~ '^[1-9][0-9]{0,6}$') then raise exception 'TM_FORMAT'; end if;
   select coalesce(sum((value->>'count')::bigint),0) into sample_count from jsonb_each(p_record->'npcs');
   if sample_count<>(p_record->>'kills')::bigint or sample_count>greatest(20,elapsed/200) then raise exception 'TM_FORMAT'; end if;
+  -- An auto-summon can become ready during the offline session.
+  if coalesce(p_record->>'petId','') ~ '^98080[1-8]$' then
+   select greatest(0,ceil(extract(epoch from cooldown_until-stamp)*1000)::bigint)
+    into pet_wait from public.tm_shop_pets where user_id=actor
+    and (character_id=p_character_id or character_id is null)
+    and pet_id=(p_record->>'petId')::integer;
+   if not found then
+    p_record:=p_record-'petId';
+   else
+    p_record:=p_record||jsonb_build_object('petDelay',greatest(pet_wait,
+     case when p_record->>'petDelay' ~ '^[0-9]{1,10}$' then (p_record->>'petDelay')::bigint else 0 end));
+   end if;
+  end if;
   update public.tm_offline_hunts set heartbeat_at=stamp,record=p_record||jsonb_build_object('ms',elapsed)
    where user_id=actor and character_id=p_character_id;
   return jsonb_build_object('status','ok');
@@ -77,7 +94,22 @@ begin
   update public.tm_offline_hunts set claim_id=null,claim_ms=null
    where user_id=actor and character_id=p_character_id and claim_id=p_id;
  else
+  -- Credit once, in the same transaction that consumes the claim.
+  if current_hunt.claim_id=p_id and coalesce(current_hunt.record->>'petId','') ~ '^98080[1-8]$'
+   and coalesce(p_record->>'petKills','') ~ '^[0-9]{1,10}$' then
+   shop_id:=(current_hunt.record->>'petId')::integer;
+   select xp into pet_xp from public.tm_shop_pets where user_id=actor and pet_id=shop_id and (character_id=p_character_id or character_id is null) for update;
+   if found then
+    elapsed:=greatest(1,least(300000,(current_hunt.record->>'ms')::bigint));
+    sample_count:=(current_hunt.record->>'kills')::bigint;
+    pet_wait:=least(current_hunt.claim_ms,coalesce((current_hunt.record->>'petDelay')::bigint,0));
+    pet_gain:=least(12250-pet_xp,(p_record->>'petKills')::bigint,
+     sample_count*(current_hunt.claim_ms-pet_wait)/elapsed);
+    update public.tm_shop_pets set xp=xp+pet_gain where user_id=actor and pet_id=shop_id;
+   end if;
+  end if;
   delete from public.tm_offline_hunts where user_id=actor and character_id=p_character_id and claim_id=p_id;
+  return jsonb_build_object('status','ok','petGain',pet_gain);
  end if;
  return jsonb_build_object('status','ok');
 end;

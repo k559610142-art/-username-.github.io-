@@ -71,13 +71,13 @@ window.TdjSystems = (() => {
     return true;
   }
   function petProfile(id){return ensure()?state.pets[id]:undefined;}
-  function updatePet(id,aptitude,apply){
+  function updatePet(id,aptitude,apply,gain=1){
     if(!playing()||!window.MonsterPetCollars?.byNpc.has(id))return false;
     const previous=state.pets[id];
     if(aptitude!==null&&(!Number.isInteger(aptitude)||aptitude<1||aptitude>100||previous&&aptitude<=previous.aptitude))return false;
     const xp=previous?.xp||0;
-    if(aptitude===null&&xp>=MonsterPetCollars.maxXp)return false;
-    const pet={...previous,aptitude:aptitude??previous?.aptitude??50,xp:xp+(aptitude===null?1:0)};
+    if(aptitude===null&&(xp>=MonsterPetCollars.maxXp||!Number.isSafeInteger(gain)||gain<1))return false;
+    const pet={...previous,aptitude:aptitude??previous?.aptitude??50,xp:Math.min(MonsterPetCollars.maxXp,xp+(aptitude===null?gain:0))};
     const next={...state,pets:{...state.pets,[id]:pet}};
     if(!window.AccountCollections.commit('tdj',owner,next,apply))return false;
     state=next;

@@ -209,3 +209,21 @@ test('自動補貨保護補血藥水及箭矢，關閉補貨後恢復原販賣�
  assert.equal(sold.total,3200);
  assert.equal(sold.rows.length,1);
 });
+
+test('寵物只計冷卻後的有效離線時間，未出戰不發放，經驗不超過上限',async()=>{
+ for(const [petId,delay,xp,expected] of [[45034,599999,0,100],[45034,0,0,120],[45034,3600000,0,0],[45034,0,12249,1],[null,0,0,0]]){
+  const f=fixture({petId,petDelay:delay,mapId:0,ms:300000,kills:10,npcs:{45549:{count:10,exp:1}}},{offlineMinutes:60});
+  let gained=0;
+  f.c.MonsterPetCollars={maxXp:12250,byNpc:new Map([[45034,{name:'牧羊犬'}]])};
+  f.c.Summons={registeredPet:id=>id===45034,refreshPetGrowth(){}};
+  f.c.TdjSystems={petProfile:()=>({xp}),updatePet(id,aptitude,commit,n){
+   assert.equal(id,45034);
+   if(!commit())return false;
+   gained+=n;
+   return true;
+  }};
+  await f.claim();
+  assert.equal(gained,expected);
+  assert.equal(f.granted.length,1);
+ }
+});
