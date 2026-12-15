@@ -34,3 +34,22 @@ test('前往怪物途中被玩家鎖定時取消舊目標，改為自行巡邏',
  const f=fixture();enablePatrol(f);const monster={x:116,y:100,hp:100,spawn:{npc:{level:10}}};Object.assign(f.mob.fp,{huntGoal:monster,goal:[116,100],route:[[115,100]]});f.c.IslandMonsters.target=monster;f.c.IslandMonsters.around=()=>[monster];
  f.c.run(f.mob,5000,f.step);assert.equal(f.mob.fp.huntGoal,null);assert.equal(f.mob.fp.route,null);assert(!f.steps.some(([x,y])=>x===116&&y===100));
 });
+
+test('載入寵物項圈後仍可生成一般路人並選用裝備',()=>{
+ const bots=[],timers=[];
+ let time=0;
+ const c={islandMonsterFrames:{},ITEM_USE_RULES:{definitions:{}},ItemProperties:{attackModifiers:()=>({})},
+  document:{head:{append(){}},createElement:()=>({}),addEventListener(){}},addEventListener(){},
+  setInterval:f=>timers.push(f),gameFlowState:'playing',sceneStarted:true,activeMapId:63,worldX:32657,worldY:32800,
+  IslandMonsters:{botList:bots,addAlly:m=>bots.push(m),preload(){}},tile:()=>16,TeleportScrolls:{canLand:()=>true},
+  movementTime:()=>time,localStorage:{getItem(){},setItem(){},removeItem(){}}};
+ c.window=c;
+ vm.createContext(c);
+ for(const name of ['character-action-data','sprite-movement-data','interface-catalog','item-use-data','db-native-catalog','monster-pet-collars','fake-players']){
+  const file=require('node:path').join(__dirname,'../data/'+name+'.js');
+  vm.runInContext(fs.readFileSync(file,'utf8'),c,{filename:file});
+ }
+ const maintain=timers.find(f=>f.name==='maintain');
+ for(;time<40000;time+=2000)maintain();
+ assert(bots.some(m=>!m.fp.red&&m.fp.combatProfile?.gear.length));
+});

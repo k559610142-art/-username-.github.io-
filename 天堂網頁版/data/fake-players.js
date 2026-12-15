@@ -201,7 +201,7 @@ const FakePlayers=(()=>{
   if(f.combatProfile)return f.combatProfile;
   const role=f.look.role,mode=f.look.weapon,key=role+'/'+mode;
   if(!gearPools.has(key)){
-   const valid=INTERFACE_CATALOG.items.filter(i=>i.allowed.includes(role)&&!/試煉|失去|封印|任務|修練者|劍身/.test(i.name)&&i.sourceRules?.safenchant>=0);
+   const valid=INTERFACE_CATALOG.items.filter(i=>(i.kind==='weapon'||i.kind==='armor')&&i.allowed?.includes(role)&&!/試煉|失去|封印|任務|修練者|劍身/.test(i.name)&&i.sourceRules?.safenchant>=0);
    const byPower=(a,b)=>(a.damage[0]+a.damage[1]-b.damage[0]-b.damage[1])||a.id-b.id;
    const weapons=valid.filter(i=>i.kind==='weapon'&&(mode==='wand'?i.type==='staff':i.mode===mode)).sort(byPower);
    const armor=['helm','armor','cloak','glove','boots','tshirt'].map(type=>valid.filter(i=>i.kind==='armor'&&i.type===type&&i.ac<0).sort((a,b)=>b.ac-a.ac||a.id-b.id));
