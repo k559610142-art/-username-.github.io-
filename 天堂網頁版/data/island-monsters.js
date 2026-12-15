@@ -201,7 +201,7 @@ const IslandMonsters = (() => {
       if(!ready){mob.fp.waitingForWalk=true;return false;}
       mob.fp.waitingForWalk=false;
     }
-    const speed=mob.spawn.bot?(window.FakePlayers?.partySpeedFactor?.(mob,now)??1):1;
+    const speed=mob.spawn.bot?(window.FakePlayers?.partySpeedFactor?.(mob,now)??1):(mob.petHasteUntil>now?.755:1);
     const duration = (mob.spawn.npc.walk || frames.reduce((sum,frame)=>sum+frame[5],0))*(window.ClassBuffs?.slowed?.(mob)?1.33:1)*speed;
     mob.heading = heading;
     mob.step = {x,y,start:now,end:now+duration,speed};

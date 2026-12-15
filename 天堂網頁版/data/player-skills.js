@@ -102,6 +102,7 @@ const PlayerSkills = (() => {
     const healing=isHealing(skill);
     if(healing&&window.GroupHealing?.isGroup(skill)&&window.LocalServerClient?.online)return GroupHealing.castOnline(skill);
     // 2026-11-20 手動施放單體治癒：有輔助目標（點隊友／召喚物／其他玩家）就補對方；範圍治癒、自動補血照舊補自己
+    if(healing&&options.petTarget&&[1,19,35].includes(id))return healAlly(id,skill,options.petTarget,options,now);
     const ally=healing&&options.support&&!window.GroupHealing?.isGroup(skill)?window.ClassBuffs?.supportTarget?.(skill):null;
     if(ally===false)return false;
     if(ally)return healAlly(id,skill,ally,options,now);
