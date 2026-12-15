@@ -268,6 +268,11 @@ const IslandMonsters = (() => {
       if(frames){let elapsed=Math.max(0,now-mob.death.start),index=0;while(index<frames.length-1&&elapsed>=frames[index][5])elapsed-=frames[index++][5];return [now>=mob.death.end?(frames.findLast(f=>f[3]>1&&f[4]>1)||frames[index]):frames[index],[0,0]];}
     }
     const action=mob.action&&now<mob.action.end?mob.action:null;
+    const flight=clips[prefix+'fly'];
+    if(flight&&(mob.step||!action)){
+      const beat=((now+mob.phase)/(flight.length*flight[0][5]))%1;
+      return [flight[Math.floor(beat*flight.length)],[0,0]];
+    }
     const frames=clips[prefix+(mob.step?'walk':action?.clip||'idle')]||
       (action&&clips[prefix+'attack'])||clips[prefix+'idle']||clips['d0/idle'];
     const total=frames.reduce((sum,frame)=>sum+frame[5],0);
@@ -341,7 +346,17 @@ const IslandMonsters = (() => {
       if(!sheet.complete||!sheet.naturalWidth||!decodedSheets.has(sheet)){if(!mob.lastDrawn)continue;({sheet,fx,fy,sw,sh,sx,sy,cx,cy}=mob.lastDrawn);}
       else mob.lastDrawn={sheet,fx,fy,sw,sh,sx,sy,cx,cy};
       const spriteScale=scale*(mob.spawn.shadow?window.OilParasolAppearance.renderScale:mob.fp?.look?.renderScale??1);
-      const left=x+(fx-cx)*spriteScale,top=y+(fy-cy)*spriteScale;
+      const flight=mob.hp&&mob.spawn.petPreview&&islandMonsterFrames[mob.spawn.npc.gfx]['d'+mob.heading+'/fly'];
+      let lift=0;
+      if(flight){
+        const beat=(now+mob.phase)*2*Math.PI/(flight.length*flight[0][5]);
+        lift=(17-3*Math.cos(beat-.65))*spriteScale;
+        pen.save();
+        pen.fillStyle='rgba(22,14,5,.32)';
+        pen.beginPath();pen.ellipse(x,y,14*spriteScale,4*spriteScale,0,0,2*Math.PI);pen.fill();
+        pen.restore();
+      }
+      const left=x+(fx-cx)*spriteScale,top=y+(fy-cy)*spriteScale-lift;
       const width=sw*spriteScale,height=sh*spriteScale;
       if(mob.hp&&!mob.spawn.decoration)hitboxes.push({mob,left,top,width,height,sheet,sx:sx||0,sy:sy||0,sw,sh});
       if(mob===support&&mob.hp){
@@ -366,7 +381,7 @@ const IslandMonsters = (() => {
       if(mob.spawn.shadow)pen.restore();
       if(mob.spawn.petPreview&&mob.action?.clip==='cast'&&now<mob.action.end){
         const [tx,ty]=project(mob.action.target.x,mob.action.target.y);
-        MythicPets.paintCast(pen,mob.action,now,x,y,tx*view.zoom+view.ox,ty*view.zoom+view.oy,spriteScale);
+        MythicPets.paintCast(pen,mob.action,now,x,y-lift,tx*view.zoom+view.ox,ty*view.zoom+view.oy,spriteScale);
       }
       const impactAge=now-(mob.petImpactAt??-Infinity);
       if(impactAge>=0&&impactAge<240){

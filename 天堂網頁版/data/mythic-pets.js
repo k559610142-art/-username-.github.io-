@@ -26,13 +26,15 @@ const MythicPets = (() => {
     attack:[[0,4,11,5,12,10],133.333],
     cast:[[0,13,14,4,15,5,12,0],150]
   };
+  // 金翅大鵬鳥持續振翅，跨格與轉向時沿用同一拍。
+  const wingbeat = [[0,1,2,11,5,12,3,15],72];
   const pets = names.map((name,index) => {
     const id = 980801 + index;
     const file = 'mythic-pet-motion-' + (index + 1) + '.webp';
     const frames = {};
     for (let heading = 0; heading < 8; heading++) {
       const row = heading;
-      for (const [clip,[poses,ms]] of Object.entries(clips)) {
+      for (const [clip,[poses,ms]] of Object.entries(id===980806?{...clips,fly:wingbeat}:clips)) {
         frames['d'+heading+'/'+clip] = poses.map(pose =>
           [file,frame.left-stride/2,frame.top-frame.foot,frame.width,frame.height,ms,
             pose*stride+frame.left,row*stride+frame.top,stride*atlasColumns]);
