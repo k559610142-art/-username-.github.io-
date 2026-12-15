@@ -221,17 +221,39 @@ const Mercenary=(()=>{
    el('p','merc-meta','每小時 '+R.recruitGoldPerHour.toLocaleString()+' 天幣'),hours,cost,hire);
   body.append(card);
  }
- async function loadMercMission(){
+ let nextMissionCheck=0,lastMissionReady=false;
+ function missionReady(){
+  const id=window.activeCharacterId;
+  if(!id||window.gameFlowState!=='playing')return false;
+  if(cloudEconomy()){
+   const job=missionOwner===id?missionState?.active:null;
+   return job?.character_id===id&&Date.parse(job.ends_at)<=Date.now();
+  }
+  const k=online()?contract():null;
+  return k?.mode==='mission'&&!k.claimed&&k.until<=Date.now();
+ }
+ function syncMissionDot(){
+  const ready=missionReady();
+  if(ready===lastMissionReady)return;
+  lastMissionReady=ready;
+  window.dispatchEvent(new Event('tianmo-merc-mission'));
+ }
+ function checkMission(){
+  if(!cloudEconomy()||busy||!window.activeCharacterId)return;
+  if(missionOwner===window.activeCharacterId&&Date.now()<nextMissionCheck)return;
+  return loadMercMission(true);
+ }
+ async function loadMercMission(silent=false){
   const id=window.activeCharacterId,request=++missionLoad;
   try{
    const result=await window.TmCloud.getMercMission();
    if(request!==missionLoad||window.activeCharacterId!==id)return;
-   missionOwner=id;missionState=result;
+   missionOwner=id;missionState=result;nextMissionCheck=Date.now()+30000;syncMissionDot();
   }catch(error){
    if(request!==missionLoad||window.activeCharacterId!==id)return;
-   notice=error.message;
+   if(!silent)notice=error.message;
   }
-  render();
+  if(!silent)render();
  }
  async function runMercMission(action,mission,id,useToken){
   if(busy)return;
@@ -240,7 +262,7 @@ const Mercenary=(()=>{
   try{
    const result=await window.TmCloud.actMercMission(action,mission,id,useToken);
    if(window.activeCharacterId!==owner)return;
-   missionLoad++;missionOwner=owner;missionState=result;
+   missionLoad++;missionOwner=owner;missionState=result;syncMissionDot();
    if(action==='claim'){
     const text='傭兵任務完成，經驗 +'+result.result.experience.toLocaleString()+'、天幣 +'+result.result.gold.toLocaleString()+'。';
     notice=text;
@@ -459,6 +481,7 @@ const Mercenary=(()=>{
   const text=k.mode==='mission'?'傭兵任務完成：'+k.name+' 的「'+(R.missions.find(m=>m.id===k.missionId)?.name||'任務')+'」，請到 傭兵團 → 我的傭兵 領取獎勵。':'傭兵合約到期：'+k.name+' 向你道別後離開了，可以到傭兵團雇用新的傭兵。';
   if(typeof toast==='function')toast(text);window.GameChat?.say(text,'system');}
  function tick(){
+  syncMissionDot();
   const owner=cloudEconomy()?window.activeCharacterId:null;
   if(owner!==cloudOwner){cloudOwner=owner;cloudBoard=null;restrictedOwner=null;nextBoardCheck=0;}
   if(owner&&!document.hidden&&Date.now()>=nextBoardCheck&&(nextBoardCheck===0||(win&&tab<3)||following.size)){
@@ -521,5 +544,5 @@ const Mercenary=(()=>{
  document.head.append(style);
  setInterval(tick,1500);
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&win){e.preventDefault();close();}});
- return {open,close,tick,get contract(){return contract();}};
+ return {open,close,tick,checkMission,get missionReady(){return missionReady();},get contract(){return contract();}};
 })();window.Mercenary=Mercenary;

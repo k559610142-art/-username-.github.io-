@@ -19,6 +19,14 @@ const menuLayout = [
 const characterMenuLayout = [
   ['裝備', '⚔', 'equipment'], ['狀態', '♙', 'status'], ['返回選單', '‹', 'menu'], ['關閉', '×', 'close']
 ];
+function updateMercMissionDot(){
+  const button=gameDialogContent.querySelector('.reference-menu-mercenary');
+  if(!button)return;
+  const ready=!!window.Mercenary?.missionReady;
+  button.querySelector('.reference-menu-mail-dot').hidden=!ready;
+  button.setAttribute('aria-label',ready?'傭兵團（任務完成，可領取獎勵）':'傭兵團');
+}
+window.addEventListener('tianmo-merc-mission',updateMercMissionDot);
 function updateMailDot(){
   const button=gameDialogContent.querySelector('.reference-menu-mail');
   if(!button)return;
@@ -104,8 +112,8 @@ function renderGameMenu(showCharacter = false) {
       button.title = '尚未開放';
     }
     if (action === 'close') button.classList.add('reference-menu-close');
-    if(action==='mail'){
-      button.classList.add('reference-menu-mail');
+    if(action==='mail'||action==='mercenary'){
+      button.classList.add('reference-menu-'+action);
       const dot=uiElement('span','reference-menu-mail-dot');
       dot.setAttribute('aria-hidden','true');
       dot.hidden=true;
@@ -116,6 +124,8 @@ function renderGameMenu(showCharacter = false) {
   gameDialog.setAttribute('aria-label', title);
   gameDialogContent.replaceChildren(menu);
   updateMailDot();
+  updateMercMissionDot();
+  if(!showCharacter)window.Mercenary?.checkMission?.();
   if(menu.querySelector('.reference-menu-mail'))window.GMInbox?.checkUnread(true);
   menu.querySelector('button:not(:disabled)').focus();
 }

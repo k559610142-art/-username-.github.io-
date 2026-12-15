@@ -95,6 +95,6 @@ main.game.reference-game #panel .reference-menu-tile {
 main.game.reference-game #panel.reference-menu-panel,
 .reference-menu-panel #panelContent { pointer-events: none; }
 .reference-menu-panel .reference-menu-grid { pointer-events: auto; }
-.reference-menu-tile.reference-menu-mail{position:relative}
+.reference-menu-tile.reference-menu-mail,.reference-menu-tile.reference-menu-mercenary{position:relative}
 .reference-menu-mail-dot{position:absolute;top:14%;left:64%;width:.72em;height:.72em;border-radius:50%;background:#f34047;border:1px solid #ffd2d2;box-shadow:0 0 .35em #f34047;pointer-events:none}
 .reference-menu-mail-dot[hidden]{display:none!important}
