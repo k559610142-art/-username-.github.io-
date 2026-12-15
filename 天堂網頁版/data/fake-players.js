@@ -166,7 +166,7 @@ const FakePlayers=(()=>{
    else{b.fp.lastSeen??=time;if(time-b.fp.lastSeen>60000){ /* 2026-11-16：走遠超過 1 分鐘就下線（原 5 分鐘），讓路人經過後真的離開 */claimed.delete(b.fp.target);IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);recentlyDeparted.set(b.spawn.npc.name,time+180000);}}
   }
   const jumped=!lastObserver||map!==mapNow||dist(lastObserver.x,lastObserver.y,worldX,worldY)>40;
-  if(jumped){arrivalAt=time+rnd(6000,14000);nextArrival=arrivalAt;}
+  if(jumped){arrivalAt=time;nextArrival=arrivalAt;}
   mapNow=map;lastObserver={x:worldX,y:worldY};
   const list=bots();
   if(!redOn)for(const b of list.filter(b=>b.fp.red)){IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);if(IslandMonsters.target===b){IslandMonsters.setTarget(null);IslandCombat.stop();}}
@@ -175,8 +175,12 @@ const FakePlayers=(()=>{
   const near=list.filter(b=>!b.fp.stall&&!b.fp.hidden&&!b.fp.vanish&&dist(b.x,b.y,worldX,worldY)<=32),want=areaDemand(map,worldX,worldY,safe(worldX,worldY));
   if(near.length>=want||all.filter(b=>!b.fp.stall).length>=72)return;
   nextArrival=time+rnd(2500,6000);
-  const red=redOn&&!safe(worldX,worldY)&&near.filter(b=>b.fp.red).length<1&&Math.random()<.18;
-  const spot=spotNear(worldX,worldY,20,28,red?false:null);if(spot){const mob=make(...spot,red);window.FakePlayerAutonomy?.arrive(mob);}
+  // 先讓普通路人在視野內出現，後續路人從外圍走入。紅名仍保持安全距離。
+  const nearby=near.filter(b=>!b.fp.red&&dist(b.x,b.y,worldX,worldY)<=12).length;
+  const red=nearby>0&&redOn&&!safe(worldX,worldY)&&near.filter(b=>b.fp.red).length<1&&Math.random()<.18;
+  const spot=red?spotNear(worldX,worldY,20,22,false):
+   (nearby<2&&spotNear(worldX,worldY,5,9))||spotNear(worldX,worldY,12,20);
+  if(spot){const mob=make(...spot,red);if(mob)window.FakePlayerAutonomy?.arrive(mob);}
  }
  // 2026-11-19 設定「路人數量」：多＝原本人數、少＝約四成、關＝不出現。擺攤商人、傭兵、組隊中的不算路人，不會被移走。
  try{localStorage.removeItem('lineage-bot-density')}catch{} // 2026-11-19 使用者要求移除「路人數量」設定，清掉舊設定、路人固定照原本數量
