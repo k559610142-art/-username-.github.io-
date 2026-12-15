@@ -64,7 +64,10 @@ begin
   select * into pet from public.tm_shop_pets where user_id=actor and pet_id=p_pet_id;
   if not found then raise exception 'TM_PET_NOT_OWNED'; end if;
   if p_action='release' then
-   if pet.character_id is not null then raise exception 'TM_PET_BUSY'; end if;
+   if pet.character_id is not null and exists(
+    select from public.tm_player_rosters r,jsonb_array_elements(r.characters) slot
+    where r.user_id=actor and slot->>'id'=pet.character_id
+   ) then raise exception 'TM_PET_BUSY'; end if;
    delete from public.tm_shop_pets where user_id=actor and pet_id=p_pet_id;
   elsif p_action='summon' then
    if p_lease is null then raise exception 'TM_FORMAT'; end if;

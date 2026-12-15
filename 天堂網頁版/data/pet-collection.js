@@ -10,6 +10,12 @@ window.PetCollection=(()=>{
   close.type='button';close.setAttribute('aria-label','關閉寵物欄');close.onclick=()=>box.close();
   heading.append(el('strong','','寵物欄'),close);
   const body=el('div','dc-body'),list=el('div','dc-products');
+  const result=el('p','dc-notice');
+  result.setAttribute('role','status');result.hidden=true;
+  function report(message){
+   result.textContent=message;result.hidden=false;
+   result.scrollIntoView?.({block:'nearest'});
+  }
   const updateButtons=[];
   let loading=Boolean(window.TmCloud?.signedIn),shopError='',busy=false;
   const render=()=>{
@@ -125,18 +131,20 @@ window.PetCollection=(()=>{
     release.onclick=async()=>{
      if(busy||!box.open||owner!==window.activeCharacterId||window.gameFlowState!=='playing')return;
      if(reserved(pet)||active(pet.npcId)||AssistSystem.snapshot.petTeam.includes(pet.npcId)||pet.shop&&pet.profile.characterId){
-      toast('請先取消出戰並收回寵物，解除使用後才能放生。');return;
+      report('請先取消出戰並收回寵物，解除使用後才能放生。');return;
      }
      const name=label(pet)+(pet.shop?'（商城）':'');
      if(!confirm('確定要放生「'+name+'」嗎？\nLv.'+stats.level+'　資質 '+stats.aptitude+'／100\n放生後寵物將永久消失，無法復原。'))return;
      busy=true;render();
      try{
       const ok=pet.shop?await Summons.releaseShopPet(pet.npcId):TdjSystems.releasePet(pet.npcId);
-      if(owner===window.activeCharacterId)toast(ok?'已放生「'+name+'」。':'放生失敗，請重新確認寵物狀態。');
+      if(owner===window.activeCharacterId){
+       const removed=pet.shop?!Summons.shopPets.some(p=>p.id===pet.npcId):!Summons.registeredPet(pet.npcId);
+       report(ok&&removed?'已放生「'+name+'」（Lv.'+stats.level+'，資質 '+stats.aptitude+'）。':'未能放生「'+name+'」，請確認出戰與存檔狀態。');
+      }
      }catch(error){
       if(owner===window.activeCharacterId){
-       toast(error.message==='TM_FORMAT'?'商城寵物放生功能尚未開放。':'放生結果未確認，請重新查看寵物欄。');
-       if(pet.shop)await load();
+       report(error.message==='TM_FORMAT'?'商城放生尚未在雲端開放，寵物已保留。':error.message?.includes('使用')?error.message:'無法確認放生結果，請重新開啟寵物欄查看。');
       }
      }finally{busy=false;if(box.open)render();}
     };
@@ -150,7 +158,7 @@ window.PetCollection=(()=>{
    catch(error){shopError=error.message;}
    finally{loading=false;if(box.open)render();}
   }
-  body.append(el('p','dc-notice','最多出戰 3 隻，每隻占用 6 點魅力。勾選出戰會啟用自動召喚，取消勾選會收回該隻寵物。'),list);box.append(heading,body);game.append(box);panel=box;
+  body.append(el('p','dc-notice','最多出戰 3 隻，每隻占用 6 點魅力。勾選出戰會啟用自動召喚，取消勾選會收回該隻寵物。'),list);box.append(heading,result,body);game.append(box);panel=box;
   refresh=render;
   const timer=setInterval(()=>{
    if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId){box.close();return;}

@@ -521,7 +521,15 @@ const Summons=(()=>{
    if(character!==window.activeCharacterId||window.gameFlowState!=='playing'||shopOwner!==character||
       AssistSystem.snapshot.petTeam.includes(id)||activePetIds().includes(id)||
       !shopPets.some(p=>p.id===id&&!p.characterId))return false;
-   const rows=await shopPetRpc(character,'release',id);
+   let failure;
+   try{await shopPetRpc(character,'release',id);}
+   catch(error){failure=error;}
+   // 回應中斷時只重讀，不重送刪除指令。
+   const rows=await shopPetRpc(character,'list');
+   if(failure&&rows.some(p=>p.id===id)){
+    installShopPets(character,rows);
+    throw failure;
+   }
    return installShopPets(character,rows)&&!rows.some(p=>p.id===id);
   });
  }
