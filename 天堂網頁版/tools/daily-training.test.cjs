@@ -16,7 +16,7 @@ function game(){
 test('每日十項，三區任務能抽到，每日最多一區，40級前不抽夢幻島',()=>{
  const c=game(),zones=new Set();
  for(let i=0;i<120;i++){
-  c.activeCharacterLevel=i<60?39:40;
+  c.activeCharacterLevel=i<60?39:50;
   const tasks=c.role('r'+i),training=tasks.filter(t=>t.type==='training');
   assert.equal(tasks.length,10);assert.ok(!tasks.some(t=>t.type==='strong'));assert.ok(training.length<=1);
   if(training.length){if(i<60)assert.notEqual(training[0].zone,'dream');zones.add(training[0].zone)}
@@ -39,4 +39,24 @@ test('舊任務替換不洗掉其他進度，跨清晨五點只計重置後時�
  const id={dream:303,forgotten:1700,tower:3301}[task.zone];
  c.DailyQuests.offlineTraining(id,600000,new Date(2026,11,16,4,55).getTime());
  assert.equal(c.DailyQuests.list()[0].progress,300);assert.equal(c.DailyQuests.takeDiamonds(),0);
+});
+
+test('低等不派高等怪物或未開放區域，任務不足仍維持十項',()=>{
+ const c=game();
+ c.islandMonsterSpawns=[1,2,51].map(level=>({npcId:level,mapId:4,npc:{kind:'L1Monster',level,name:'怪'+level}}));
+ for(const level of [1,19,20,39,40,44,45,49,50]){
+  c.activeCharacterLevel=level;
+  const zones=new Set();
+  for(let i=0;i<60;i++){
+   const tasks=c.role(level+'-'+i);
+   assert.equal(tasks.length,10);
+   for(const t of tasks){
+    if(t.type==='hunt')assert.ok(t.target<=level);
+    if(t.type==='training')zones.add(t.zone);
+    if(t.type==='dungeon')assert.ok(level>=20);
+    if(level<40&&t.type.endsWith('Gold'))assert.ok(t.count<=(level<20?20000:100000));
+   }
+  }
+  assert.deepEqual([...zones].sort(),['dream','forgotten','tower'].filter((z,i)=>level>=40+i*5));
+ }
 });

@@ -25,15 +25,33 @@ const DailyQuests=(()=>{
  const eligibleSpawn=s=>countsAsKill(s)&&!excludedMap(s.mapId);
  // 固定亂數：同一天、同一角色結果相同
  function rng(seed){let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return ()=>{h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296;};}
+ const trainingMin={dream:40,forgotten:45,tower:50};
+ function blockedMaps(level){
+  const blocked=new Set(),allowed=new Set();
+  for(const r of window.PORTABLE_TELEPORT_ROUTES||[]){
+   if(level>=(r.minLevel||1)&&level<=(r.maxLevel||200))allowed.add(r.mapId);
+   else blocked.add(r.mapId);
+  }
+  for(const map of allowed)blocked.delete(map);
+  return blocked;
+ }
+ function huntAllowed(spawn,level,blocked){
+  if(!eligibleSpawn(spawn))return false;
+  const npc=spawn.npc||islandMonsterTemplates[spawn.npcId];
+  if(!(npc.level>0&&npc.level<=level))return false;
+  if((spawn.npcId===SHARK_TARGET||EVA_STARFISH.has(spawn.npcId))&&spawn.mapId!==SHARK_MAP)return false;
+  if(level<(trainingMin[trainingZone(spawn.mapId)]||1))return false;
+  return !blocked.has(spawn.mapId);
+ }
  function huntPool(level){
-  const seen=new Map();
+  const seen=new Map(),blocked=blockedMaps(level);
   for(const spawn of islandMonsterSpawns){
-   if(!eligibleSpawn(spawn))continue;
+   if(!huntAllowed(spawn,level,blocked))continue;
    const npc=spawn.npc||islandMonsterTemplates[spawn.npcId];
    if(npc.level>0&&!seen.has(npc.name))seen.set(npc.name,{id:spawn.npcId,name:npc.name,level:npc.level,spawn});
   }
   const all=[...seen.values()];
-  let near=all.filter(m=>m.level>=level-5&&m.level<=level+3);
+  let near=all.filter(m=>m.level>=level-5);
   if(near.length<8)near=all.sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level)||a.id-b.id).slice(0,12);
   return near.sort((a,b)=>a.id-b.id);
  }
@@ -44,6 +62,10 @@ const DailyQuests=(()=>{
    const count=targets[Math.floor(random()*targets.length)];
    return {type,label:label+' '+count.toLocaleString('zh-TW')+' 金幣',count};
   };
+  if(lv()<40){
+   const amounts=lv()<20?[10000,20000]:[50000,100000];
+   return [task('huntGold','打怪取得',amounts),task('sellGold','販賣道具取得',amounts)];
+  }
   return [task('huntGold','打怪取得',[100000,500000]),task('sellGold','販賣道具取得',[100000,500000,1000000])];
  }
  const zones={dream:'夢幻之島',forgotten:'遺忘之島',tower:'傲慢之塔'};
@@ -54,7 +76,8 @@ const DailyQuests=(()=>{
   return null;
  }
  function trainingTask(){
-  const pool=lv()>=40?['dream','forgotten','tower']:['forgotten','tower'];
+  const pool=Object.keys(trainingMin).filter(zone=>lv()>=trainingMin[zone]);
+  if(!pool.length)return null;
   const zone=pool[Math.floor(rng(dayKey()+'|'+window.activeCharacterId+'|training')()*pool.length)];
   return {type:'training',zone,count:3600,label:zones[zone]+'練功 1 小時'};
  }
@@ -91,8 +114,8 @@ const DailyQuests=(()=>{
   const L=lv(),r=rng(dayKey()+'|'+window.activeCharacterId),pick=a=>a[Math.floor(r()*a.length)],pool=huntPool(L);
   const order=pool.map(m=>[r(),m]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
   let hi=0;
-  const hunt=()=>{const m=order[hi++%order.length];return m?{type:'hunt',target:m.id,count:20+Math.floor(r()*3)*10,label:huntLabel(m)}:{type:'kill',count:50,label:'擊殺任意怪物'};};
-  const killN=pick([1000,5000]);
+  const hunt=()=>{const m=order[hi++];return m?{type:'hunt',target:m.id,count:20+Math.floor(r()*3)*10,label:huntLabel(m)}:{type:'kill',count:50,label:'擊殺任意怪物'};};
+  const killN=L<20?pick([50,100]):L<40?pick([300,500]):pick([1000,5000]);
   const tasks=[{type:'kill',count:killN,label:'累計擊殺 '+killN.toLocaleString('en-US')+' 隻怪物'},hunt(),hunt(),
    L>=20?{type:'dungeon',count:30,label:'在地監擊殺怪物'}:hunt(),
    trainingTask(),
@@ -100,19 +123,20 @@ const DailyQuests=(()=>{
    {type:'craft',count:1,label:'製作任意道具'},
    {type:'doll',count:30,label:'召喚魔法娃娃（分鐘）'},
    {type:'potion',count:10,label:'使用治癒藥水'},
-   {type:'food',count:3,label:'吃食物'},...goldTasks()];
+   {type:'food',count:3,label:'吃食物'},...goldTasks()].filter(Boolean);
   const draw=rng(dayKey()+'|'+window.activeCharacterId+'|task-pool');
   const omitted=new Set();
   while(omitted.size<tasks.length-10)omitted.add(Math.floor(draw()*tasks.length));
   return {day:dayKey(),tasks:tasks.filter((_,i)=>!omitted.has(i)).map((t,i)=>({id:i,progress:0,done:false,...t})),chest:false,claimed:0};
  }
  function updateSavedHunts(){
-  const eligible=new Map(islandMonsterSpawns.filter(eligibleSpawn).map(s=>[s.npcId,s.npc||islandMonsterTemplates[s.npcId]]));
+  const level=lv(),blocked=blockedMaps(level);
+  const eligible=new Map(islandMonsterSpawns.filter(s=>huntAllowed(s,level,blocked)).map(s=>[s.npcId,s.npc||islandMonsterTemplates[s.npcId]]));
   let changed=false;
   for(const task of state.tasks){
-   if(task.type==='strong'){
+   if(task.type==='strong'||(!task.done&&((task.type==='training'&&lv()<trainingMin[task.zone])||(task.type==='dungeon'&&lv()<20)))){
     if(task.done)Object.assign(task,{type:'retired',label:'已完成的舊任務'});
-    else Object.assign(task,trainingTask(),{progress:0});
+    else{delete task.zone;Object.assign(task,trainingTask()??{type:'kill',count:50,label:'擊殺任意怪物'},{progress:0});}
     changed=true;continue;
    }
    if(task.done)continue;
@@ -127,7 +151,7 @@ const DailyQuests=(()=>{
    }
    if(task.type!=='hunt')continue;
    if(!eligible.has(task.target)){
-    Object.assign(task,{type:'kill',label:'擊殺任意怪物',count:Math.max(20,task.count),progress:0});
+    Object.assign(task,{type:'kill',label:'擊殺任意怪物',count:Math.max(20,task.count)});
     delete task.target;changed=true;
    }else if(EVA_STARFISH.has(task.target)&&task.label!==EVA_STARFISH_LABEL){
     task.label=EVA_STARFISH_LABEL;changed=true;
