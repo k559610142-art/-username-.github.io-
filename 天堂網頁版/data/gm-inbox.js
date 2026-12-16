@@ -106,8 +106,9 @@ window.GMInbox=(()=>{
      card.style.cssText='min-height:0;align-items:flex-start;text-align:left;gap:5px;padding:12px;overflow-wrap:anywhere';
      const time=Date.parse(mail.sentAt);
      card.append(el('h3','','GM 道具通知'),
-      el('span','',(diamond?'鑽石':item?.name||mail.itemKey)+' × '+mail.quantity.toLocaleString('zh-TW')),
+      el('span','',(diamond?'鑽石':item?.name||mail.itemKey)+' × '+BigInt(mail.quantity).toLocaleString('zh-TW')),
       el('span','dc-muted',diamond?(mail.claimable?'可領取至目前角色的鑽石餘額':'鑽石已領取'):mail.claimable?'可領取至目前角色的背包':mail.claimed?'已領取至背包':mail.delivered?'已送達帳號倉庫':'等待送入帳號倉庫'));
+     if(mail.claimable)card.append(el('span','dc-muted','依可用容量領取，未領完的數量會保留在信件中。'));
      if(mail.reason)card.append(el('span','','發放原因：'+mail.reason));
      if(Number.isFinite(time))card.append(el('small','',formatDate.format(time)));
      const action=el('button','dc-button',mail.claimable?(diamond?'領取鑽石':'領取到背包'):'刪除信件');

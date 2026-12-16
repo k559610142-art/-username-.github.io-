@@ -213,6 +213,10 @@ for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=a
   broadcastStatus.textContent='公告傳送中…';
  }
  if(action==='gift'){
+  payload.quantity=payload.quantity.trim().replace(/^0+/,'');
+  if(!/^[1-9][0-9]*$/.test(payload.quantity)){statusLine.textContent='數量請填寫正整數。';return;}
+  payload.reason=payload.reason.trim();
+  if(!payload.reason){statusLine.textContent='請填寫發放原因。';return;}
   const raw=payload.item.trim();
   if(/^\d+$/.test(raw)){
    const matches=['etcitem','weapon','armor'].map(kind=>kind+':'+raw).filter(key=>catalog.has(key));
@@ -244,7 +248,8 @@ for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=a
    action==='boss'?'召喚指令已加入佇列。':'廣播已寫入後端。';
   if(broadcastStatus)broadcastStatus.textContent='公告已送出。遊戲畫面通常會在 45 秒內顯示。';
  } catch(error) {
-  showError(error);
+  if(action==='gift'&&error.message==='TM_FORMAT')statusLine.textContent='贈禮失敗，請確認伺服器支援此道具與數量。';
+  else showError(error);
   if(broadcastStatus)broadcastStatus.textContent='公告送出失敗：'+statusLine.textContent;
  }
  finally {button.disabled=false;}

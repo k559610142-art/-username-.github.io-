@@ -2,6 +2,8 @@
 begin;
 
 alter table public.tm_gm_warehouse_deliveries
+ alter column quantity type numeric,
+ add column if not exists claimed_amount numeric not null default 0,
  add column if not exists claim_by_mail boolean not null default false,
  add column if not exists claimed_character_id text;
 alter table public.tm_gm_warehouse_deliveries alter column claim_by_mail set default true;
@@ -70,13 +72,13 @@ declare
  target_character text;
  selection record;
  item_key text;
- amount integer;
+ amount numeric;
  processed integer := 0;
  pending integer := 0;
  action_result jsonb;
 begin
  if p_request_id is null or p_kind is null or p_kind not in ('gift','broadcast','boss')
-  or jsonb_typeof(p_payload) is distinct from 'object' or pg_column_size(p_payload)>4096
+  or jsonb_typeof(p_payload) is distinct from 'object' or pg_column_size(case when p_kind='gift' then p_payload-'quantity' else p_payload end)>4096
   or char_length(btrim(coalesce(p_payload->>'reason',''))) not between 1 and 250 then
   raise exception 'TM_FORMAT';
  end if;
@@ -98,8 +100,9 @@ begin
    if target_user is null or target_character is null then raise exception 'TM_CHARACTER'; end if;
   end if;
   item_key:=case p_payload->>'item' when 'raffle_tickets' then 'etcitem:990105' else p_payload->>'item' end;
-  amount:=(p_payload->>'quantity')::integer;
-  if amount is null or amount not between 1 and 1000000 or item_key is null
+  if coalesce(p_payload->>'quantity','') !~ '^[1-9][0-9]*$' then raise exception 'TM_FORMAT'; end if;
+  amount:=(p_payload->>'quantity')::numeric;
+  if item_key is null
    or (item_key<>'diamonds' and public.tm_gm_item_stackable(item_key) is null)
    then raise exception 'TM_FORMAT'; end if;
   for selection in
@@ -133,7 +136,7 @@ language sql stable security definer set search_path=''
 as $$
  select coalesce(jsonb_agg(to_jsonb(m) order by m.claimable desc,m."sentAt" desc,m.id desc),'[]'::jsonb)
  from (
-  select d.request_id as id,d.item_key as "itemKey",d.quantity,d.delivered,
+  select d.request_id as id,d.item_key as "itemKey",(case when d.delivered then d.quantity else d.quantity-d.claimed_amount end)::text as quantity,d.delivered,
          d.claim_by_mail and not d.delivered as claimable,
          d.claimed_character_id is not null as claimed,
          a.created_at as "sentAt",a.payload->>'reason' as reason
@@ -174,6 +177,8 @@ declare
  stackable boolean;
  slot_index integer;
  slots_needed integer;
+ remaining numeric;
+ taken integer;
 begin
  select * into assets from public.tm_beta_account_assets where user_id=actor for update;
  select * into delivery from public.tm_gm_warehouse_deliveries
@@ -183,36 +188,52 @@ begin
  bag:=assets.snapshot#>bag_path;
  if assets.revision is null or assets.revision is distinct from p_assets_revision
   or jsonb_typeof(bag) is distinct from 'array' then raise exception 'TM_MAIL_SYNC'; end if;
+ remaining:=delivery.quantity-delivery.claimed_amount;
+ if remaining<=0 then raise exception 'TM_MAIL_UNAVAILABLE'; end if;
  if delivery.item_key='diamonds' then
-  balance:=(assets.snapshot#>>diamond_path)::bigint+delivery.quantity;
+  balance:=(assets.snapshot#>>diamond_path)::bigint;
+  if balance is null or balance<0 or balance>=2147483647 then raise exception 'TM_MAIL_BALANCE'; end if;
+  taken:=least(remaining,2147483647-balance)::integer;
+  balance:=balance+taken;
   if balance is null or balance>2147483647 then raise exception 'TM_MAIL_BALANCE'; end if;
   update public.tm_beta_account_assets set snapshot=jsonb_set(snapshot,diamond_path,to_jsonb(balance)),
    revision=revision+1,updated_at=now() where user_id=actor returning * into assets;
-  update public.tm_gm_warehouse_deliveries set delivered=true,claimed_character_id=p_character_id
+  update public.tm_gm_warehouse_deliveries set delivered=(remaining=taken),claimed_amount=claimed_amount+taken,claimed_character_id=p_character_id
    where request_id=p_request_id and user_id=actor;
-  return jsonb_build_object('diamonds',balance,'assetsRevision',assets.revision);
+  return jsonb_build_object('diamonds',balance,'assetsRevision',assets.revision,'remaining',(remaining-taken)::text);
  end if;
  stackable:=public.tm_gm_item_stackable(delivery.item_key);
  if stackable is null then raise exception 'TM_MAIL_UNAVAILABLE'; end if;
+ taken:=0;
  if stackable then
   select (n-1)::integer into slot_index from jsonb_array_elements(bag) with ordinality s(item,n)
    where item->>'key'=delivery.item_key and item->>'slot' is null and not (item ? 'locked')
     and coalesce(item->>'enchant','0')='0' and coalesce(item->>'bless','1')='1'
-    and (item->>'count')::bigint between 1 and 2147483647-delivery.quantity order by n limit 1;
- end if;
- if slot_index is not null then
-  bag:=jsonb_set(bag,array[slot_index::text,'count'],to_jsonb((bag->slot_index->>'count')::bigint+delivery.quantity));
+    and (item->>'count')::bigint between 1 and 2147483646 order by n limit 1;
+  if slot_index is not null then
+   balance:=(bag->slot_index->>'count')::bigint;
+   taken:=least(remaining,2147483647-balance)::integer;
+   bag:=jsonb_set(bag,array[slot_index::text,'count'],to_jsonb(balance+taken));
+  end if;
+  if taken<remaining and taken<2147483647 and jsonb_array_length(bag)<200 then
+   balance:=least(remaining-taken,2147483647-taken)::integer;
+   bag:=bag||jsonb_build_array(jsonb_build_object('uid',gen_random_uuid(),'key',delivery.item_key,'count',balance,'slot',null));
+   taken:=taken+balance;
+  end if;
  else
-  slots_needed:=case when stackable then 1 else delivery.quantity end;
-  if jsonb_array_length(bag)+slots_needed>200 then raise exception 'TM_MAIL_BAG_FULL'; end if;
-  bag:=bag||(select jsonb_agg(jsonb_build_object('uid',gen_random_uuid(),'key',delivery.item_key,
-   'count',case when stackable then delivery.quantity else 1 end,'slot',null)) from generate_series(1,slots_needed));
+  slots_needed:=least(remaining,200-jsonb_array_length(bag))::integer;
+  if slots_needed>0 then
+   bag:=bag||(select jsonb_agg(jsonb_build_object('uid',gen_random_uuid(),'key',delivery.item_key,
+    'count',1,'slot',null)) from generate_series(1,slots_needed));
+   taken:=slots_needed;
+  end if;
  end if;
+ if taken=0 then raise exception 'TM_MAIL_BAG_FULL'; end if;
  update public.tm_beta_account_assets set snapshot=jsonb_set(snapshot,bag_path,bag),
   revision=revision+1,updated_at=now() where user_id=actor returning * into assets;
- update public.tm_gm_warehouse_deliveries set delivered=true,claimed_character_id=p_character_id
+ update public.tm_gm_warehouse_deliveries set delivered=(remaining=taken),claimed_amount=claimed_amount+taken,claimed_character_id=p_character_id
   where request_id=p_request_id and user_id=actor;
- return jsonb_build_object('inventory',bag,'assetsRevision',assets.revision);
+ return jsonb_build_object('inventory',bag,'assetsRevision',assets.revision,'remaining',(remaining-taken)::text);
 end;
 $$;
 
