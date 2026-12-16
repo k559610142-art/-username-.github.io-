@@ -115,13 +115,18 @@ const IslandMonsters = (() => {
   function bossTimers(){try{return JSON.parse(localStorage.getItem(BOSS_KEY)||'{}')||{};}catch{return {};}}
   function bossTimer(spawn){return Number(bossTimers()[(spawn.mapId||0)+':'+spawn.spawnId])||0;}
   function saveBossTimer(spawn,until){try{const all=bossTimers(),now=Date.now();for(const k of Object.keys(all))if(all[k]<=now)delete all[k];all[(spawn.mapId||0)+':'+spawn.spawnId]=until;localStorage.setItem(BOSS_KEY,JSON.stringify(all));}catch{}}
-  function spawnPack(spawn, region, x, y, random) {
+  function spawnPack(spawn, region, x, y, random, index=0) {
     const group = islandMonsterGroups[spawn.group];
     const pack = group ? {members:[],group} : null;
     const leader = addMob(spawn,region,x,y,random,pack);
     if (!pack) return;
     pack.leader = leader;
-    for (const [id,count] of group.members) {
+    // 魔族神殿各隊輪流使用奇偶位置的隨從，保留所有怪物種類。
+    let members=group.members;
+    if(spawn.mapId===410&&!spawn.boss&&(spawn.group===70||spawn.group===71)){
+      members=members.filter((_,i)=>i%2===index%2);
+    }
+    for (const [id,count] of members) {
       const npc = islandMonsterTemplates[id];
       if (!npc || !islandMonsterFrames[npc.gfx]) continue;
       const member = {...spawn,npcId:id,npc};
@@ -172,7 +177,7 @@ const IslandMonsters = (() => {
         const spot=x+','+y;
         if(taken.has(spot)||!usable(spawn,x,y))continue;
         taken.add(spot);
-        spawnPack(spawn,region,x,y,random);
+        spawnPack(spawn,region,x,y,random,i);
         break;
       }
     }

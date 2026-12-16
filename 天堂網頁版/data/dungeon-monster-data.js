@@ -172,3 +172,8 @@ for(const [g,clips]of Object.entries({"4218":{"d0/idle":[["dungeon-mob-4218-0.pn
 for(const f of ["dungeon-mob-4218-0.png","dungeon-mob-4218-1.png","dungeon-mob-4746-0.png"])nativeMonsterFiles.add(f);
 for(const s of [{"mapId":443,"spawnId":900201112,"zone":"德雷克","count":1,"npcId":45458,"group":0,"point":[32768,32800],"random":[0,0],"bounds":[32640,32640,32895,32959],"heading":5,"respawn":[10800,10800],"movement":0,"boss":true},{"mapId":480,"spawnId":900201115,"zone":"庫曼","count":1,"npcId":45492,"group":49,"point":[32680,32861],"random":[0,0],"bounds":[32671,32810,32688,32911],"heading":5,"respawn":[10800,10800],"movement":0,"boss":true},{"mapId":440,"spawnId":900201123,"zone":"曼波兔 [海賊島]","count":1,"npcId":45534,"group":20,"point":[32618,33019],"random":[0,0],"bounds":[32581,32993,32654,33044],"heading":5,"respawn":[10800,10800],"movement":0,"boss":true}]){dungeonMonsterSpawns.push(s);islandMonsterSpawns.push({...s,npc:islandMonsterTemplates[s.npcId]});}
 for(const [gfx,source]of Object.entries({}))if(!islandMonsterFrames[gfx]&&islandMonsterFrames[source])islandMonsterFrames[gfx]=islandMonsterFrames[source];
+
+// 魔族神殿單獨出生的小怪，群怪與首領沿用原始時間。
+for(const s of islandMonsterSpawns){
+ if(s.mapId===410&&!s.group&&!s.boss&&!s.resident&&!s.quest&&!s.decoration&&s.npc?.kind==='L1Monster')s.respawn=[30,60];
+}
