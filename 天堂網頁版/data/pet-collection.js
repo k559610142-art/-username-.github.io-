@@ -62,7 +62,7 @@ window.PetCollection=(()=>{
      catch(error){toast(error.message);await load();}
      finally{busy=false;if(box.open)render();}
     };
-    const stats=pet.shop?MythicPets.stats(pet.id,pet.profile):
+    const stats=pet.shop?MythicPets.stats(pet.npcId,pet.profile):
      MonsterPetCollars.stats(pet.npcId,pet.profile);
     const labels=(hp,attack,hit)=>'最大 HP +'+hp+' ／ 普攻 +'+attack+' ／ 命中 +'+hit;
     card.style.gap='6px';
@@ -94,7 +94,7 @@ window.PetCollection=(()=>{
     sources.setAttribute('aria-label',label(pet)+' 吸收來源');
     for(const other of pets){
      if(other.id!==pet.id||other.profile.aptitude<=pet.profile.aptitude||reserved(other)||other.profile.characterId||active(other.npcId)||team.includes(other.npcId))continue;
-     const level=MonsterPetCollars.calculateStats(other,other.profile).level;
+     const level=MonsterPetCollars.calculateStats(other,other.profile,other.npcId).level;
      sources.add(new Option(label(other)+' Lv.'+level+' 資質 '+other.profile.aptitude,other.npcId));
     }
     absorb.disabled=busy||!!reserved(pet)||!sources.length;

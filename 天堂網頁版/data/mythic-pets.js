@@ -75,7 +75,7 @@ const MythicPets = (() => {
     return {aptitude:50+Math.min(50,Math.floor(rng()*51)),xp:0};
   }
   function stats(id,profile){
-    return MonsterPetCollars.calculateStats(template(id),profile);
+    return MonsterPetCollars.calculateStats(template(id),profile,id);
   }
   let spellArt;
   function register() {
@@ -212,6 +212,7 @@ const MythicPets = (() => {
   }
   return {pets,byId,species,template,portrait,rollProfile,stats,register,paintCast,get spellArtReady(){return !!spellArt?.naturalWidth;}};
 })();
+window.MythicPets=MythicPets;
 
 if (['localhost','127.0.0.1'].includes(location.hostname) &&
     new URLSearchParams(location.search).get('petPreview') === '1') {

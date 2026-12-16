@@ -72,16 +72,30 @@ const MonsterPetCollars=(()=>{
   }
   return valid;
  }
- function calculateStats(pet,record={aptitude:50,xp:0}){
+ function calculateStats(pet,record={aptitude:50,xp:0},id=record.id??pet.npcId??pet.id){
   const {aptitude,xp}=record;
   const level=Math.min(maxLevel,Math.floor((1+Math.sqrt(1+4*xp/5))/2));
   const multiplier=150+aptitude;
-  const bonuses=at=>pet.growth.map(amount=>Math.floor(amount*(at-1)*multiplier/200));
+  // 個體編號與升級次數決定固定亂數序列。重登、離線補級及吸收資質都沿用原分配。
+  let seed=2166136261;
+  for(const ch of String(id))seed=Math.imul(seed^ch.charCodeAt(0),16777619);
+  const scale=value=>Math.floor(value*multiplier/200);
+  function bonuses(at){
+   const steps=at-1;
+   let extraAttack=0;
+   for(let i=1;i<=steps;i++){
+    let x=seed+Math.imul(i,0x9e3779b9);
+    x=Math.imul(x^(x>>>16),0x7feb352d);
+    x=Math.imul(x^(x>>>15),0x846ca68b);
+    extraAttack+=x>>>31;
+   }
+   return [scale(pet.growth[0]*steps),scale(steps+extraAttack),scale(2*steps-extraAttack)];
+  }
   const [hp,attack,hit]=bonuses(level);
   const [maxHp,physicalAttack,accuracy]=pet.base.map((amount,index)=>amount+[hp,attack,hit][index]);
   return {aptitude,level,hp,attack,hit,maxHp,physicalAttack,accuracy,multiplier:multiplier/200,
    progress:xp-5*level*(level-1),required:level===maxLevel?0:10*level,
    next:level===maxLevel?null:bonuses(level+1).map((value,index)=>value-[hp,attack,hit][index])};
  }
- return {species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record),maxXp};
+ return {species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record,id),maxXp};
 })();window.MonsterPetCollars=MonsterPetCollars;
