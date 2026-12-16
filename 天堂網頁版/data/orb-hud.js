@@ -121,7 +121,7 @@
  const root=el('div','orb-hud-root');root.setAttribute('aria-label','狀態列');game.append(root);
  // 訊息框
  const msg=el('section','oh-msg'),tabs=el('div','tabs'),list=el('div','list'),form=el('form'),input=el('input'),send=el('button','','發送');
- list.setAttribute('aria-live','polite');list.setAttribute('aria-label','遊戲訊息');input.placeholder='輸入訊息（/密 名字 內容＝密語）';input.maxLength=60;input.setAttribute('aria-label','輸入訊息');send.type='submit';form.append(input,send);
+ list.setAttribute('aria-live','polite');list.setAttribute('aria-label','遊戲訊息');input.placeholder='一般訊息會傳給附近玩家（/密 名字 內容＝密語）';input.maxLength=60;input.setAttribute('aria-label','輸入訊息');send.type='submit';form.append(input,send);
  let filter='all';const messages=[];
  for(const [key,l]of [['all','全部'],['say','一般'],['drop','掉落'],['sys','系統']]){const b=el('button','',l);b.type='button';b.setAttribute('aria-pressed',String(key===filter));b.onclick=()=>{filter=key;for(const t of tabs.children)t.setAttribute('aria-pressed',String(t===b));render()};tabs.append(b)}
  msg.append(tabs,list,form);root.append(msg);

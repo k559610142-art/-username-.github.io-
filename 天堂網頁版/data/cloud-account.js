@@ -1231,6 +1231,10 @@ const TmCloud=(()=>{
  },120000);
  handleEmailLink();
  return {enabled:true,openRegister,openForgot,flush,get giftWarehouseSyncing(){return giftWarehouseLock!==null&&giftWarehouseLock===window.activeCharacterId;},get economyEnabled(){return economyEnabled();},
+  nearby(character,session,scene){
+   if(!user||offlineOnly||scene&&(!signedInCharacter()||character!==window.activeCharacterId))return Promise.resolve([]);
+   return rpc('tm_nearby',{p_character:character,p_session:session,p_scene:scene});
+  },
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
   absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
