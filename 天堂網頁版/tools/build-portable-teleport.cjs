@@ -45,6 +45,7 @@ const GROUPS=[ // [分類, 分組名稱, 地圖編號]
  ['dungeon','奇岩地監',range(53,56)],['dungeon','海音地監',[59,60,61,63]],['dungeon','傑瑞德的試煉地監',[22]],['dungeon','沉默洞穴',[304]],
  ['dungeon','拉斯塔巴德',[307,308,309,...range(450,496),...range(530,536)]],['dungeon','歐姆地監',[310]],['dungeon','狄亞得要塞',[320]],
  ['dungeon','大洞穴',[400,401]],['dungeon','魔族神殿',[410]],['dungeon','地底湖',[420]],['dungeon','精靈墓穴',[430]],
+ ['island','海賊島',[440,480,441,442,443]],
  ['dungeon','底比斯',[780,781,782]],['dungeon','提卡爾',[783,784]]
 ];
 const groupOf=new Map();for(const [category,group,maps]of GROUPS)for(const m of maps)groupOf.set(m,{category,group});
@@ -74,7 +75,9 @@ const output=path.join(root,'data/portable-teleport-data.js');
 const only=process.argv.find(arg=>arg.startsWith('--maps='))?.slice(7).split(',').map(Number);
 let published=routes;
 if(only){
- const prior=vm.runInNewContext(fs.readFileSync(output,'utf8'),{window:{}});
+ const existing={window:{}};
+ vm.runInNewContext(fs.readFileSync(output,'utf8'),existing);
+ const prior=existing.window.PORTABLE_TELEPORT_ROUTES;
  const replacement=routes.filter(route=>only.includes(route.mapId));
  if(only.some(id=>!replacement.some(route=>route.mapId===id)))throw Error('Missing route for one or more requested maps');
  published=[...prior.filter(route=>!only.includes(route.mapId)),...replacement];

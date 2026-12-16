@@ -65,6 +65,9 @@ const DBGameRules = (() => {
     [20,[3,19,20]],
     [21,[89,100,41351]]
   ]);
+  const pirateMaps=new Set([440,480,441,442,443]);
+  const pirateMonsters=new Set([45139,45158,45163,45197,45217,45239,45249,45251,45247,45274,45330]);
+  const pirateGear=[{id:20044,min:1,max:1,chance:5000},{id:20155,min:1,max:1,chance:500}];
   const clothDrops=[40455,40456,40457];
   const dragonValleyGear=[272,273,21105,21106];
   const addedMapDrops=new Map([
@@ -125,7 +128,7 @@ const DBGameRules = (() => {
     return [...floorsByItem].map(([id,floors])=>byId.get(id).name+'（'+[...floors].sort((a,b)=>a-b).join('、')+' 樓首領）');
   }
   const supplementalDropNames=(map,x,y)=>[
-    ...(dragonCaveMaterials.get(map)||[]),...(addedMapDrops.get(map)?.ids||[]),...regionalParasols(map,x,y),
+    ...(pirateMaps.has(map)?pirateGear.map(d=>d.id):[]),...(dragonCaveMaterials.get(map)||[]),...(addedMapDrops.get(map)?.ids||[]),...regionalParasols(map,x,y),
     ...(map===430?new Set(spiritTombElementDrops.values()):[])
   ].map(id=>byId.get(id).name).concat(towerBossDropNames(map));
   const bossWeaponOwners=new Map([[58,[55182]],[59,[45618]],[121,[46141]]]);
@@ -183,6 +186,7 @@ const DBGameRules = (() => {
     return [
       // 2026-11-18 使用者：武魂結晶（39287）掉落提高 → 0.5% 改 5%（50000／1000000），數量仍 1～3；平均約 1 萬隻怪做一個下品武魂（結晶×1000）
       ...rows('怪物掉落全圖設置').map(row=>({id:row['道具'],min:row['最小量'],max:row['最大量'],chance:row['道具']===39287?50000:row['機率'],fixedRate:true})),
+      ...(pirateMaps.has(map)&&pirateMonsters.has(spawn?.npcId)&&!boss&&!spawn.resident&&!spawn.ally&&!spawn.bot&&!spawn.quest&&!spawn.decoration?pirateGear:[]),
       ...(dropsBlessingScroll?[{id:990201,min:1,max:1,chance:boss?10000:3000,fixedRate:true}]:[]),
       ...rows('droplist_map').filter(row=>isBossWeaponDrop(row.itemid)?
         row.itemid===121&&boss&&matchingWeaponBoss(row.itemid,spawn):row.mapid===map&&(!boss||row.itemid!==proof)).map(row=>({id:row.itemid,min:row.min,max:row.max,chance:row.chance})),

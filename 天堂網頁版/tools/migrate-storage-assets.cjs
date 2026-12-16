@@ -22,12 +22,13 @@ function storageObjectKey(file){
 async function main(){
  const mode=process.argv[2]||'inventory';
  if(!['inventory','upload','verify'].includes(mode))throw Error('Use inventory, upload or verify.');
- const tracked=execFileSync('git',['ls-files','-z','--','assets/'],{cwd:root,maxBuffer:32*1024*1024})
+ const pirate=process.argv[3]==='--pirate-island';
+ const tracked=pirate?[]:execFileSync('git',['ls-files','-z','--','assets/'],{cwd:root,maxBuffer:32*1024*1024})
   .toString('utf8').split('\0').filter(Boolean);
- const all=tracked.length>2?tracked:readdirSync(path.join(root,'assets'),{recursive:true,withFileTypes:true})
+ const all=pirate?await pirateAssets():tracked.length>2?tracked:readdirSync(path.join(root,'assets'),{recursive:true,withFileTypes:true})
   .filter(entry=>entry.isFile()).map(entry=>path.relative(root,path.join(entry.parentPath,entry.name)).split(path.sep).join('/'));
  const eligible=all.filter(file=>Object.hasOwn(types,path.extname(file).toLowerCase()));
- const selected=process.argv.slice(3);
+ const selected=process.argv.slice(pirate?4:3);
  if(selected.some(file=>!eligible.includes(file)))throw Error('Use asset paths relative to the game folder.');
  const files=selected.length?[...new Set(selected)]:eligible;
  const excluded=all.length-eligible.length;
@@ -88,7 +89,11 @@ async function main(){
      if(!upload.ok){
       const response=await upload.json().catch(()=>null);
       const code=response?.code||response?.error;
-      if(upload.status===401||upload.status===403)stop=true;
+      if([400,401,403].includes(upload.status)){
+       stop=true;
+       const reason=String(response?.message||'').replaceAll(key,'[hidden]').replace(/[a-zA-Z0-9_.-]{24,}/g,'[hidden]');
+       console.error(reason.slice(0,180));
+      }
       throw Error('upload HTTP '+upload.status+(/^[A-Za-z0-9 _-]{1,60}$/.test(code||'')?' ('+code+')':''));
      }
      await upload.body?.cancel();
@@ -109,6 +114,21 @@ async function main(){
  console.log(checked+' / '+files.length+' publicly accessible, '+skipped+' already present, '+failures+' failed, '+excluded+' excluded.');
  if(stop)console.error('Upload stopped after an authorization error.');
  if(failures||stop)process.exitCode=1;
+}
+async function pirateAssets(){
+ const files=[];
+ for(const id of [440,480,441,442,443,444]){
+  const dir='assets/region-background/'+id+'/';
+  const entries=readdirSync(path.join(root,dir));
+  if(!entries.includes('map.json.js'))throw Error('Finalize map '+id+' first');
+  for(const name of entries)if(/^(map|state_[\d_-]+)\.json(\.js)?$|^(page|cover)_[a-z0-9_,-]+\.webp$/.test(name))files.push(dir+name);
+  files.push('assets/native-world/'+id+'/minimap.png');
+ }
+ const source=await readFile(path.join(root,'data/dungeon-monster-data.js'),'utf8');
+ const blocks=source.split('// Incremental native map monsters: 440,480,441,442,443,444').slice(1);
+ const sprites=new Set(blocks.flatMap(s=>s.split('// Incremental native map monsters:')[0].match(/dungeon-mob-\d+-\d+\.png/g)||[]));
+ if(!sprites.size)throw Error('No pirate sprites found');
+ return files.concat([...sprites].map(name=>'assets/native-monsters/'+name));
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
 module.exports={storageObjectKey};
