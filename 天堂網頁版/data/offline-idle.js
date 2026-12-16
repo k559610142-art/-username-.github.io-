@@ -318,6 +318,7 @@ const OfflineIdle=(()=>{
   pending=false;
   if(!got){panel('離線掛機獎勵',[uiElement('p','','獎勵尚未領取，請確認背包與存檔後再試。'),btn('重試',()=>claim(id,resume))]);return}
   save(resume?{...record,serverTime:now,potion:{left:Math.max(0,(Number(window.activePotionBuffs?.exp)||0)-Date.now()),rate:Number(window.activePotionBuffs?.expRate)||1}}:null);
+  if(result.kills>0)window.DailyQuests?.offlineTraining?.(record.mapId,result.huntingMs,record.serverTime);
   if(result.dailyKills>0)window.DailyQuests?.bump('kill',result.dailyKills);
   window.DailyQuests?.recordHuntGold(got.loot);
   const lines=[uiElement('p','','掛機地圖：'+record.name),uiElement('p','','離線時間：'+fmt(ms)+(gap>MAX_MS?'（最多計算 12 小時）':'')),uiElement('p','','擊殺：'+result.kills.toLocaleString()+' 隻（依掛機時每分鐘 '+(record.kills/sampleDuration(record)*60000).toFixed(1)+' 隻）'),uiElement('p','','經驗 +'+result.experience.toLocaleString()+(window.activeCharacterLevel>before?'　升至 Lv. '+window.activeCharacterLevel:''))];
@@ -366,6 +367,7 @@ const OfflineIdle=(()=>{
      panel('離線掛機獎勵',[uiElement('p','','收益已保留，請整理背包或確認存檔後再試。'),btn('重試',()=>claimCloud(id,resume))]);
      return;
     }
+    if(reward.kills>0)window.DailyQuests?.offlineTraining?.(record.mapId,reward.huntingMs,Date.now()-ms);
     if(reward.dailyKills>0)window.DailyQuests?.bump('kill',reward.dailyKills);
     window.DailyQuests?.recordHuntGold(got.loot);
     panel('離線掛機獎勵',[

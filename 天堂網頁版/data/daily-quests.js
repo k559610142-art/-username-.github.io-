@@ -46,6 +46,47 @@ const DailyQuests=(()=>{
   };
   return [task('huntGold','打怪取得',[100000,500000]),task('sellGold','販賣道具取得',[100000,500000,1000000])];
  }
+ const zones={dream:'夢幻之島',forgotten:'遺忘之島',tower:'傲慢之塔'};
+ function trainingZone(map){
+  if(map===303)return 'dream';
+  if(map===70||map===1700)return 'forgotten';
+  if(/^新?傲慢之塔\s*\d+樓/.test(window.NATIVE_DUNGEON_MAPS?.[map]?.name||''))return 'tower';
+  return null;
+ }
+ function trainingTask(){
+  const pool=lv()>=40?['dream','forgotten','tower']:['forgotten','tower'];
+  const zone=pool[Math.floor(rng(dayKey()+'|'+window.activeCharacterId+'|training')()*pool.length)];
+  return {type:'training',zone,count:3600,label:zones[zone]+'練功 1 小時'};
+ }
+ let lastHunt=null;
+ function train(map,seconds){
+  const zone=trainingZone(map);
+  if(zone&&Number.isFinite(seconds)&&seconds>=1)bump('training',Math.floor(seconds),t=>t.zone===zone);
+ }
+ function offlineTraining(map,ms,start=Date.now()-ms){
+  lastHunt=null;
+  const reset=new Date(Date.now()-RESET_HOUR*3600e3);
+  reset.setHours(RESET_HOUR,0,0,0);
+  train(map,(Math.min(start+ms,Date.now())-Math.max(start,reset.getTime()))/1000);
+ }
+ function noteHunt(map){
+  if(!trainingZone(map)||map!==window.activeMapId||!ensure())return;
+  const now=Date.now();
+  if(lastHunt&&lastHunt.owner===owner&&lastHunt.day===state.day&&lastHunt.map===map){
+   const elapsed=now-lastHunt.at;
+   if(elapsed>=0&&elapsed<=60000){
+    const total=elapsed+lastHunt.remainder;
+    const seconds=Math.floor(total/1000);
+    lastHunt.at=now;lastHunt.remainder=total%1000;
+    if(seconds)train(map,seconds);
+    return;
+   }
+  }
+  lastHunt={owner,day:state.day,map,at:now,remainder:0};
+ }
+ setInterval(()=>{
+  if(lastHunt&&(!playing()||lastHunt.owner!==window.activeCharacterId||lastHunt.map!==window.activeMapId||window.CharacterActions?.dead))lastHunt=null;
+ },1000);
  function generate(){
   const L=lv(),r=rng(dayKey()+'|'+window.activeCharacterId),pick=a=>a[Math.floor(r()*a.length)],pool=huntPool(L);
   const order=pool.map(m=>[r(),m]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
@@ -54,7 +95,7 @@ const DailyQuests=(()=>{
   const killN=pick([1000,5000]);
   const tasks=[{type:'kill',count:killN,label:'累計擊殺 '+killN.toLocaleString('en-US')+' 隻怪物'},hunt(),hunt(),
    L>=20?{type:'dungeon',count:30,label:'在地監擊殺怪物'}:hunt(),
-   {type:'strong',count:10,label:'擊殺比自己等級高的怪物'},
+   trainingTask(),
    window.LocalServerClient?.online?{type:'merc',count:1,label:'雇用傭兵或派傭兵任務'}:hunt(),
    {type:'craft',count:1,label:'製作任意道具'},
    {type:'doll',count:30,label:'召喚魔法娃娃（分鐘）'},
@@ -69,6 +110,11 @@ const DailyQuests=(()=>{
   const eligible=new Map(islandMonsterSpawns.filter(eligibleSpawn).map(s=>[s.npcId,s.npc||islandMonsterTemplates[s.npcId]]));
   let changed=false;
   for(const task of state.tasks){
+   if(task.type==='strong'){
+    if(task.done)Object.assign(task,{type:'retired',label:'已完成的舊任務'});
+    else Object.assign(task,trainingTask(),{progress:0});
+    changed=true;continue;
+   }
    if(task.done)continue;
    if(task.type==='drop'){
     const npc=eligible.get(task.target);
@@ -119,11 +165,12 @@ const DailyQuests=(()=>{
   if(!ok||alreadyClaimed)return ok;
   recordHuntGold(mob.reward.loot);
   if(!countsAsKill(mob.spawn))return ok;
+  noteHunt(mob.spawn.mapId??window.activeMapId);
   bump('kill');
   if(excludedMap(mob.spawn.mapId))return ok;
   bump('hunt',1,t=>matchesHunt(t.target,mob.spawn));
   if((window.activeMapId||0)!==0&&(window.activeMapId||0)!==4)bump('dungeon');
-  if(mob.spawn.npc.level>lv())bump('strong');
+
   return ok;
  };
  function recordHuntGold(loot){
@@ -164,6 +211,6 @@ const DailyQuests=(()=>{
   if(owner!==id||!state){const c=window.GameEntry?.characters.find(x=>x?.id===id);return c?.daily&&typeof c.daily==='object'?c.daily:undefined;}
   return state.day?JSON.parse(JSON.stringify(state)):undefined;
  }
- return {recordHuntGold,get snapshot(){return snapshot();},takeDiamonds(){const n=pendingDiamonds;pendingDiamonds=0;return n;},
+ return {offlineTraining,recordHuntGold,get snapshot(){return snapshot();},takeDiamonds(){const n=pendingDiamonds;pendingDiamonds=0;return n;},
   list:()=>ensure()?state.tasks.map(t=>({...t})):[],get chest(){return !!state?.chest;},bump,countsAsKill};
 })();window.DailyQuests=DailyQuests;

@@ -29,7 +29,7 @@ const QuestTracker=(()=>{
  const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0');};
  const mobs=list=>{const n=[...new Set(list.map(mobName))];return n.length>3?n.slice(0,3).join('／')+' 等'+n.length+'種':n.join('／');};
  // 每日任務（data/daily-quests.js）：完成的排到後面
- function dailyQuests(){const list=window.DailyQuests?.list()||[];return list.slice().sort((a,b)=>a.done-b.done).map(t=>({name:t.label,lines:[{text:t.done?'完成（💎10 已領）':t.progress+' / '+t.count,done:t.done}],open:()=>{}}));}
+ function dailyQuests(){const list=window.DailyQuests?.list()||[];return list.slice().sort((a,b)=>a.done-b.done).map(t=>({name:t.label,lines:[{text:t.done?'完成（💎10 已領）':t.type==='training'?fmt(t.progress*1000)+' / 1:00:00':t.progress+' / '+t.count,done:t.done}],open:()=>{}}));}
  async function refreshWallet(openDay){
   if(walletPending||!formal())return;
   walletPending=true;
@@ -51,7 +51,7 @@ const QuestTracker=(()=>{
   }
  }
  function walletQuests(){
-  const names={kill:'擊殺任意怪物',dungeon:'在地監擊殺怪物',strong:'擊殺比自己等級高的怪物',
+  const names={kill:'擊殺任意怪物',dungeon:'在地監擊殺怪物',strong:'舊版每日任務',
    merc:'雇用傭兵',craft:'製作道具',doll:'召喚魔法娃娃（分鐘）',potion:'使用治癒藥水',food:'吃食物'};
   const tasks=(walletStatus?.tasks||[]).map(task=>{
    const done=walletStatus.completedSlots.includes(task.slot);
