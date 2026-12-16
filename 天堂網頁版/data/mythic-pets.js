@@ -44,7 +44,7 @@ const MythicPets = (() => {
     const skill = {name:skillName,color,shape,range,damage,artIndex:index};
     const npc = {name,gfx:id,kind:'L1Monster',level:30,hp:300,mp:0,ac:-15,str:16,ranged:1,attack:800,walk:420,petSkill:skill};
     const [base,growth]=attributes[index];
-    return {id,name,file,npc,frames,base,growth};
+    return {id,name,file,npc,frames,base,growth,shop:true};
   });
   const byId = new Map(pets.map(pet => [pet.id,pet]));
   // 新商城個體的末位 1～8 對應原本的八種寵物。

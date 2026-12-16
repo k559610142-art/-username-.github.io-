@@ -23,7 +23,7 @@ const NativeCombatRules=(()=>{
   const levelFloor=Math.ceil(level/2);
   let raw=npc.petAttack??(levelFloor+rand(level-levelFloor+1,rng)+strDamage);
   const pet=npc.petAttack!==undefined;
-  const critical=rand(100,rng)<(pet?5:15);
+  const critical=rand(100,rng)<(pet?(npc.petCriticalRate??5):15);
   if(critical)raw=Math.floor(raw*(pet?1.5:2));
   raw+=integer(npc.dmgup);raw=Math.trunc(raw*(skill?.leverage||10)/10);
   const cap=Math.max(0,Math.trunc(Math.max(0,10-def.ac)/({騎士:2,妖精:3,王族:5,法師:5}[def.role]||5))),acDefense=cap?rand(cap,rng)+Math.max(1,cap>>3):0;

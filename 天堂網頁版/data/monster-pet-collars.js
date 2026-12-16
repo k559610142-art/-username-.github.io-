@@ -89,11 +89,14 @@ const MonsterPetCollars=(()=>{
     x=Math.imul(x^(x>>>15),0x846ca68b);
     extraAttack+=x>>>31;
    }
-   return [scale(pet.growth[0]*steps),scale(steps+extraAttack),scale(2*steps-extraAttack)];
+   const fixed=steps*(pet.shop?2:1);
+   // 商城寵物達到 5、10、…、50 級時固定加成，不受資質倍率影響。
+   const bonus=pet.shop?3*Math.floor(at/5):0;
+   return [scale(pet.growth[0]*steps),scale(fixed+extraAttack)+bonus,scale(fixed+steps-extraAttack)+bonus];
   }
   const [hp,attack,hit]=bonuses(level);
   const [maxHp,physicalAttack,accuracy]=pet.base.map((amount,index)=>amount+[hp,attack,hit][index]);
-  return {aptitude,level,hp,attack,hit,maxHp,physicalAttack,accuracy,multiplier:multiplier/200,
+  return {aptitude,level,hp,attack,hit,maxHp,physicalAttack,accuracy,criticalRate:pet.shop?8:5,multiplier:multiplier/200,
    progress:xp-5*level*(level-1),required:level===maxLevel?0:10*level,
    next:level===maxLevel?null:bonuses(level+1).map((value,index)=>value-[hp,attack,hit][index])};
  }

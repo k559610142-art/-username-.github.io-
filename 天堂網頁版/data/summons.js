@@ -194,6 +194,7 @@ const Summons=(()=>{
   mob.hp=Math.max(1,Math.min(stats.maxHp,mob.hp+gainedHp));
   npc.hp=stats.maxHp;
   npc.petAttack=stats.physicalAttack;
+  npc.petCriticalRate=stats.criticalRate;
   npc.petAccuracy=stats.accuracy;
   npc.level=stats.level;
   mob.petStats=stats;
