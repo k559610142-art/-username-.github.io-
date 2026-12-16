@@ -26,7 +26,7 @@ const AssistSystem=(()=>{
  const BUYS=[['tp','一般瞬間移動卷軸',10],['home','傳送回家的卷軸',5],['haste','綠色藥水',5],['brave','二段加速',5],['meat','肉',20],['barrier','魔法屏障卷軸',5],['antidote','解毒藥水',5],['wisdom','慎重藥水',5],['blue','藍色藥水',5],['arrow','箭（裝備弓時）',1000]];
  const DIRECT_BUYS=new Set([...POTIONS.map(([key])=>key).filter(key=>key!=='cake'),'meat','antidote','barrier']);
  const MANA_SKILLS=[[130,'心靈轉換'],[146,'魂體轉換'],[39,'魔力奪取']];
- const base=()=>({openHp:0,aoeHp:0,attackHp:0,huntPoint:null,retaliateRed:false,noMobTp:false,noMobSec:10,tpScrollType:'normal',potions:Object.fromEntries(POTIONS.map(([k])=>[k,false])),attackOn:false,attackSkill:null,attackMp:30,buffs:[],list:{},escape:false,healFallback:false,arrowBuyKey:ARROW_KEYS[0],cureOn:false,cureMethod:CURES[0][0],morph:false,morphCard:null,morphLost:false,openOn:false,openSkill:null,openMp:50,aoeOn:false,aoeSkill:null,aoeRange:3,aoeCount:3,aoeMp:50,mindOn:false,mindSkill:130,mindHp:80,mindMp:40,summonOn:false,ringOn:false,expAuto:false,barrierScroll:false,eatOn:false,eatAt:30,returnOn:false,returnHp:80,returnSpot:null,fullOn:false,fullWeight:80,fullSlots:10,fullAct:'home',presets:[null,null,null],dangerOn:false,dangerBoss:true,dangerPlayer:'red',dangerRange:8,petHeal:false,petHealHp:70,petSpell:1,petDrink:false,petDrinkHp:70,petBottle:40010,petGreen:false,petOn:false,petTeam:[],petTimers:{},dollOn:false,dollId:null,pick:Object.fromEntries(POTIONS.map(([k])=>[k,null])),buy:Object.fromEntries(BUYS.map(([k,,n])=>[k,{on:false,n}]))});
+ const base=()=>({openHp:0,aoeHp:0,attackHp:0,huntPoint:null,retaliateRed:false,noMobTp:false,noMobSec:10,tpScrollType:'normal',potions:Object.fromEntries(POTIONS.map(([k])=>[k,false])),attackOn:false,attackSkill:null,attackMp:30,buffs:[],list:{},escape:false,healFallback:false,arrowBuyKey:ARROW_KEYS[0],cureOn:false,cureMethod:CURES[0][0],morph:false,morphCard:null,morphLost:false,openOn:false,openSkill:null,openMp:50,aoeOn:false,aoeSkill:null,aoeRange:3,aoeCount:3,aoeMp:50,mindOn:false,mindSkill:130,mindHp:80,mindMp:40,summonOn:false,ringOn:false,expAuto:false,barrierScroll:false,eatOn:false,eatAt:30,returnOn:false,returnHp:80,returnSpot:null,fullOn:false,fullWeight:80,fullSlots:10,fullAct:'home',presets:[null,null,null],dangerOn:false,dangerBoss:true,dangerPlayer:'red',dangerRange:8,summonHeal:false,summonHealHp:70,summonSpell:1,petHeal:false,petHealHp:70,petSpell:1,petDrink:false,petDrinkHp:70,petBottle:40010,petGreen:false,petOn:false,petTeam:[],petTimers:{},dollOn:false,dollId:null,pick:Object.fromEntries(POTIONS.map(([k])=>[k,null])),buy:Object.fromEntries(BUYS.map(([k,,n])=>[k,{on:false,n}]))});
  let stoneQueue=null;
  let buyOpen=false;
  let state=base(),owner='',dialog=null,tab='hunt',idleSince=0,lastTp=0,retry=new Map(),escapes=[],lostMorph=null,seenMorph=null,lastOpen=null;
@@ -45,8 +45,9 @@ const AssistSystem=(()=>{
   s.fullWeight=int(v.fullWeight,30,100,80);s.fullSlots=int(v.fullSlots,0,60,10);s.fullAct=v.fullAct==='stop'?'stop':'home';
   if(Array.isArray(v.presets))s.presets=[0,1,2].map(i=>{const p=v.presets[i];return p&&typeof p==='object'&&p.assist&&typeof p.assist==='object'?{name:typeof p.name==='string'?p.name.slice(0,20):'方案 '+(i+1),at:Number.isFinite(p.at)?p.at:0,assist:p.assist,autoPotion:p.autoPotion&&typeof p.autoPotion==='object'?p.autoPotion:null,range:Number.isInteger(p.range)?p.range:null}:null;});
   s.dangerOn=v.dangerOn===true;s.dangerBoss=v.dangerBoss!==false;s.dangerPlayer=['off','red','all'].includes(v.dangerPlayer)?v.dangerPlayer:'red';s.dangerRange=int(v.dangerRange,3,20,8);
-  for(const key of ['petHeal','petDrink','petGreen'])s[key]=v[key]===true;
-  for(const key of ['petHealHp','petDrinkHp'])s[key]=int(v[key],1,100,70);
+  for(const key of ['summonHeal','petHeal','petDrink','petGreen'])s[key]=v[key]===true;
+  for(const key of ['summonHealHp','petHealHp','petDrinkHp'])s[key]=int(v[key],1,100,70);
+  if([1,19,35].includes(v.summonSpell))s.summonSpell=v.summonSpell;
   if([1,19,35].includes(v.petSpell))s.petSpell=v.petSpell;
   if([40010,40011,40012].includes(v.petBottle))s.petBottle=v.petBottle;
   s.petOn=v.petOn===true;
@@ -337,15 +338,25 @@ const AssistSystem=(()=>{
   return true;
  }
  function careForPets(now,busy){
-  if(!state.petHeal&&!state.petDrink&&!state.petGreen)return false;
+  if(!state.summonHeal&&!state.petHeal&&!state.petDrink&&!state.petGreen)return false;
   const ratio=m=>m.hp/m.spawn.npc.hp;
   const pets=Summons.battlePets.filter(m=>m.hp>0&&m.spawn.mapId===(window.activeMapId||0)).sort((a,b)=>ratio(a)-ratio(b));
   let cast=false;
-  if(state.petHeal&&!busy&&pets.length&&PlayerSkills.knows(state.petSpell)){
-   const range=playerSkillData.skills[state.petSpell].range;
-   const target=pets.find(m=>m.hp*100<m.spawn.npc.hp*state.petHealHp&&
-    Math.max(Math.abs(worldX-m.x),Math.abs(worldY-m.y))<=(range>0?range:10)&&IslandCombat.clearShot(worldX,worldY,m.x,m.y));
-   if(target)cast=PlayerSkills.cast(state.petSpell,{petTarget:target});
+  if(!busy&&(state.petHeal||state.summonHeal)){
+   let target=null,spell;
+   function consider(mobs,id,threshold){
+    if(!PlayerSkills.knows(id))return;
+    const range=playerSkillData.skills[id].range;
+    for(const m of mobs){
+     if(m.hp<=0||m.spawn.mapId!==(window.activeMapId||0)||m.hp*100>=m.spawn.npc.hp*threshold)continue;
+     if(target&&ratio(m)>=ratio(target))continue;
+     if(Math.max(Math.abs(worldX-m.x),Math.abs(worldY-m.y))>(range>0?range:10)||!IslandCombat.clearShot(worldX,worldY,m.x,m.y))continue;
+     target=m;spell=id;
+    }
+   }
+   if(state.petHeal)consider(pets,state.petSpell,state.petHealHp);
+   if(state.summonHeal)consider(Summons.healingSummons,state.summonSpell,state.summonHealHp);
+   if(target)cast=PlayerSkills.cast(spell,{petTarget:target});
   }
   if(state.petDrink)for(const m of pets){
    if(now>=(m.petDrinkReady||0)&&m.hp*100<m.spawn.npc.hp*state.petDrinkHp)drinkPet(m,state.petBottle,now);
@@ -674,7 +685,7 @@ const AssistSystem=(()=>{
    sel.onchange=()=>{if(!save({[key]:Number(sel.value)}))sel.value=String(state[key]);};
    return sel;
   };
-  const threshold=key=>slider(state[key],1,100,n=>save({[key]:n}),'%','寵物 HP 門檻');
+  const threshold=key=>slider(state[key],1,100,n=>save({[key]:n}),'%',key==='summonHealHp'?'召喚物 HP 門檻':'寵物 HP 門檻');
   const togglePet=(key,label)=>switcher(state[key],on=>save({[key]:on}),label);
   p.append(head('寵物照護（AUTO）'),group(
    row('✨','自動幫寵物補血','優先治療 HP 比例最低的出戰寵物。',togglePet('petHeal','自動幫寵物補血')),
@@ -682,6 +693,9 @@ const AssistSystem=(()=>{
    row('🧪','寵物自動喝補血藥水','每隻每秒最多 1 瓶，直接扣玩家金幣。',togglePet('petDrink','寵物自動喝補血藥水')),
    row('','HP 低於門檻時喝水','',threshold('petDrinkHp'),choose('petBottle','寵物補血藥水',[40010,40011,40012],n=>catalog.get('etcitem:'+n).name+' · '+petPrice(n)+' 金幣')),
    row(ico('etcitem:40013','🟢'),'寵物自動喝綠水','每隻 '+petPrice(40013)+' 金幣，加快移動與普攻 5 分鐘，效果結束後再喝。',togglePet('petGreen','寵物自動喝綠水'))));
+  p.append(head('召喚物照護（AUTO）'),group(
+   row('✨','自動幫召喚物補血','包含屬性精靈、法師召喚獸、馴服怪物、幼龍及造屍術召喚物。與寵物同時開啟時，優先治療 HP 比例最低者。',togglePet('summonHeal','自動幫召喚物補血')),
+   row('','HP 低於門檻時施法','',threshold('summonHealHp'),choose('summonSpell','召喚物治癒術',[1,19,35],n=>playerSkillData.skills[n].name+(PlayerSkills.knows(n)?'':'（未學習）')))));
   p.append(head('自動召喚'),group(
    row(sico(id,job==='妖精'?154:51),'沒有召喚物時自動施放',id?playerSkillData.skills[id].name+' · 掛機（AUTO）時身邊沒有召喚物就施放':'還沒學會召喚術／召喚屬性精靈',switcher(state.summonOn,on=>id||!on?save({summonOn:on}):(toast('還沒學會召喚魔法。'),false),'自動召喚')),
    row(ico('armor:20284','💍'),'戴召喚控制戒指時召喚上次手選的',last?'上次手選：'+last:'先手動用一次召喚控制戒指選單選怪物',switcher(state.ringOn,on=>save({ringOn:on}),'召喚控制戒指自動召喚'))));

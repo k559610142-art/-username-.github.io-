@@ -15,8 +15,8 @@ window.SkillUtilities=(()=>{
    }})));
   }).catch(e=>say(e.message)).finally(()=>{busy=false;});return true;}
   if(id===116||id===118)return say('請登入多人伺服器並加入血盟，才能選擇盟友。');
-  const dead=(window.NpcSocial?.party||[]).filter(m=>m.fp?.partyOwner===owner&&(m.hp<=0||m.fp.hidden&&m.fp.vanish)&&(m.spawn.mapId||0)===(window.activeMapId||0)&&Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))<=10&&IslandCombat.clearShot(worldX,worldY,m.x,m.y));
-  return menu(skill.name+' · 選擇倒下的隊友',dead.map(m=>({name:m.spawn.npc.name,run:()=>{if(window.activeCharacterId!==owner||!ready(id)||m.fp?.partyOwner!==owner||(m.spawn.mapId||0)!==(window.activeMapId||0)||Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))>10||!IslandCombat.clearShot(worldX,worldY,m.x,m.y)||!(m.hp<=0||m.fp.hidden&&m.fp.vanish))return;if(!pay())return say('魔力、體力或材料不足。');m.hp=id===75?m.spawn.npc.hp:Math.max(1,Math.floor(m.spawn.npc.hp/2));m.fp.hidden=false;m.fp.vanish=0;m.fp.pk=false;m.windup=null;finished(id,skill);window.GameEntry?.saveActive?.();window.PartyHud?.refresh?.();}})));
+  const dead=(window.NpcSocial?.party||[]).filter(m=>!m.spawn.boss&&m.fp?.partyOwner===owner&&(m.hp<=0||m.fp.hidden&&m.fp.vanish)&&(m.spawn.mapId||0)===(window.activeMapId||0)&&Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))<=10&&IslandCombat.clearShot(worldX,worldY,m.x,m.y));
+  return menu(skill.name+' · 選擇倒下的隊友',dead.map(m=>({name:m.spawn.npc.name,run:()=>{if(window.activeCharacterId!==owner||!ready(id)||m.spawn.boss||m.fp?.partyOwner!==owner||(m.spawn.mapId||0)!==(window.activeMapId||0)||Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))>10||!IslandCombat.clearShot(worldX,worldY,m.x,m.y)||!(m.hp<=0||m.fp.hidden&&m.fp.vanish))return;if(!pay())return say('魔力、體力或材料不足。');m.hp=id===75?m.spawn.npc.hp:Math.max(1,Math.floor(m.spawn.npc.hp/2));m.fp.hidden=false;m.fp.vanish=0;m.fp.pk=false;m.windup=null;finished(id,skill);window.GameEntry?.saveActive?.();window.PartyHud?.refresh?.();}})));
  }
  return {handles,cast};
 })();

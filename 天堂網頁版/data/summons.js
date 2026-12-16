@@ -310,6 +310,9 @@ const Summons=(()=>{
  }
 
  // ---- skills (called by ClassBuffs before paying the cost; return an error text or a function that does the work) ----
+ function protectedBoss(spawn){
+  return !!spawn.boss||(!spawn.bot&&/BOSS/i.test(spawn.npc.name||''));
+ }
  function prepare(kind,skill){
   if(kind==='summon'&&hasRing()){
    // 召喚控制戒指: choose from the list first (no cost yet); the chosen entry is used by the next cast.
@@ -334,6 +337,7 @@ const Summons=(()=>{
   }
   if(kind==='tame'){
    const mob=IslandMonsters.target;if(!mob?.hp||dist(mob.x,mob.y,worldX,worldY)>(skill.range>0?skill.range:3))return '請先選擇範圍內的目標。';
+   if(protectedBoss(mob.spawn))return '迷魅術對 BOSS 無效。';
    const npc=mob.spawn.npc;if(!(npc.raw?.tamable)||npc.level>(window.activeCharacterLevel||1))return '這隻怪物無法馴服。';
    if(room()<6)return '魅力不足，無法再馴服。';
    return ()=>{const hp=mob.hp;mob.hp=0;mob.step=null;const [mn,mx]=mob.spawn.respawn;mob.respawnAt=now()+1000*Math.max(monsterRespawnMinimum(mob.spawn.mapId),Math.min(mn,mx)+Math.random()*Math.abs(mx-mn));IslandMonsters.setTarget(null);create(mob.spawn.npcId,mob.x,mob.y,6,'tame',hp);};
@@ -378,7 +382,7 @@ const Summons=(()=>{
    }
   }
   delete mob.petGrowthAttackers;
-  if(mob.spawn.resident||mob.spawn.npc.raw?.cant_resurrect)return;
+  if(mob.spawn.resident||protectedBoss(mob.spawn)||mob.spawn.npc.raw?.cant_resurrect)return;
   corpses.unshift({npcId:mob.spawn.npcId,x:mob.x,y:mob.y,mapId:window.activeMapId||0,time:now()});corpses.length=Math.min(corpses.length,8);
  }
 
@@ -541,6 +545,7 @@ const Summons=(()=>{
   });
  }
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
- return {get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
+ return {get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
+ get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
  get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;return true;},get lastName(){return lastChosen===null?null:islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;
