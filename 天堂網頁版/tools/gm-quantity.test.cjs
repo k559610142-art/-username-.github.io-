@@ -13,7 +13,12 @@ const sql=name=>fs.readFileSync(__dirname+'/supabase/tianmo-gm-'+name+'.sql','ut
  create table tm_beta_account_assets(user_id uuid,snapshot jsonb,revision bigint,updated_at timestamptz);
  insert into tm_beta_account_assets values(auth.uid(),'{"characters":{"a":{"diamonds":2147483645,"inventory":[]}}}',1);`);
  await db.exec(sql('raffle-warehouse').split('$$;')[0].split('begin;')[1].replace("when p_item = 'etcitem:39287' then true ",'')+'$$;');
- await db.exec(sql('crystal'));await db.exec(sql('inbox'));
+ await db.exec(sql('crystal'));await db.exec(sql('items'));await db.exec(sql('inbox'));
+ const {keys}=require('./build-gm-items.cjs');
+ const rows=await db.query('select k,public.tm_gm_item_stackable(k) as stack from unnest($1::text[]) k',[[...keys.keys()]]);
+ assert.equal(rows.rows.length,keys.size);
+ for(const {k,stack} of rows.rows)assert.equal(stack,keys.get(k),k);
+ console.log('Checked',keys.size,'GM items');
  const scalar=async(q,p=[])=>Object.values((await db.query(q,p)).rows[0])[0];
  async function send(item,quantity){
   const id=crypto.randomUUID(),p={scope:'all',reason:'test',item,quantity};
