@@ -2,6 +2,33 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const read=name=>fs.readFileSync(__dirname+'/../data/'+name+'.js','utf8');
 const maps={window:{}};
 vm.runInNewContext(read('native-dungeon-maps'),maps);
+test('大陸出生表與舊任務替換',()=>{
+ const db={};db.window=db;vm.createContext(db);
+ for(const f of ['monster-action-index','island-monster-data','dungeon-monster-data'])vm.runInContext(read(f),db);
+ const c=game(),seen=new Set();
+ c.islandMonsterSpawns=vm.runInContext('islandMonsterSpawns',db);
+ c.islandMonsterTemplates=vm.runInContext('islandMonsterTemplates',db);
+ for(const level of [1,3,9,12,30,60,90]){
+  c.activeCharacterLevel=level;
+  for(let i=0;i<24;i++){
+   const names=new Set();
+   for(const t of c.role('mainland'+level+'-'+i).filter(t=>t.type==='hunt')){
+    const s=c.islandMonsterSpawns.find(x=>x.npcId===t.target&&x.mapId===4&&!x.boss);
+    assert.ok(s&&s.npc.level<=level);assert.equal(t.count,30);
+    assert.doesNotMatch(s.npc.name,/^(牛|鴿子)$|boss/i);
+    assert.ok(!names.has(s.npc.name));names.add(s.npc.name);seen.add(s.npc.name);
+   }
+  }
+ }
+ assert.ok(seen.has('狼人')&&seen.has('妖魔法師'));
+ c.activeCharacterLevel=12;
+ const day=c.DailyQuests.snapshot.day;
+ const tasks=[70984,81159,70984].map((target,id)=>({id,type:'hunt',target,progress:id===2?30:1,count:30,done:id===2}));
+ c.GameEntry.characters=[{id:'old',daily:{day,tasks,claimed:1}}];
+ const updated=c.role('old');assert.equal(updated[2].target,70984);assert.ok(updated[2].done);
+ assert.notEqual(updated[0].target,updated[1].target);
+ for(const t of updated.slice(0,2)){assert.ok(t.mainland);assert.equal(t.progress,0);assert.equal(t.count,30)}
+});
 function game(){
  let now=new Date(2026,11,16,12).getTime();
  const c={Date:class extends Date{static now(){return now}},setInterval(){},gameFlowState:'playing',activeCharacterLevel:50,

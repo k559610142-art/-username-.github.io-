@@ -31,8 +31,8 @@
 const FakePlayers=(()=>{
  const A=window.CHARACTER_ACTION_ASSETS;
  const DIRS=['NW','N','NE','E','SE','S','SW','W'],TICK=40;
- const WEAPON={騎士:['sword1','sword2','blunt'],王族:['sword1','dagger'],法師:['wand','dagger'],妖精:['bow','dagger']};
- const RANGED={bow:6,wand:5};
+ const WEAPON={騎士:['sword1','sword2','blunt'],王族:['sword1','dagger'],法師:['wand','dagger'],妖精:['bow','dagger'],戰士:['blunt'],黑妖:['edoryu','claw'],龍騎士:['chainsword'],幻術師:['kiringku']};
+ const RANGED={bow:6,wand:5,chainsword:2};
  // ---- 外觀：每個角色＋武器做一組影格 ----
  const looks=[],avatarLooks=new Map();let gfxId=990000;
  function avatarLook(avatar,a,weapon){
@@ -70,6 +70,7 @@ const FakePlayers=(()=>{
  const stallNames=()=>new Set((stalls||[]).map(s=>s.name));
  const CLASS_NAMES={騎士:{any:['小騎士','鐵壁騎士','聖光之盾'],m:['重甲阿強'],f:['女武神']},法師:{any:['魔導研究生','火球專家','冰封千里'],m:['法師老李'],f:['魔女小玲']},
   妖精:{any:['森林射手','風之箭','月光弓手'],m:['精靈王子'],f:['精靈公主','綠葉小妖']},王族:{any:['血盟君主'],m:['小王子','王者之劍'],f:['公主殿下','女王陛下']},
+  油傘女:{any:['雨落花間','撐傘等你','煙雨行'],m:[],f:[]},幻術師:{any:['幻影旅人','鏡花水月'],m:[],f:[]},黑妖:{any:['暗夜雙刃','月下孤影'],m:[],f:[]},
   戰士:{any:['狂戰','斧頭幫','怒吼戰神'],m:[],f:['戰場女神']},龍騎士:{any:['飛龍騎','龍之血','赤焰龍騎'],m:[],f:['龍騎少女']}};
  const CLANS=['風雲','天堂之戰','傲世','夜城','龍騎團','銀月','狂嵐','聖騎士團'];
  const FLEE=['快死了 先跑','血不夠 回村','救命','先回家補一下'];
@@ -98,7 +99,7 @@ const FakePlayers=(()=>{
  function remember(mob){const r={name:mob.spawn.npc.name,look:lookKey(mob.fp.look),lv:mob.spawn.npc.level,clan:mob.fp.clan,clanV:1,red:!!mob.fp.red};roster=[r,...roster.filter(x=>x.name!==r.name)].slice(0,300);saveJson(ROSTER_KEY,roster);}
  function make(x,y,red=false){
   const pool=roster.filter(r=>!used.has(r.name)&&!(recentlyDeparted.get(r.name)>movementTime())&&!!r.red===red&&lookOf(r.look)&&!stallNames().has(r.name)),saved=pool.length&&(red||Math.random()<.3)?pick(pool):null; // 舊面孔只有約 3 成機率回來，而且隨機挑，不再總是同幾個
-  const look=saved?lookOf(saved.look):pick(looks);const g=A.avatars[look.avatar]?.gender?1:0,cls=CLASS_NAMES[look.role]||{any:[],m:[],f:[]},own=[...cls.any,...(g?cls.f:cls.m)].filter(n=>!used.has(n)&&!(recentlyDeparted.get(n)>movementTime()));
+  const look=saved?lookOf(saved.look):pick(looks);const g=look.role==='油傘女'||A.avatars[look.avatar]?.gender?1:0,cls=CLASS_NAMES[look.role]||{any:[],m:[],f:[]},own=[...cls.any,...(g?cls.f:cls.m)].filter(n=>!used.has(n)&&!(recentlyDeparted.get(n)>movementTime()));
   let name=saved?saved.name:pick((red?RED_NAMES:own.length&&Math.random()<.35?own:(Math.random()<.75?GEN_NAMES:[...NAMES,...GENDER_NAMES[g],...own])).filter(n=>!used.has(n)&&!(recentlyDeparted.get(n)>movementTime())));if(!name)return null;used.add(name);const lv=saved?saved.lv:red?ri(18,40):ri(8,62);
   const npc={name,kind:'L1Bot',gfx:look.id,level:lv,hp:40+lv*14,mp:0,ac:0,walk:look.walkProfile?.stepMs||640,attack:look.attackMs,ranged:RANGED[look.weapon]||1,skills:[],regeneration:null,aggressive:false};
   const mob={spawn:{bot:true,mapId:window.activeMapId||0,npc,heading:ri(0,7),respawn:[0,0]},region:[x-50,y-50,x+50,y+50],x,y,homeX:x,homeY:y,hp:npc.hp,heading:ri(0,7),rest:0,phase:Math.random()*1800,step:null,
@@ -113,7 +114,7 @@ const FakePlayers=(()=>{
    const id=appearance?.p.gfx,frames=islandMonsterFrames[id];
    if(!frames)return null;
    const duration=clip=>frames['d0/'+clip].reduce((sum,frame)=>sum+frame[5],0);
-   return {id,role:spec.role,weapon:'unarmed',renderScale:appearance.renderScale,
+   return {id,avatar:'oil-parasol',role:spec.role,weapon:'parasol',renderScale:appearance.renderScale,
     walkProfile:{stepMs:duration('walk')},attackMs:duration('attack')};
   }
   const gender=Number(spec.gender)===1?1:0;
@@ -121,7 +122,7 @@ const FakePlayers=(()=>{
   if(!match)return null;
   const [avatar,a]=match;
   const mode=['bow','singlebow'].includes(item?.type)?'bow':item?.mode;
-  const weapon=[mode,item?.type,/staff/.test(item?.type||'')?'blunt':null,'unarmed'].find(key=>a.weapons.includes(key));
+  const weapon=[item?.type,mode,/staff/.test(item?.type||'')?'blunt':null,'unarmed'].find(key=>a.weapons.includes(key));
   return avatarLook(avatar,a,weapon)||avatarLook(avatar,a,'unarmed');
  }
  function hireBot(spec,x,y){
@@ -132,7 +133,7 @@ const FakePlayers=(()=>{
    return item?[{...row,item,enchant:row.enchant||0}]:[];
   });
   const weapon=gear.find(row=>row.slot==='weapon');
-  const ranged=['bow','singlebow'].includes(weapon?.item.type)?RANGED.bow:1;
+  const ranged=['bow','singlebow'].includes(weapon?.item.type)?RANGED.bow:weapon?.item.type==='chainsword'?2:1;
   const look=mercenaryLook(spec,weapon?.item);
   if(!look)return null;
   const attack=weapon?ItemProperties.attackModifiers(weapon.item,ranged>1):{hit:0,damage:0};
@@ -155,7 +156,13 @@ const FakePlayers=(()=>{
   const seed=Math.abs(Math.imul(Math.floor(x/64),73856093)^Math.imul(Math.floor(y/64),19349663)^Math.imul(map,83492791));
   return town?12+seed%7:seed%7===0?2:5+seed%6; // 2026-11-16 加人：村莊 12～18、野外 5～10（少數冷門區 2）
  }
+ function addParasolLook(){
+  if(!window.OilParasolAppearance||looks.some(l=>l.role==='油傘女'))return;
+  const look=mercenaryLook({role:'油傘女'});
+  if(look)looks.push(look);
+ }
  function maintain(){
+  addParasolLook();
   if(window.gameFlowState!=='playing'||!sceneStarted||!looks.length)return;
   const time=movementTime(),map=window.activeMapId||0,all=IslandMonsters.botList;
   if(!enabled){for(const b of all){IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);}return;}
@@ -207,7 +214,7 @@ const FakePlayers=(()=>{
   if(!gearPools.has(key)){
    const valid=INTERFACE_CATALOG.items.filter(i=>(i.kind==='weapon'||i.kind==='armor')&&i.allowed?.includes(role)&&!/試煉|失去|封印|任務|修練者|劍身/.test(i.name)&&i.sourceRules?.safenchant>=0);
    const byPower=(a,b)=>(a.damage[0]+a.damage[1]-b.damage[0]-b.damage[1])||a.id-b.id;
-   const weapons=valid.filter(i=>i.kind==='weapon'&&(mode==='wand'?i.type==='staff':i.mode===mode)).sort(byPower);
+   const weapons=valid.filter(i=>i.kind==='weapon'&&(mode==='wand'?i.type==='staff':i.type===mode||i.mode===mode)).sort(byPower);
    const armor=['helm','armor','cloak','glove','boots','tshirt'].map(type=>valid.filter(i=>i.kind==='armor'&&i.type===type&&i.ac<0).sort((a,b)=>b.ac-a.ac||a.id-b.id));
    gearPools.set(key,{weapons,armor});
   }
@@ -220,7 +227,8 @@ const FakePlayers=(()=>{
    const cap=Math.max(0,Math.min(item.sourceRules.safenchant,Math.floor(n.level/9)));
    return {item,enchant:Math.floor(next()*(cap+1))};
   });
-  const weapon=gear.find(g=>g.item.kind==='weapon'),ranged=n.ranged>1;
+  const weapon=gear.find(g=>g.item.kind==='weapon'),ranged=mode==='bow'||mode==='wand';
+  if(role==='戰士'&&weapon?.item.type==='blunt'&&!weapon.item.twoHand)gear.push({...weapon,slot:'weapon2'});
   const attack=weapon?ItemProperties.attackModifiers(weapon.item,ranged):{hit:0,damage:0};
   const bonusHp=gear.reduce((sum,g)=>sum+(g.item.bonuses?.hp||0),0);
   n.hp+=Math.round(n.level*(2+quality*3))+bonusHp;
@@ -230,14 +238,20 @@ const FakePlayers=(()=>{
   return f.combatProfile;
  }
  function attackDamage(mob,target){
-  const profile=combatProfile(mob),n=mob.spawn.npc,t=target.spawn.npc,weapon=profile.weapon;
+  const profile=combatProfile(mob),n=mob.spawn.npc,t=mob.fp.partyOwner?window.ClassBuffs?.targetNpc?.(target)||target.spawn.npc:target.spawn.npc,weapon=profile.weapon;
+  if(mob.fp.partyOwner&&weapon?.item.type==='kiringku'&&window.PlayerAbilityRules?.kiringkuDamage){
+   const int=mob.fp.mercMagic?.intelligence??12;
+   const damage=PlayerAbilityRules.kiringkuDamage({weapon:weapon.item,attributes:{int},initialInt:int},target,weapon.enchant||0);
+   return window.PartyJobs?.strike(mob,target,damage)??damage;
+  }
   const merc=profile.mercCombat;
   const hitBonus=merc?(n.ranged>1?merc.rangedHitBonus:merc.meleeHitBonus):profile.attack.hit+Math.floor((weapon?.enchant||0)/2)+Math.floor(n.level/6);
-  const hitChance=clamp((n.level+hitBonus+10+(t.ac||0))*5,5,95);
+  const hitChance=clamp((n.level+hitBonus+(mob.fp.partyOwner&&mob.fp.jobUntil?.get(89)>movementTime()?3:0)+10+(t.ac||0))*5,5,95);
   if(Math.random()*100>=hitChance)return 0;
   const max=Math.max(1,weapon?.item.damage?.[t.size==='large'?1:0]||5);
   const baseDamage=merc?(n.ranged>1?merc.rangedBonus:merc.meleeBonus):Math.max(2,Math.floor(n.level*.65))+profile.attack.damage+(weapon?.enchant||0);
-  return Math.max(1,ri(1,max)+baseDamage);
+  const damage=Math.max(1,ri(1,max)+baseDamage);
+  return window.PartyJobs?.strike(mob,target,damage)??damage;
  }
  const partyPotions=[[40012,75],[40011,45],[40010,22]];
  const partySpeedPotions=[
@@ -398,7 +412,7 @@ const FakePlayers=(()=>{
    say(mob,pick(RED_LINES));window.GameChat?.say('【警告】紅名 '+name+' 盯上了你！','sys');return true;
   }
   return false;}
- function monsterHurt(mob,amount,now=movementTime(),attacker=null){const f=mob?.fp;if(!f||f.hidden||!mob.hp)return;amount=window.ClassBuffs?.allyIn?.(mob,amount)??amount;if(!(amount>0))return;if(!f.red&&!f.stall){combatProfile(mob);amount*=1-Math.min(.45,Math.max(0,10-mob.spawn.npc.ac)*.012);}mob.hp=Math.max(0,mob.hp-Math.max(1,Math.floor(amount)));f.hpShow=now+3000;window.CombatSound?.monsterHit?.(mob);window.FakePlayerAutonomy?.remember(mob,'hurt',attacker,now);if(mob.hp)return;window.FakePlayerAutonomy?.remember(mob,'death',attacker||f.target,now);claimed.delete(f.target);f.target=f.partyTarget=null;f.pk=false;f.goal=f.route=null;f.hidden=true;f.vanish=now+60000;mob.hp=mob.spawn.npc.hp;mob.step=mob.action=null;mob.bubble=null;if(IslandMonsters.target===mob){IslandMonsters.setTarget(null);IslandCombat.stop();}}
+ function monsterHurt(mob,amount,now=movementTime(),attacker=null){const f=mob?.fp;if(!f||f.hidden||!mob.hp)return;amount=window.ClassBuffs?.allyIn?.(mob,amount)??amount;amount=window.PartyJobs?.defend(mob,amount,now)??amount;if(!(amount>0))return;if(!f.red&&!f.stall){combatProfile(mob);amount*=1-Math.min(.45,Math.max(0,10-mob.spawn.npc.ac)*.012);}mob.hp=Math.max(0,mob.hp-Math.max(1,Math.floor(amount)));f.hpShow=now+3000;window.CombatSound?.monsterHit?.(mob);window.FakePlayerAutonomy?.remember(mob,'hurt',attacker,now);if(mob.hp)return;window.FakePlayerAutonomy?.remember(mob,'death',attacker||f.target,now);claimed.delete(f.target);f.target=f.partyTarget=null;f.pk=false;f.goal=f.route=null;f.hidden=true;f.vanish=now+60000;mob.hp=mob.spawn.npc.hp;mob.step=mob.action=null;mob.bubble=null;if(IslandMonsters.target===mob){IslandMonsters.setTarget(null);IslandCombat.stop();}}
  // 玩家開啟強制攻擊後打到假人：被打就反擊；打倒得金幣，消失一分鐘
  function hurt(mob,amount){if(canAttack(mob))applyPkDamage(mob,amount);}
  function partyHit(mob,amount){if(amount>0&&canPartyAttack(mob))applyPkDamage(mob,amount);}

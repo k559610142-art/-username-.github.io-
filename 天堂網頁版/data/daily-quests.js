@@ -43,19 +43,20 @@ const DailyQuests=(()=>{
   if(level<(trainingMin[trainingZone(spawn.mapId)]||1))return false;
   return !blocked.has(spawn.mapId);
  }
+ const excludedAnimals=new Set(['牛','乳牛','鴿子','鴿','牧羊犬','貓','杜賓狗','小獵犬','聖伯納犬','哈士奇']);
  function huntPool(level){
   const seen=new Map(),blocked=blockedMaps(level);
   for(const spawn of islandMonsterSpawns){
-   if(!huntAllowed(spawn,level,blocked))continue;
+   if(spawn.mapId!==4||spawn.minion||spawn.bot||spawn.ally||spawn.count===0||!huntAllowed(spawn,level,blocked))continue;
    const npc=spawn.npc||islandMonsterTemplates[spawn.npcId];
-   if(npc.level>0&&!seen.has(npc.name))seen.set(npc.name,{id:spawn.npcId,name:npc.name,level:npc.level,spawn});
+   if(!excludedAnimals.has(npc.name)&&npc.exp!==0&&(!seen.has(npc.name)||npc.level>seen.get(npc.name).level))seen.set(npc.name,{id:spawn.npcId,name:npc.name,level:npc.level,spawn});
   }
   const all=[...seen.values()];
   let near=all.filter(m=>m.level>=level-5);
-  if(near.length<8)near=all.sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level)||a.id-b.id).slice(0,12);
+  if(near.length<4)near=all.sort((a,b)=>Math.abs(a.level-level)-Math.abs(b.level-level)||a.id-b.id).slice(0,4);
   return near.sort((a,b)=>a.id-b.id);
  }
- const huntLabel=m=>EVA_STARFISH.has(m.id)?EVA_STARFISH_LABEL:'擊殺 '+m.name;
+ const huntLabel=m=>m.spawn?.mapId===4?'大陸擊殺 '+m.name:EVA_STARFISH.has(m.id)?EVA_STARFISH_LABEL:'擊殺 '+m.name;
  function goldTasks(){
   const random=rng(dayKey()+'|'+window.activeCharacterId+'|gold');
   const task=(type,label,targets)=>{
@@ -114,7 +115,7 @@ const DailyQuests=(()=>{
   const L=lv(),r=rng(dayKey()+'|'+window.activeCharacterId),pick=a=>a[Math.floor(r()*a.length)],pool=huntPool(L);
   const order=pool.map(m=>[r(),m]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
   let hi=0;
-  const hunt=()=>{const m=order[hi++];return m?{type:'hunt',target:m.id,count:20+Math.floor(r()*3)*10,label:huntLabel(m)}:{type:'kill',count:50,label:'擊殺任意怪物'};};
+  const hunt=()=>{const m=order[hi++];return m?{type:'hunt',target:m.id,count:30,label:huntLabel(m),mainland:true}:{type:'kill',count:30,label:'擊殺任意怪物'};};
   const killN=L<20?pick([50,100]):L<40?pick([300,500]):pick([1000,5000]);
   const tasks=[{type:'kill',count:killN,label:'累計擊殺 '+killN.toLocaleString('en-US')+' 隻怪物'},hunt(),hunt(),
    L>=20?{type:'dungeon',count:30,label:'在地監擊殺怪物'}:hunt(),
@@ -133,6 +134,9 @@ const DailyQuests=(()=>{
   const level=lv(),blocked=blockedMaps(level);
   const eligible=new Map(islandMonsterSpawns.filter(s=>huntAllowed(s,level,blocked)).map(s=>[s.npcId,s.npc||islandMonsterTemplates[s.npcId]]));
   let changed=false;
+  const used=new Set(state.tasks.map(t=>eligible.get(t.target)?.name));
+  const random=rng(dayKey()+'|'+owner+'|replacement');
+  const replacements=huntPool(level).filter(m=>!used.has(m.name));
   for(const task of state.tasks){
    if(task.type==='strong'||(!task.done&&((task.type==='training'&&lv()<trainingMin[task.zone])||(task.type==='dungeon'&&lv()<20)))){
     if(task.done)Object.assign(task,{type:'retired',label:'已完成的舊任務'});
@@ -140,6 +144,13 @@ const DailyQuests=(()=>{
     changed=true;continue;
    }
    if(task.done)continue;
+   if(['hunt','drop'].includes(task.type)&&([70984,81159].includes(task.target)||excludedAnimals.has(eligible.get(task.target)?.name)||/擊殺\s*(?:乳?牛|鴿子?)\s*$/.test(task.label||''))){
+    const m=replacements.splice(Math.floor(random()*replacements.length),1)[0];
+    delete task.itemKey;delete task.target;
+    Object.assign(task,m?{type:'hunt',target:m.id,label:huntLabel(m),mainland:true}:{type:'kill',label:'擊殺任意怪物'},
+     {count:30,progress:0});
+    changed=true;continue;
+   }
    if(task.type==='drop'){
     const npc=eligible.get(task.target);
     if(npc)Object.assign(task,{type:'hunt',label:huntLabel({id:task.target,name:npc.name}),count:20,progress:0});
@@ -192,7 +203,7 @@ const DailyQuests=(()=>{
   noteHunt(mob.spawn.mapId??window.activeMapId);
   bump('kill');
   if(excludedMap(mob.spawn.mapId))return ok;
-  bump('hunt',1,t=>matchesHunt(t.target,mob.spawn));
+  bump('hunt',1,t=>(!t.mainland||mob.spawn.mapId===4)&&matchesHunt(t.target,mob.spawn));
   if((window.activeMapId||0)!==0&&(window.activeMapId||0)!==4)bump('dungeon');
 
   return ok;

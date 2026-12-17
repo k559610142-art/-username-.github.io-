@@ -1,13 +1,13 @@
 // NPC 與傭兵共用決策。所有時間都是毫秒，離線重播也用相同的技能門檻。
 window.PartySupport=(()=>{
  const modes=['攻擊型','平衡型','輔助型','保護型'];
- const heals=[49,164,35,19,1],buffs=[43,158,42,26,48,8,149,160];
+ const heals=[49,164,35,19,1],buffs=[43,158,42,26,48,8,149,160,204,206,209,214];
  const key=b=>'partyMode:'+JSON.stringify([window.activeCharacterId,b.fp.merc||b.spawn.npc.name,b.fp.look.role]);
  function mode(b){
   if(b.fp.modeOwner!==window.activeCharacterId){
    b.fp.modeOwner=window.activeCharacterId;
    let saved;try{saved=localStorage.getItem(key(b))}catch{}
-   b.fp.mode=modes.includes(saved)?saved:b.fp.look.role==='法師'?'輔助型':'平衡型';
+   b.fp.mode=modes.includes(saved)?saved:b.fp.look.role==='法師'?'輔助型':['戰士','騎士'].includes(b.fp.look.role)?'保護型':'平衡型';
   }
   return b.fp.mode;
  }
@@ -23,9 +23,9 @@ window.PartySupport=(()=>{
    const role=f.look.role;
    const ids=new Set(Object.values(playerSkillData.books).filter(book=>book.min[role]<=n.level&&
     (!book.element||book.element==='水')).map(book=>book.skill));
-   const skills=[...heals,...buffs].filter(id=>ids.has(id)).map(id=>playerSkillData.skills[id]).filter(Boolean);
+   const skills=[...new Set([...heals,...buffs,...(window.PartyJobs?.skills(role)||[])])].filter(id=>ids.has(id)).map(id=>playerSkillData.skills[id]).filter(Boolean);
    if(skills.length)n.mp=20+n.level*(role==='法師'?8:5);
-   f.mercMagic={role,mp:n.mp,skills,mpRecoveryAt:t+5000,cooldowns:new Map(),wis:role==='法師'?16:12};
+   f.mercMagic={role,mp:n.mp,skills,intelligence:role==='幻術師'?18:role==='法師'?16:12,mpRecoveryAt:t+5000,cooldowns:new Map(),wis:role==='法師'?16:12};
   }
   const m=f.mercMagic;
   if(m&&!m.support)m.support=m.skills.filter(s=>!s.material&&!s.materialCount&&!s.hp&&

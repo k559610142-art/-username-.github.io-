@@ -180,6 +180,7 @@ const NpcSocial=(()=>{
    IslandMonsters.nearest?.(8,t=>available(t)&&t.alert&&(!t.botEnemy||party.has(t.botEnemy)));
   f.partyTarget=target;
   if(target){
+   if(window.PartyJobs?.cast(b,target,time,mercSkillReady,payMercSkill,available))return true;
    window.FakePlayers?.usePartySpeedPotions?.(b,time);
    const conserve=f.mercMagic?.support?.length&&(f.mode==='輔助型'||f.mercMagic.mp<b.spawn.npc.mp*.2);
    const skill=target.spawn.bot||conserve?null:mercAttackSkill(b,target,time);

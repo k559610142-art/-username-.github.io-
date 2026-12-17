@@ -45,8 +45,8 @@
   let best=targets.map(e=>({e,score:targetScore(b,c,e,seen)})).sort((a,b)=>b.score-a.score)[0];
   if(valid){const current=targetScore(b,c,valid,seen);if(c.now<b.commitUntil||!best||best.score<current+10)best={e:valid,score:current+4};}
   if(best&&best.score>0){const e=best.e;let kind=c.safe||distance(c,e)>c.reach?'approach':'attack';
-   if(!c.safe&&distance(c,e)<=c.reach&&c.role==='法師'&&c.mp>=12&&threats.length&&hp<.65&&c.now>=(c.controlAt||0))kind='control';
-   else if(!c.safe&&distance(c,e)<=c.reach&&c.role==='法師'&&c.mp>=24&&c.now>=(c.areaAt||0)&&targets.filter(t=>distance(t,e)<=2&&distance(c,t)<=c.reach).length>=3&&hp>.5)kind='area';
+   if(!c.safe&&distance(c,e)<=c.reach&&['法師','幻術師'].includes(c.role)&&c.mp>=12&&threats.length&&hp<.65&&c.now>=(c.controlAt||0))kind='control';
+   else if(!c.safe&&distance(c,e)<=c.reach&&(c.role==='法師'||c.role==='油傘女'&&c.level>=16)&&c.mp>=24&&c.now>=(c.areaAt||0)&&targets.filter(t=>distance(t,e)<=2&&distance(c,t)<=c.reach).length>=3&&hp>.5)kind='area';
    else if(c.reach>1&&distance(c,e)<=2&&c.now>=(c.kiteAt||0)&&e.attackingSelf)kind='kite';
    choices.push({kind,targetId:e.id,score:best.score});}
   choices.sort((a,b)=>b.score-a.score);let plan=choices.find(a=>a.score>0)||{kind:random(b)<.22?'observe':'wander',score:0};

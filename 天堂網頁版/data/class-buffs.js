@@ -79,7 +79,7 @@ const ClassBuffs=(()=>{
  function resistances(){const out={earth:0,fire:0,water:0,wind:0};for(const c of cubes)if(c.mapId===(window.activeMapId||0)&&c.until>now()&&Math.max(Math.abs(worldX-c.x),Math.abs(worldY-c.y))<=c.r&&c.id!==63){const key={205:'fire',210:'earth',215:'wind'}[c.id];if(key)out[key]=30;}if(on(138))for(const k of Object.keys(out))out[k]+=10;const k={'地':'earth','火':'fire','水':'water','風':'wind'}[OwnedInventory.skills.element];if(on(147)&&k)out[k]+=50;return out;}
  function meleeHitBonus(){return sum('hit');}
  function rangedHitBonus(){return sum('bowHit');}
- function damageBonus(ranged){return ranged?sum('bow'):sum('dmg');}
+ function damageBonus(ranged){return ranged?sum('bow'):sum('dmg')+(!on(114)&&window.PartyJobs?.aura(114)?5:0);}
  // The core treats these as one weapon-buff group, including the wind variants.
  const elfBuffGroups=[[148,149,156,163,166],[151,168]];
  function clearExclusiveElfBuffs(id,buffMap){
@@ -88,7 +88,7 @@ const ClassBuffs=(()=>{
  }
  function reduction(){let n=sum('red');if(on(88))n+=Math.max(1,Math.trunc((level()-50)/5)+1);
   if(knows(236)){const ac=window.NativeCombatRules?.armorClass?.()??0;n+=Math.max(0,Math.trunc(-ac/10));}return n;}
- function ac(){return sum('ac')+(knows(119)?-2:0);}
+ function ac(){return sum('ac')+(knows(119)?-2:0)+(!on(115)&&window.PartyJobs?.aura(115)?-8:0);}
  const oilLightfoot=()=>job==='油傘女'&&OwnedInventory.equippedWeaponType==='parasol'&&knows(oil.lightfoot)?2:0;
  const oilDodgeBonus=()=>oilLightfoot()+(on(oil.step)?SELF[oil.step].dodge:0);
  function dodge(){return sum('dodge')+oilLightfoot();}
