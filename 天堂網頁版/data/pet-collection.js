@@ -1,6 +1,77 @@
 window.PetCollection=(()=>{
  let panel=null,refresh=null;
  const el=(tag,cls,text)=>uiElement(tag,cls,text);
+ let manager=null;
+ function openSummons(onClose){
+  if(manager?.open||window.gameFlowState!=='playing')return;
+  const owner=window.activeCharacterId;
+  const box=manager=el('dialog','diamond-commerce daily-check-in');
+  box.setAttribute('aria-label','召喚物管理');
+  const heading=el('div','dc-heading'),close=el('button','dc-close','✕');
+  close.type='button';close.setAttribute('aria-label','關閉召喚物管理');close.onclick=()=>box.close();
+  heading.append(el('strong','','召喚物管理'),close);
+  const body=el('div','dc-body'),list=el('div'),notice=el('p','dc-notice');
+  notice.setAttribute('role','status');
+  const labels={attack:'攻擊',follow:'跟隨',stay:'待命',release:'解除召喚'};
+  function controls(mob){
+   const bar=el('div');
+   bar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin:6px 0';
+   const buttons=[];
+   for(const [mode,label] of Object.entries(labels)){
+    const button=el('button','dc-button',(mob?'':'全部')+label);
+    button.type='button';button.style.cssText='width:auto;flex:1 0 auto;font-size:14px;padding:6px 10px';
+    if(mode==='release')button.style.color='#ffb499';
+    button.onclick=()=>{
+     if(owner!==window.activeCharacterId)return;
+     if(mode==='release'&&!confirm('確定解除'+(mob?'「'+mob.spawn.npc.name+'」':'全部召喚物')+'？解除後會關閉自動召喚。'))return;
+     const ok=Summons.command(mode,mob);
+     notice.textContent=!ok?'操作未完成，請確認召喚物狀態或存檔連線。':mode==='release'?'已解除召喚。要恢復自動召喚，請至輔助系統 → 召喚重新開啟。':'已切換為'+label+'。';
+     refreshList();
+    };
+    buttons.push([mode,button]);bar.append(button);
+   }
+   return {bar,update(rows){
+    for(const [mode,b] of buttons){
+     b.disabled=!rows.length;
+     if(mode==='release')continue;
+     const selected=rows.length>0&&rows.every(a=>(a.mob.summonMode||'attack')===mode);
+     b.setAttribute('aria-pressed',String(selected));
+     b.style.boxShadow=selected?'inset 0 0 0 2px #ffd574':'';
+    }
+   }};
+  }
+  const all=controls(null);
+  let cards=[];
+  function refreshList(){
+   const rows=Summons.managed();
+   all.update(rows);
+   if(cards.length!==rows.length||rows.some((a,i)=>cards[i]?.a!==a)){
+    list.replaceChildren();
+    cards=rows.map((a,i)=>{
+     const card=el('article'),name=el('strong','',a.mob.spawn.npc.name+' #'+(i+1)),status=el('div'),actions=controls(a.mob);
+     card.style.cssText='padding:12px;margin:10px 0;border:1px solid #73562c;border-radius:6px;background:#101820;color:#ffe6ac';
+     status.style.cssText='font-size:15px;margin:6px 0;color:#cfdfbd';
+     card.append(name,status,actions.bar);list.append(card);
+     return {a,status,actions};
+    });
+   }
+   empty.hidden=!!rows.length;
+   for(const {a,status,actions} of cards){
+    const seconds=Math.max(0,Math.ceil((a.until-movementTime())/1000));
+    const left=Number.isFinite(seconds)?Math.floor(seconds/60)+'分 '+String(seconds%60).padStart(2,'0')+'秒':'無時限';
+    status.textContent='HP '+a.mob.hp+' / '+a.mob.spawn.npc.hp+'　剩餘 '+left+'　'+labels[a.mob.summonMode||'attack'];
+    actions.update([a]);
+   }
+  }
+  const empty=el('p','dc-muted','目前沒有召喚物。');
+  body.append(all.bar,el('p','dc-muted','攻擊會優先攻擊目前目標。跟隨只移動，待命停在原地。換地圖或離隊太遠時會回到身邊。'),notice,empty,list);
+  box.append(heading,body);game.append(box);refreshList();box.showModal();
+  const timer=setInterval(()=>{
+   if(owner!==window.activeCharacterId||window.gameFlowState!=='playing'){box.close();return;}
+   refreshList();
+  },500);
+  box.addEventListener('close',()=>{clearInterval(timer);box.remove();manager=null;onClose?.();},{once:true});
+ }
  function open(){
   if(window.gameFlowState!=='playing'||panel?.open)return;
   const owner=window.activeCharacterId;
@@ -8,7 +79,10 @@ window.PetCollection=(()=>{
   box.setAttribute('aria-label','寵物欄');
   const heading=el('div','dc-heading'),close=el('button','dc-close','✕');
   close.type='button';close.setAttribute('aria-label','關閉寵物欄');close.onclick=()=>box.close();
-  heading.append(el('strong','','寵物欄'),close);
+  const manage=el('button','dc-button','召喚物管理');
+  manage.type='button';manage.onclick=()=>openSummons();
+  manage.style.cssText='width:auto;flex:none;margin:0 auto 0 10px;font-size:clamp(13px,2vw,18px);padding:5px 12px';
+  heading.append(el('strong','','寵物欄'),manage,close);
   const body=el('div','dc-body'),list=el('div','dc-products');
   const result=el('p','dc-notice');
   result.setAttribute('role','status');result.hidden=true;
@@ -172,5 +246,5 @@ window.PetCollection=(()=>{
   render();box.showModal();
   if(loading)load();
  }
- return {open,refresh:()=>refresh?.()};
+ return {open,openSummons,refresh:()=>refresh?.()};
 })();

@@ -429,7 +429,7 @@ const AssistSystem=(()=>{
    if(PlayerSkills.cast(state.mindSkill))return;
   }
   // 召喚：身邊沒有召喚物時（掛機中）
-  if(state.summonOn&&auto&&!Summons.list.length&&(retry.get('sum')||0)<=now){const id=summonSkill();retry.set('sum',now+5000);
+  if(state.summonOn&&auto&&!Summons.managed().length&&(retry.get('sum')||0)<=now){const id=summonSkill();retry.set('sum',now+5000);
    if(id&&(id!==51||!Summons.hasRing()||state.ringOn&&Summons.useLast())&&ClassBuffs.cast(id))return;}
   // 經驗藥水：AUTO 打怪中效果沒了就喝，高的先喝
   if(state.expAuto&&auto&&!(Number(window.activePotionBuffs?.exp)>Date.now())&&(retry.get('exp')||0)<=now){retry.set('exp',now+2000);
@@ -668,7 +668,7 @@ const AssistSystem=(()=>{
   }
   return p;}
 
- function summonPage(){const p=el('div'),id=summonSkill(),last=Summons.lastName,list=Summons.list;
+ function summonPage(){const p=el('div'),id=summonSkill(),last=Summons.lastName,list=Summons.managed().map(({mob})=>({name:mob.spawn.npc.name,hp:mob.hp}));
   {const cur=window.TdjSystems?.dolls?.active,mem=state.dollId;
    p.append(head('魔法娃娃'),group(row('🧸','沒有娃娃時自動召喚','記住的娃娃：'+(mem?dollName(mem):'（還沒有，召喚一次就會記住）')+'。'+(cur?'目前召喚：'+dollName(cur)+'。':'目前沒有召喚。')+(dollPaused?'（你手動解除了召喚，暫停到下次手動召喚）':'')+'需要材料的娃娃，材料不足時每分鐘再試一次',switcher(state.dollOn,on=>save({dollOn:on}),'自動召喚魔法娃娃'))));}
   const status=state.petTeam.map(id=>{
@@ -698,7 +698,8 @@ const AssistSystem=(()=>{
   p.append(head('自動召喚'),group(
    row(sico(id,job==='妖精'?154:51),'沒有召喚物時自動施放',id?playerSkillData.skills[id].name+' · 掛機（AUTO）時身邊沒有召喚物就施放':'還沒學會召喚術／召喚屬性精靈',switcher(state.summonOn,on=>id||!on?save({summonOn:on}):(toast('還沒學會召喚魔法。'),false),'自動召喚')),
    row(ico('armor:20284','💍'),'戴召喚控制戒指時召喚上次手選的',last?'上次手選：'+last:'先手動用一次召喚控制戒指選單選怪物',switcher(state.ringOn,on=>save({ringOn:on}),'召喚控制戒指自動召喚'))));
-  p.append(head('目前召喚物'),list.length?group(...list.map(a=>row('',a.name,'體力 '+a.hp))):el('p','assist-note','（沒有）'),
+  const manage=el('button','assist-btn','召喚物管理');manage.type='button';manage.onclick=()=>PetCollection.openSummons(render);
+  p.append(head('目前召喚物'),manage,list.length?group(...list.map(a=>row('',a.name,'體力 '+a.hp))):el('p','assist-note','（沒有）'),
    el('p','assist-note','法師用「召喚術」依等級召喚；妖精用「召喚屬性精靈」召喚自己屬性的精靈。沒戴戒指時直接召喚；戴戒指但沒開上面的選項時不會自動召喚（避免一直跳出選單）。'));
   return p;}
 
@@ -750,5 +751,5 @@ const AssistSystem=(()=>{
   body=el('div','assist-body');dialog.append(h,tabs,body);game.append(dialog);hud.setAttribute('aria-pressed','true');render();return true;}
  function close(){dialog?.remove();dialog=null;buyOpen=false;hud.setAttribute('aria-pressed','false');}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog)close();});
- return {activate,open,close,skip,prefer,tick,selectPet,rememberPet,offlinePet,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
+ return {pauseSummons:()=>save({summonOn:false}),activate,open,close,skip,prefer,tick,selectPet,rememberPet,offlinePet,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
 })();window.AssistSystem=AssistSystem;

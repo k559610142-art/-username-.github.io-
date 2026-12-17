@@ -178,6 +178,37 @@ const Summons=(()=>{
   if(!quiet)IslandMonsters.playEffect(169,sx,sy,now());
   return a;
  }
+ const managedKinds=new Set(['summon','elemental','tame','zombie','hatchling']);
+ function managed(){
+  if(owner!==window.activeCharacterId||window.gameFlowState!=='playing')return [];
+  const t=now();
+  return allies.filter(a=>managedKinds.has(a.kind)&&a.mob.hp>0&&a.until>t);
+ }
+ function command(mode,one=null){
+  const targets=managed().filter(a=>!one||one===a.mob);
+  if(!targets.length)return false;
+  if(mode==='release'){
+   // Save the reduced roster and the AUTO switch together before removing world entities.
+   const previous=allies;
+   allies=allies.filter(a=>!targets.includes(a));
+   let saved=false;
+   try{saved=window.AssistSystem?.pauseSummons();}finally{if(!saved)allies=previous;}
+   if(!saved)return false;
+   for(const {mob} of targets){
+    IslandMonsters.removeAlly(mob);
+    IslandMonsters.playEffect(169,mob.x,mob.y,now());
+   }
+   window.toast?.('已解除召喚，自動召喚已關閉。');
+   return true;
+  }
+  if(!['attack','follow','stay'].includes(mode))return false;
+  for(const {mob} of targets){
+   mob.summonMode=mode;
+   if(mode!=='attack')mob.action=null;
+   if(mode==='stay')mob.step=null;
+  }
+  return true;
+ }
  function release(filter=()=>true){for(const a of allies.filter(filter)){IslandMonsters.removeAlly(a.mob);IslandMonsters.playEffect(169,a.mob.x,a.mob.y,now());}allies=allies.filter(a=>!filter(a));}
  function registeredPet(npcId){
   const profile=window.TdjSystems.petProfile(npcId);
@@ -349,7 +380,7 @@ const Summons=(()=>{
    if(room()<6)return '魅力不足，無法再召喚。';
    return ()=>{corpses.splice(corpses.indexOf(c),1);create(c.npcId,c.x,c.y,6,'zombie');};
   }
-  if(kind==='release'){if(!allies.length)return '目前沒有召喚的對象。';return ()=>release();}
+  if(kind==='release'){if(!managed().length)return '目前沒有召喚的對象。';return ()=>command('release');}
   return '不支援的召喚。';
  }
  function killed(mob){
@@ -433,7 +464,8 @@ const Summons=(()=>{
  function update(mob,t,stepToward){
   if(mob.spawn.shadow)return;
   if(!mob.hp||mob.step)return;
-  const npc=mob.spawn.npc,enemy=enemyFor(mob);
+  if(mob.summonMode==='stay')return;
+  const npc=mob.spawn.npc,enemy=mob.summonMode==='follow'?null:enemyFor(mob);
   const target=mob.spawn.petPreview&&(enemy?.spawn.bot||enemy?.spawn.resident)?null:enemy;
   if(target){
    if(mob.action?.clip==='cast'&&t<mob.action.end)return;
@@ -449,7 +481,7 @@ const Summons=(()=>{
     const duration=(npc.attack||1000)*(mob.petHasteUntil>t?.755:1);mob.action={clip:'attack',start:t,end:t+duration};mob.ready=t+duration;
     const r=NativeCombatRules.physical(npc,{ac:target.spawn.npc.ac||0,dodge:0,reduction:0,role:''});
     setTimeout(()=>{
-     if(!target.hp||!mob.hp||!allies.some(a=>a.mob===mob))return;
+     if(mob.summonMode==='stay'||mob.summonMode==='follow'||!target.hp||!mob.hp||!allies.some(a=>a.mob===mob))return;
      if(!target.spawn.resident&&!target.allyTarget)target.allyTarget=mob;
      if(r.hit&&r.damage>0){
       const before=target.hp;
@@ -562,7 +594,7 @@ const Summons=(()=>{
   });
  }
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
- return {hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
+ return {managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
  get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
  get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;return true;},get lastName(){return lastChosen===null?null:islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;
