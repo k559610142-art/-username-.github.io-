@@ -30,13 +30,13 @@ window.GMInbox=(()=>{
    return;
   }
   const account=entryAccount;
-  if(checking||dialog?.open||!force&&checkedAccount===account&&Date.now()-checkedAt<15000)return;
+  if(checking||dialog?.open||!force&&checkedAccount===account&&Date.now()-checkedAt<60000)return;
   const token=++sequence;
   checking=true;
   if(checkedAccount!==account){messageIds=[];hasUnread=false;}
   checkedAccount=account;checkedAt=Date.now();
   try{
-   const messages=await window.TmCloud.getGMInbox();
+   const messages=await window.TmCloud.getGMInboxSummary();
    if(token===sequence&&window.gameFlowState==='playing')updateUnread(account,messages);
   }catch{}finally{checking=false;}
  }
@@ -139,6 +139,7 @@ window.GMInbox=(()=>{
   window.dispatchEvent(new Event('tianmo-mail-unread'));
  });
  document.addEventListener('visibilitychange',()=>checkUnread(true));
- setInterval(checkUnread,15000);
+ // Local timer only. Account changes need a prompt first check.
+ setInterval(checkUnread,5000);
  return {open,checkUnread,get unread(){return checkedAccount===entryAccount&&hasUnread;}};
 })();

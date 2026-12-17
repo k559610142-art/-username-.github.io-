@@ -731,6 +731,17 @@ const TmCloud=(()=>{
   return rpc(name,args);
  }
  const getGMInbox=()=>gmInboxRpc('tm_get_gm_inbox');
+ let legacyInbox=false;
+ async function getGMInboxSummary(){
+  if(!legacyInbox){
+   try{return await gmInboxRpc('tm_gm_inbox_summary');}
+   catch(error){
+    if(error?.code!=='PGRST202')throw error;
+    legacyInbox=true;
+   }
+  }
+  return getGMInbox();
+ }
  const deleteGMInboxMessage=id=>gmInboxRpc('tm_delete_gm_inbox_message',{p_request_id:id});
  function getAccountCheckIn(){
   if(!signedInCharacter()||offlineOnly)throw Error('請登入雲端帳號後簽到。');
@@ -1237,7 +1248,7 @@ const TmCloud=(()=>{
   },
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
-  absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
+  absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
   getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

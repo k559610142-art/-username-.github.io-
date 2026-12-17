@@ -122,15 +122,19 @@
   if(!owner)return;
   if(!session)session={owner,map:map(),id:crypto.randomUUID()};
   if(peers.size&&now-lastOk>6000)receive([],now);
-  if(flight||now<next)return;
+  if(flight)return;
+  // Skip the solo delay on large same-map jumps, but respect retry backoff.
+  if(now<next&&(failures||session.x==null||Math.max(Math.abs(worldX-session.x),Math.abs(worldY-session.y))<8))return;
   const current=session,scene=snapshot();flight=true;
-  next=now+(scene.look.action==='idle'&&!peers.size?1500:650);
+  current.x=scene.x;current.y=scene.y;
+  next=now+(peers.size?650:scene.look.action==='idle'?3000:1200);
   try{
    const rows=await TmCloud.nearby(owner,current.id,scene);
    if(session!==current||owner!==active()||current.map!==map())return;
    if(scene.say)queue.shift();
    if(failures)say('附近玩家連線已恢復。');
    lastOk=performance.now();failures=0;receive(rows,lastOk);
+   if(peers.size)next=Math.min(next,now+650);
   }catch{
    if(session===current){
     if(scene.say){queue.shift();say('附近訊息傳送未確認。')}else if(!failures)say('附近玩家連線暫時中斷，稍後會自動重試。');
