@@ -210,9 +210,8 @@ const AssistSystem=(()=>{
    idleSince=movementTime();setTimeout(()=>{if(!CharacterActions.dead)IslandCombat.begin('auto');},400);toast('已回到掛機地點，繼續 AUTO。');}).catch(()=>{returning=false;toast('回原地失敗，卷軸未消耗。');});
   return true;}
  // ---- 第 5 期 ----
- // 首領判斷和假人系統一樣（fake-players.js isBoss）：名字有 BOSS，或單隻生成且體力 1500 以上
- const isBoss=m=>!m.spawn?.bot&&(/BOSS/i.test(m.spawn?.npc?.name||'')||(m.spawn?.count===1&&(m.spawn?.npc?.hp||0)>=1500));
- const dangerOf=m=>m.hp>0&&(state.dangerBoss&&isBoss(m)?'首領 '+m.spawn.npc.name:m.spawn?.bot&&(state.dangerPlayer==='all'||state.dangerPlayer==='red'&&m.fp?.red)?'玩家 '+(m.spawn.npc?.name||m.fp?.name||''):'');
+ const isBoss=m=>!m.spawn?.bot&&(m.spawn?.boss||/BOSS/i.test(m.spawn?.npc?.name||''));
+ const dangerOf=m=>m.hp>0&&(state.dangerBoss&&isBoss(m)?'首領 '+(m.spawn.npc?.name||'BOSS'):m.spawn?.bot&&(state.dangerPlayer==='all'||state.dangerPlayer==='red'&&m.fp?.red)?'玩家 '+(m.spawn.npc?.name||m.fp?.name||''):'');
  function danger(now,auto){if(!state.dangerOn||!auto||(retry.get('danger')||0)>now)return false;
   let why='';for(const m of IslandMonsters.around(worldX,worldY,state.dangerRange)){why=dangerOf(m);if(why)break;}if(!why)return false;
   retry.set('danger',now+2500);if(teleport()){toast('危險迴避：附近出現'+why+'，已瞬移。');return true;}say('危險迴避：附近出現'+why+'，但沒有瞬間移動卷軸或這裡不能瞬移。',now);return false;}
@@ -536,7 +535,7 @@ const AssistSystem=(()=>{
   {const pl=el('select');pl.setAttribute('aria-label','其他玩家靠近時');pl.append(new Option('不管玩家','off',false,state.dangerPlayer==='off'),new Option('紅名玩家','red',false,state.dangerPlayer==='red'),new Option('所有玩家','all',false,state.dangerPlayer==='all'));pl.onchange=()=>save({dangerPlayer:pl.value});
    p.append(head('危險迴避'),group(
     row(ico(teleportScrollIcon(),'⚠️'),'附近有危險就瞬移','AUTO 中 '+state.dangerRange+' 格內出現首領或其他玩家時，用瞬間移動卷軸離開（要打首領時請先關掉）',switcher(state.dangerOn,on=>save({dangerOn:on}),'危險迴避')),
-    row('👹','首領靠近','名字有 BOSS，或單隻出現、體力 1500 以上的怪',switcher(state.dangerBoss,on=>save({dangerBoss:on}),'首領靠近就瞬移')),
+    row('👹','首領靠近','只迴避 BOSS，一般怪物無論血量多少都不會觸發',switcher(state.dangerBoss,on=>save({dangerBoss:on}),'首領靠近就瞬移')),
     row('🧍','其他玩家靠近',null,pl),
     row('📏','範圍 '+state.dangerRange+' 格',null,slider(state.dangerRange,3,20,v=>save({dangerRange:v})&&void render(),' 格','危險迴避範圍'))));}
   p.append(head('回村後回原地'),group(
