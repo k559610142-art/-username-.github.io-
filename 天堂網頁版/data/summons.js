@@ -510,7 +510,7 @@ const Summons=(()=>{
    if(dist(target.x,target.y,mob.x,mob.y)<=range&&IslandCombat.clearShot(mob.x,mob.y,target.x,target.y)){
     if(t<(mob.ready||0))return;
     faceEnemy(mob,target);
-    const duration=(npc.attack||1000)*(mob.petHasteUntil>t?.755:1);mob.action={clip:'attack',start:t,end:t+duration};mob.ready=t+duration;
+    const duration=(npc.attack||1000)*((window.ClassBuffs?.allyHasted?.(mob,t)??mob.petHasteUntil>t)?.755:1);mob.action={clip:'attack',start:t,end:t+duration};mob.ready=t+duration;
     const r=NativeCombatRules.physical(npc,{ac:target.spawn.npc.ac||0,dodge:0,reduction:0,role:''});
     setTimeout(()=>{
      if(mob.summonMode==='stay'||mob.summonMode==='follow'||!target.hp||!mob.hp||!allies.some(a=>a.mob===mob))return;
@@ -628,5 +628,5 @@ const Summons=(()=>{
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
  return {capacity,managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
  get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
- get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
+ get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get hudMobs(){return owner===window.activeCharacterId?allies.map(a=>a.mob):[];},get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;

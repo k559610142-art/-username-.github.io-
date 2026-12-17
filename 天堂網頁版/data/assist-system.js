@@ -360,7 +360,7 @@ const AssistSystem=(()=>{
   if(state.petDrink)for(const m of pets){
    if(now>=(m.petDrinkReady||0)&&m.hp*100<m.spawn.npc.hp*state.petDrinkHp)drinkPet(m,state.petBottle,now);
   }
-  if(state.petGreen)for(const m of pets)if(now>=(m.petHasteUntil||0))drinkPet(m,40013,now);
+  if(state.petGreen)for(const m of pets)if(!(window.ClassBuffs?.allyHasted?.(m,now)??m.petHasteUntil>now))drinkPet(m,40013,now);
   return cast;
  }
  function autoPet(){

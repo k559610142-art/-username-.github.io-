@@ -168,7 +168,7 @@ const PlayerSkills = (() => {
       button.disabled=!skill;
       button.title=skill?.name||'空技能快捷欄';
       button.setAttribute('aria-label',button.title);
-      button.onclick=skill?()=>{if(supports(skill.id))cast(skill.id);else panel('magic');}:null;
+      button.onclick=skill?()=>{if(supports(skill.id))cast(skill.id,{support:true,manual:true});else panel('magic');}:null;
       if(skill&&iconData?.icon){const image=document.createElement('img');image.src=iconData.icon;image.alt='';button.prepend(image);}
     });
   }

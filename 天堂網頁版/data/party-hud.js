@@ -16,12 +16,20 @@ const PartyHud=(()=>{
   panel.hidden=!expanded;button.setAttribute('aria-expanded',String(expanded));
   panels.hidden=groups.every(group=>group.panel.hidden);
  }
+ const actors=new WeakMap(),summonIds=new WeakMap();
+ let serial=0;
  function snapshot(){
   if(window.gameFlowState!=='playing'||!window.activeCharacterId)return {party:[],summons:[]};
   const party=[];
-  for(const b of window.NpcSocial?.party||[]){if(b.fp?.partyOwner!==window.activeCharacterId||b.fp?.hidden)continue;party.push({id:String(b.spawn.spawnId??b.spawn.npcId??b.spawn.npc.name),name:b.spawn.npc.name,hp:b.hp,maxHp:b.spawn.npc.hp,label:'NPC',online:true});}
+  for(const b of window.NpcSocial?.party||[]){if(b.fp?.partyOwner!==window.activeCharacterId||b.fp?.hidden)continue;party.push({id:String(b.spawn.spawnId??b.spawn.npcId??b.spawn.npc.name),name:b.spawn.npc.name,hp:b.hp,maxHp:b.spawn.npc.hp,label:b.fp.merc?'傭兵':'NPC',online:true,mode:window.PartySupport?.mode(b),mp:b.fp.mercMagic?.mp});actors.set(party[party.length-1],b);}
   for(const p of window.LocalServerClient?.party||[])party.push({...p,label:'玩家'});
-  const summons=(window.Summons?.snapshot.length?Summons.mobs:[]).filter(m=>m.hp>0).map(m=>({id:String(m.spawn.npcId),name:m.spawn.npc.name,hp:m.hp,maxHp:m.spawn.npc.hp,label:'召喚',online:true}));
+  const summons=(window.Summons?.hudMobs??(window.Summons?.snapshot.length?Summons.mobs:[])).filter(m=>m.hp>0&&(m.spawn.mapId||0)===(window.activeMapId||0)).map(m=>{
+   const selected=window.IslandMonsters?.support===m;
+   const fast=window.ClassBuffs?.allyHasted?.(m);
+   if(!summonIds.has(m))summonIds.set(m,++serial);
+   const member={instance:summonIds.get(m),id:String(m.spawn.npcId),name:m.spawn.npc.name,hp:m.hp,maxHp:m.spawn.npc.hp,label:fast?'加速中':'召喚',online:true,selected};
+   actors.set(member,m);return member;
+  });
   return {party,summons};
  }
  function position(){
@@ -35,7 +43,30 @@ const PartyHud=(()=>{
   const box=el('div','party-hud-member'+(member.online===false?' offline':'')),line=el('div','party-hud-name');
   const name=el('span','',member.name||member.id),type=el('small','',member.online===false?'離線':member.label);name.title=(member.name||'')+'｜ID：'+member.id;line.append(name,type);box.append(line);
   const known=Number.isFinite(member.hp)&&Number.isFinite(member.maxHp)&&member.maxHp>0,hp=known?Math.max(0,Math.min(member.maxHp,Math.ceil(member.hp))):0,max=known?Math.ceil(member.maxHp):0;
-  const bar=el('div','party-hud-bar'),fill=el('i',''),text=el('span','',known?hp+' / '+max:'HP 資料待同步');fill.style.width=(known?hp/max*100:0)+'%';bar.append(fill,text);bar.setAttribute('role','meter');bar.setAttribute('aria-label',(member.name||member.id)+' 血量');if(known){bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(max));bar.setAttribute('aria-valuenow',String(hp));}box.append(bar);return box;
+  const bar=el('div','party-hud-bar'),fill=el('i',''),text=el('span','',known?hp+' / '+max:'HP 資料待同步');fill.style.width=(known?hp/max*100:0)+'%';bar.append(fill,text);bar.setAttribute('role','meter');bar.setAttribute('aria-label',(member.name||member.id)+' 血量');if(known){bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(max));bar.setAttribute('aria-valuenow',String(hp));}box.append(bar);
+  const b=actors.get(member);
+  if(b&&member.selected!==undefined&&window.IslandMonsters?.setSupport){
+   const pick=el('button','party-hud-toggle',member.selected?'已選取 · 切回自己':'設為輔助目標');
+   pick.type='button';pick.setAttribute('aria-pressed',String(member.selected));
+   pick.onclick=e=>{
+    e.stopPropagation();
+    if(!Summons.mobs.includes(b)||!b.hp)return;
+    IslandMonsters.setSupport(IslandMonsters.support===b?null:b);tick();
+   };
+   box.append(pick);
+  }
+  if(b&&member.mode){
+   const control=el('button','party-hud-toggle',member.mode+' ↻');
+   control.type='button';control.title='點擊切換戰鬥模式：'+PartySupport.modes.join('、');
+   control.setAttribute('aria-label',member.name+' 戰鬥模式 '+member.mode+'，點擊切換');
+   control.onclick=e=>{
+    e.stopPropagation();
+    const modes=PartySupport.modes;
+    PartySupport.select(b,modes[(modes.indexOf(member.mode)+1)%modes.length]);tick();
+   };
+   box.append(control,el('small','',b.spawn.npc.mp?' MP '+member.mp+'/'+b.spawn.npc.mp:''));
+  }
+  return box;
  }
  function tick(){
   const character=window.gameFlowState==='playing'?window.activeCharacterId:null;

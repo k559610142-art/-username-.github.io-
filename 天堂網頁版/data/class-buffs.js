@@ -454,17 +454,40 @@ const ClassBuffs=(()=>{
   map.set(id,t+dur);window.toast?.('對 '+(ally.fp?.name||ally.spawn.npc.name)+' 施放「'+skill.name+'」');
   return true;
  }
+ function allyHasted(mob,t=now()){
+  return mob.petHasteUntil>t||allyBuffs.get(mob)?.get(43)>t;
+ }
  function allyMods(mob){
   const map=mob&&allyBuffs.get(mob);if(!map)return null;const t=now(),out={ac:0,dmg:0,red:0,dodge:0,str:0,dex:0,speed:false,immune:false,spirit:false,hpr:0};let any=false;
   for(const [id,until]of map){if(until<=t){map.delete(id);continue;}const e=SELF[id]||{};any=true;
    out.ac+=e.ac||0;out.dmg+=(e.dmg||0)+(e.bow||0);out.red+=typeof e.red==='number'?e.red:0;out.dodge+=(e.dodge||0)+(e.bowDodge||0);out.str+=e.stats?.str||0;out.dex+=e.stats?.dex||0;
-   if(e.speed)out.speed=true;if(e.immune)out.immune=true;if(e.spirit)out.spirit=true;out.hpr+=e.hpr||0;}
+   if(e.speed&&!(mob.spawn?.ally&&id===43))out.speed=true;if(e.immune)out.immune=true;if(e.spirit)out.spirit=true;out.hpr+=e.hpr||0;}
   return any?out:null;
  }
  function allyOut(mob,amount){const m=allyMods(mob);if(!m||!(amount>0))return amount;let v=amount+m.dmg+Math.floor(m.str/2)+Math.floor(m.dex/5);if(m.speed)v*=1.25;return Math.max(0,Math.floor(v));}
  function allyIn(mob,amount){const m=allyMods(mob);if(!m||!(amount>0))return amount;if(m.dodge>0&&Math.random()<m.dodge*.02)return 0;let v=amount-m.red-Math.floor(-m.ac/2);if(m.immune)v/=2;if(m.spirit)v*=.83;return Math.max(0,Math.floor(v));}
  setInterval(()=>{for(const mob of [...(window.Summons?.mobs||[]),...(window.NpcSocial?.party||[]),...(IslandMonsters.support?[IslandMonsters.support]:[])]){const m=allyMods(mob);if(!m?.hpr||!(mob.hp>0))continue;mob.hp=Math.min(Number(mob.spawn.npc.hp)||mob.hp,mob.hp+m.hpr);}},5000);
  // 魔法卷軸（data/item-effects.js）：不用學會、不耗魔力，直接得到自身輔助效果（照技能持續時間）
+ // Incoming party magic must not consume the player's action, mana or cooldown.
+ function partyRemaining(id){
+  const ids=id===149?[148,149,156,163,166]:id===8?[8,48]:id===43?[43,54]:[id];
+  const remaining=ids.map(i=>on(i)?buffs.get(i)-now():0);
+  if(id===43)remaining.push((Number(window.activePotionBuffs?.haste)||0)-Date.now());
+  return Math.max(0,...remaining);
+ }
+ function receiveParty(id){
+  const s=sk(id);
+  if(owner!==window.activeCharacterId||!s||s.target!=='buff'||!SELF[id]||CharacterActions.dead||
+   window.gameFlowState!=='playing'||partyRemaining(id)>15000)return false;
+  const duration=s.duration*1000;
+  if(!SELF[id].speed||speed(SELF[id].speed,Date.now()+duration)){
+   clearExclusiveElfBuffs(id,buffs);
+   if(id===48)buffs.delete(8);
+   buffs.set(id,now()+duration);
+  }
+  IslandMonsters.playEffect(s.gfx,worldX,worldY,now());
+  return true;
+ }
  function grant(id){
   if(owner!==window.activeCharacterId){reset();owner=window.activeCharacterId;}
   const skill=sk(id);if(!skill||!SELF[id]||PASSIVE[id]||UTIL[id])return false;
@@ -528,5 +551,5 @@ const ClassBuffs=(()=>{
   if(owner!==window.activeCharacterId||CharacterActions.dead)return [];
   return cubes.filter(c=>illusionCubes.has(c.id)&&c.mapId===(window.activeMapId||0)&&t<c.until);
  }
- return {dispelBoss(){for(const id of buffs.keys())if(SELF[id]&&!PASSIVE[id])buffs.delete(id);clearHaste();},visibleIllusionCubes,targetDebuffActive,supportTarget,allyOut,allyIn,allyBuffs:mob=>{const map=mob&&allyBuffs.get(mob);return map?[...map].filter(([,u])=>u>now()).map(([id])=>id):[];},handles,attackArea,parasolAutoReady,parasolAreaTargets,isPassive:id=>!!PASSIVE[id],implemented:id=>handles(id),cast,grant,afterCast,invisible:()=>invisible,reveal:()=>{invisible=false;},hpr,maxWeight,statusResistances,targetNpc,consumeErase,vision,canUsePotions,focusTarget,clearTarget:mob=>{debuffs.delete(mob);if(focused===mob)focused=null;},resistances,rangedHitBonus,meleeHitBonus,damageBonus,reduction,oilShieldStatus,rechargeOilShield,absorbOilParasolDamage,ac,dodge,oilDodgeBonus,mpr,mr,sp,stats,maxHp:maxHpBonus,maxMp:maxMpBonus,onHit,onHurt,blocksNegative,clearHaste,silenced,rooted,slowed,mark,active:id=>on(id),selfBuff:id=>!!SELF[id]&&!PASSIVE[id]&&!UTIL[id]&&(sk(id)?.duration||0)>0};
+ return {partyRemaining,receiveParty,dispelBoss(){for(const id of buffs.keys())if(SELF[id]&&!PASSIVE[id])buffs.delete(id);clearHaste();},visibleIllusionCubes,targetDebuffActive,supportTarget,allyHasted,allyOut,allyIn,allyBuffs:mob=>{const map=mob&&allyBuffs.get(mob);return map?[...map].filter(([,u])=>u>now()).map(([id])=>id):[];},handles,attackArea,parasolAutoReady,parasolAreaTargets,isPassive:id=>!!PASSIVE[id],implemented:id=>handles(id),cast,grant,afterCast,invisible:()=>invisible,reveal:()=>{invisible=false;},hpr,maxWeight,statusResistances,targetNpc,consumeErase,vision,canUsePotions,focusTarget,clearTarget:mob=>{debuffs.delete(mob);if(focused===mob)focused=null;},resistances,rangedHitBonus,meleeHitBonus,damageBonus,reduction,oilShieldStatus,rechargeOilShield,absorbOilParasolDamage,ac,dodge,oilDodgeBonus,mpr,mr,sp,stats,maxHp:maxHpBonus,maxMp:maxMpBonus,onHit,onHurt,blocksNegative,clearHaste,silenced,rooted,slowed,mark,active:id=>on(id),selfBuff:id=>!!SELF[id]&&!PASSIVE[id]&&!UTIL[id]&&(sk(id)?.duration||0)>0};
 })();window.ClassBuffs=ClassBuffs;

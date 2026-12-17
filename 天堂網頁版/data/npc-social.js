@@ -165,6 +165,8 @@ const NpcSocial=(()=>{
   if(b.step||b.action&&time<b.action.end)return true;
   if(CharacterActions.dead)return true;
   const f=b.fp;
+  window.PartySupport?.init(b,time);
+  if(window.PartySupport?.tick(b,time,stepToward,party,mercSkillReady,payMercSkill))return true;
   if(recoverMercMana(b,time))return true;
   const valid=t=>t?.hp&&!t.spawn.ally&&!t.spawn.resident&&(t.spawn.mapId||0)===map()&&
    !combatSafe(t,worldX,worldY)&&!combatSafe(t,b.x,b.y)&&!combatSafe(t,t.x,t.y)&&distance(t,player())<=16&&
@@ -173,12 +175,14 @@ const NpcSocial=(()=>{
   const available=t=>valid(t)&&!(blocked.get(t)>time);
   const selected=IslandMonsters.target;
   const red=IslandMonsters.botList.find(t=>t.fp?.red&&t.fp.pk&&available(t));
-  const target=[red,selected,window.ClassBuffs?.focusTarget?.(),f.partyTarget].find(available)||
+  const threat=f.mode==='保護型'&&IslandMonsters.nearest?.(8,t=>available(t)&&t.alert&&!t.botEnemy);
+  const target=[red,threat||null,selected,window.ClassBuffs?.focusTarget?.(),f.partyTarget].find(available)||
    IslandMonsters.nearest?.(8,t=>available(t)&&t.alert&&(!t.botEnemy||party.has(t.botEnemy)));
   f.partyTarget=target;
   if(target){
    window.FakePlayers?.usePartySpeedPotions?.(b,time);
-   const skill=target.spawn.bot?null:mercAttackSkill(b,target,time);
+   const conserve=f.mercMagic?.support?.length&&(f.mode==='輔助型'||f.mercMagic.mp<b.spawn.npc.mp*.2);
+   const skill=target.spawn.bot||conserve?null:mercAttackSkill(b,target,time);
    const reach=skill?mercSkillRange(b,skill):b.spawn.npc.ranged||1;
    if(distance(b,target)>reach||!IslandCombat.clearShot(b.x,b.y,target.x,target.y)){
     if(approach(b,target,time,stepToward))return true;

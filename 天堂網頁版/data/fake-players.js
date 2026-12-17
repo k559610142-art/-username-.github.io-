@@ -139,11 +139,11 @@ const FakePlayers=(()=>{
   const ac=spec.combat?.ac??(10+gear.reduce((sum,row)=>sum+(row.item.kind==='armor'?(row.item.ac||0)-row.enchant:0),0));
   const npc={name:spec.name,kind:'L1Bot',gfx:look.id,level:lv,hp:spec.maxHp>0?spec.maxHp:40+lv*14,mp:spec.maxMp||0,ac,walk:look.walkProfile?.stepMs||640,attack:look.attackMs,ranged,skills:[],regeneration:null,aggressive:false};
   const mob={spawn:{bot:true,mapId:window.activeMapId||0,npc,heading:ri(0,7),respawn:[0,0]},region:[x-50,y-50,x+50,y+50],x,y,homeX:x,homeY:y,hp:npc.hp,heading:ri(0,7),rest:0,phase:Math.random()*1800,step:null,
-   fp:{look,red:false,clan:'傭兵團',state:'hunt',think:0,chatAt:movementTime()+rnd(30000,90000),ready:0,target:null,since:movementTime(),pk:false,pkCd:Infinity,merc:spec.id}};
+   fp:{look,red:false,clan:'傭兵團',state:'hunt',think:0,chatAt:movementTime()+rnd(30000,90000),ready:0,target:null,since:movementTime(),pk:false,pkCd:Infinity,merc:spec.id,contractEnd:spec.until}};
   mob.fp.combatProfile={quality:Math.min(.98,lv/90),gear,weapon,attack,mercCombat:spec.combat};
   const learned=Array.isArray(spec.learnedSkills)?spec.learnedSkills:[];
   const skills=[...new Set(learned)].map(id=>playerSkillData.skills[id]).filter(Boolean);
-  mob.fp.mercMagic={role:spec.role,mp:npc.mp,intelligence:spec.intelligence??spec.stats?.int??10,
+  mob.fp.mercMagic={role:spec.role,wis:spec.wisdom??spec.stats?.wis??12,mp:npc.mp,intelligence:spec.intelligence??spec.stats?.int??10,
    mpRecoveryAt:movementTime()+5000,cooldowns:new Map(),skills};
   preloadLook(look);IslandMonsters.addAlly(mob);return mob;}
  const preloaded=new Set();

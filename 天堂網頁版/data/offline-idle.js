@@ -48,7 +48,7 @@ const OfflineIdle=(()=>{
   const potion={left:Math.max(0,(Number(buffs?.exp)||0)-Date.now()),rate:Number(buffs?.expRate)||1};
   const autoBuy=[...new Set([...(window.AssistSystem?.offlineRestock?.()||[]),...(window.AutoPotion?.offlineRestock?.()||[])].map(offer=>offer.key))];
   const pet=window.AssistSystem?.offlinePet?.();
-  return {...pet,kills:current.events.length,npcs,sampleWindow:true,supplies,potion,autoBuy,autoExp:!!window.AssistSystem?.snapshot?.expAuto};
+  return {...window.PartySupport?.sample(now),...pet,kills:current.events.length,npcs,sampleWindow:true,supplies,potion,autoBuy,autoExp:!!window.AssistSystem?.snapshot?.expAuto};
  }
  function onSupply(key,count){
   if(streak&&auto()&&streak.mapId===mapId()&&Number.isSafeInteger(count)&&count>0){
@@ -263,7 +263,7 @@ const OfflineIdle=(()=>{
    const gain=Math.min(count,MonsterPetCollars.maxXp-(TdjSystems.petProfile(id)?.xp||0));
    if(gain>0)gains.push({id,gain});
   }
-  return {gains,shopKills,kills,dailyKills,experience,loot:[...loot.values()],...supplies};
+  return {support:window.PartySupport?.replay(record,huntingMs),gains,shopKills,kills,dailyKills,experience,loot:[...loot.values()],...supplies};
  }
  function grant(result){
   const stack=key=>ITEM_USE_RULES.definitions[key]?.stackable;
@@ -280,7 +280,8 @@ const OfflineIdle=(()=>{
   return null;
  }
  function petLine(result){
-  return result.gains.map(({id,gain})=>uiElement('p','',MonsterPetCollars.template(id).name+' 經驗 +'+gain.toLocaleString()+'（最高 50 級）'));
+  const line=window.PartySupport?.settle(result.support);
+  return [...(line?[uiElement('p','',line)]:[]),...result.gains.map(({id,gain})=>uiElement('p','',MonsterPetCollars.template(id).name+' 經驗 +'+gain.toLocaleString()+'（最高 50 級）'))];
  }
  function incomeLine({income,expense,net}){
   return uiElement('p','','天幣收入 '+income.toLocaleString()+'，支出 '+expense.toLocaleString()+'，淨收益 '+net.toLocaleString()+' 天幣。');
