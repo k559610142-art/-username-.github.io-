@@ -313,7 +313,10 @@ const IslandMonsters = (() => {
     while(index<frames.length-1&&time>=frames[index][5])time-=frames[index++][5];
     // 人物 PNG 內含位移，必須沿用真人的影格與位移抵消，否則每格會滑回原點。
     if(mob.spawn.bot&&mob.step&&mob.fp.look.avatar){
-      const look=mob.fp.look,data=window.CHARACTER_ACTION_ASSETS.avatars[look.avatar],heading=directions[mob.heading],clip=look.weapon+'_walk',count=data.directions[heading][clip];
+      const look=mob.fp.look,data=window.CHARACTER_ACTION_ASSETS.avatars[look.avatar];
+      // Oil Parasol uses a foot-anchored atlas, not directional character PNGs.
+      if(!data)return [frames[index],[0,0]];
+      const heading=directions[mob.heading],clip=look.weapon+'_walk',count=data.directions[heading][clip];
       const speed=mob.step.speed||1;
       const frame=look.walkProfile?walkFrameIndex((now-mob.step.start)/speed,(mob.step.end-mob.step.start)/speed,count,look.walkProfile):data.timelines[clip].frames[index].frame;
       const selected=frames.find(f=>f[0].endsWith('_'+frame+'.png'))||frames[index];
