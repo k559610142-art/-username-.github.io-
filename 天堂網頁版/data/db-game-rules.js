@@ -228,10 +228,14 @@ const DBGameRules = (() => {
     for(let i=0;i<(rule.stackable?1:count);i++)next.push({uid:preview?null:crypto.randomUUID(),key,count:rule.stackable?count:1,slot:null,...(enchant?{enchant}:{}),...(bless>=0?{bless}:{})});
     return true;
   }
-  function take(next,key,count,enchant=null){
+  function usableMaterial(row,key,enchant,alternate=null){
+    return (row.key===key||(alternate&&row.key===alternate))&&!row.slot&&row.weaponBlessing!=='damaged'&&
+      (enchant===null||(row.enchant||0)===enchant);
+  }
+  function take(next,key,count,enchant=null,alternate=null){
     let needed=count;
     for(const entry of next){
-      if(entry.key!==key||entry.slot||entry.weaponBlessing==='damaged'||enchant!==null&&(entry.enchant||0)!==enchant)continue;
+      if(!usableMaterial(entry,key,enchant,alternate))continue;
       const used=Math.min(needed,entry.count);entry.count-=used;needed-=used;
       if(!needed)break;
     }
@@ -544,11 +548,16 @@ const DBGameRules = (() => {
   const craftRecipes=()=>[...baseCraftRecipes,...fireAxeRecipe,...nativeCraftRecipes,dialogueRecipe(70524,'拉比安尼',40525,[[40443,1],[40524,3],[40324,1]]),...elvenDialogueCraft.map(([id,...materials])=>dialogueRecipe(70838,'娜魯帕',id,materials)),...giranCraftingData.map(args=>dialogueRecipe(...args)),...bamuteDialogueCraft.map(([id,...materials])=>{const recipe=dialogueRecipe(70690,"巴姆特",id,materials);return {...recipe,note:recipe.note.replace("屬性 斗篷","屬性斗篷")};})].filter(r=>!retiredDeathKnightGreaves.has(Number(r.new_item))&&!(typeof RETIRED_VOUCHER_IDS!=='undefined'&&RETIRED_VOUCHER_IDS.has(Number(r.new_item)))&&craftCategory(byId.get(Number(r.new_item)))!=='rune'&&!isBossWeaponDrop(Number(r.new_item))&&!(r.npcid===111414&&fireRefiningRemovedWeapons.has(Number(r.new_item)))&&!towerCraftItems.has(Number(r.new_item))&&(SOUL_CRAFT.has(r.id)||lockedChestFragments.has(Number(r.new_item))||!['box','wuhun','doll'].includes(craftCategory(byId.get(Number(r.new_item)))))&&Number(r.addchanceitem)!==39288&&!split(r.materials).includes(39288)&&!/^(?:回收魔珠)|神聖魔法書|神力禮盒/.test(byId.get(Number(r.new_item))?.name||'')&&!hiddenCraftItems.has(Number(r.new_item))&&!(String(r.materials)==='40308'&&[39287,39288].includes(Number(r.new_item)))&&![50,51,576,577,578,697,698].includes(r.id)).map(r=>SOUL_CRAFT.has(r.id)?{...r,materials:'39287',materials_count:SOUL_CRAFT_COST,addchanceitem:0}:r); // 576～578：卡立普暗黑武器的舊版重複配方（沒有等級職業限制），只留 1061～1063「死神之証」 // 武魂結晶／提煉石不能用金幣做，只能打怪掉（使用者 2026-11-15）
   const MAX_CRAFT_BATCH=1000;
   const craftLevelFits=recipe=>!(recipe.checkLevel>(window.activeCharacterLevel||1)||recipe.checkClass&&recipe.checkClass!==BLEND_CLASS[job]);
+  // 只有海克特的鋼鐵金屬盔甲配方可使用舊版同名金屬盔甲，排除詛咒版。
+  const alternateMaterial=(recipe,id)=>recipe.new_item===20091&&id===20154?'armor:120154':null;
+  function craftMaterialCount(bag,{key,enchant,alternate}){
+    return bag.reduce((sum,row)=>sum+(usableMaterial(row,key,enchant,alternate)?row.count:0),0);
+  }
   function craftMaterials(recipe){
     const counts=split(recipe.materials_count),enchants=split(recipe.materials_enchants);
-    return split(recipe.materials).map((id,i)=>({key:keyFor(id),count:counts[i]||1,enchant:enchants[i]??null}));
+    return split(recipe.materials).map((id,i)=>({key:keyFor(id),alternate:alternateMaterial(recipe,id),count:counts[i]||1,enchant:enchants[i]??null}));
   }
-  const takeCraftMaterials=(bag,materials,quantity)=>materials.every(({key,count,enchant})=>take(bag,key,count*quantity,enchant));
+  const takeCraftMaterials=(bag,materials,quantity)=>materials.every(({key,count,enchant,alternate})=>take(bag,key,count*quantity,enchant,alternate));
   function addCraftOutputs(bag,recipe,success,failed,preview=false){
     if(success){
       if(!add(bag,keyFor(recipe.new_item),recipe.new_item_counts*success,recipe.new_item_Enchantlvl,recipe.new_item_Bless,preview))return false;
@@ -562,8 +571,7 @@ const DBGameRules = (() => {
     const limit=Math.min(MAX_CRAFT_BATCH,
       recipe.hpConsume?Math.ceil(hp/recipe.hpConsume)-1:Infinity,
       recipe.mpConsume?Math.floor(mp/recipe.mpConsume):Infinity,
-      ...materials.map(({key,count,enchant})=>Math.floor(bag.reduce((sum,row)=>
-        sum+(row.key===key&&!row.slot&&row.weaponBlessing!=='damaged'&&(enchant===null||(row.enchant||0)===enchant)?row.count:0),0)/count)));
+      ...materials.map(m=>Math.floor(craftMaterialCount(bag,m)/m.count)));
     const copy=rows=>rows.map(row=>({...row}));
     for(let quantity=limit;quantity>=1;quantity--){
       const remaining=copy(bag);
@@ -657,6 +665,6 @@ const DBGameRules = (() => {
     }
   };
   return {rows,automaticSkills,extraDrops,unlockedChest:id=>lockedChestContents.get(id),isBossWeaponDrop,matchingWeaponBoss,supplementalDropNames,killRewards,xpMultiplier,starter,useItem,canUseAllBoxes,useAllBoxes,damageBonus,weaponProc,weaponSkillChance,syncVitals,reduction,
-    craft,craftBatch,craftQuantity,craftRecipes,craftCategory,isElvenCraft,openCrafting,prepareOilParasolKit,blendClass:role=>BLEND_CLASS[role],addItem:add,takeItem:take,craftNpcs:()=>new Set(craftRecipes().map(r=>r.npcid))};
+    craft,craftBatch,craftQuantity,craftRecipes,craftMaterials,craftMaterialCount,craftCategory,isElvenCraft,openCrafting,prepareOilParasolKit,blendClass:role=>BLEND_CLASS[role],addItem:add,takeItem:take,craftNpcs:()=>new Set(craftRecipes().map(r=>r.npcid))};
 })();
 window.DBGameRules=DBGameRules;
