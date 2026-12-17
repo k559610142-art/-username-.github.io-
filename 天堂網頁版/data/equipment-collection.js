@@ -126,6 +126,7 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
     register.disabled=unlocked||!candidate;
     detail.append(uiElement('p','',unlocked?'已開圖 · 收藏永久保留':'未開圖 · 加入時消耗 1 件未穿戴道具'),register);
     const sets=rows.sets.filter(set=>set.keys.some(required=>collectionKey(required)===collectionKey(key(row))));
+    for(const set of sets)if(set.collectionOnly)detail.append(uiElement('strong','',(unlocked?'已開圖加成　':'開圖加成　')+EquipmentSets.label(set.bonus)));
     for(const set of sets)detail.append(catalogButton('查看 '+set.name,()=>{
       tab='sets';page=0;search.value='';selected=set;refresh();
     }));

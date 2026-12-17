@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const read=n=>fs.readFileSync(path.join(__dirname,'../data',n),'utf8'),plain=x=>JSON.parse(JSON.stringify(x));
 function fixture(){
-  const gear=[['weapon',1,'dagger'],['armor',20001,'helmet'],['armor',20090,'armor'],['armor',20012,'helmet'],['armor',20111,'armor'],['etcitem',40010,'potion']].map(([kind,id,type])=>({kind,id,type,name:kind+id,allowed:['騎士'],bonuses:{},mode:'unarmed',damage:[1,1],ac:0}));
+  const gear=[['weapon',1,'dagger'],['armor',20001,'helmet'],['armor',20090,'armor'],['armor',20012,'helmet'],['armor',20111,'armor'],['armor',20278,'ring'],['armor',20277,'ring'],['armor',20250,'necklace'],['armor',20383,'helm'],['etcitem',40010,'potion']].map(([kind,id,type])=>({kind,id,type,name:kind+id,allowed:['騎士'],bonuses:{},mode:'unarmed',damage:[1,1],ac:0}));
   let fail=false,saved=null;
   const c={CreationRules:{canEquip:()=>true},PlayerProgression:{experienceCurveVersion:2},OilParasolRules:{weaponKey:'weapon:990301'},INTERFACE_CATALOG:{items:gear},ITEM_USE_RULES:{maxSizeExclusive:181,definitions:Object.fromEntries(gear.map(i=>[i.kind+':'+i.id,{stackable:false,minLevel:0,handler:'none'}])),handlers:{}},activeCharacterId:'hero',activeCharacterLevel:10,activeCharacterName:'勇者',gameFlowState:'playing',job:'騎士',potions:0,worldX:1,worldY:2,hp:100,mp:50,maxHp:100,maxMp:50,playerAttributes:{str:16,dex:14,con:16,wis:11,int:11,cha:9},playerGearRecovery:{},PlayerRangedRules:{meleeHitBonus:()=>0,hitBonus:()=>0,dexBonus:()=>({damage:0})},setInterval(){},toast(){},stats(){},DBGameRules:{syncVitals(){},damageBonus:()=>0,automaticSkills:(r,l,s)=>s},CharacterActions:{available:{weapons:['unarmed']},weapon:'unarmed',dead:false,reset(mode){this.weapon=mode}},document:{querySelector:()=>({})}};
   c.window=c;vm.createContext(c);vm.runInContext(read('owned-inventory.js'),c);vm.runInContext(read('equipment-sets.js')+';this.sets=EquipmentSets;',c);vm.runInContext(read('player-class-stats.js')+';this.profile=PlayerClassStats;',c);
@@ -38,7 +38,7 @@ test('普通套裝仍可穿戴啟動，圖鑑全開且同時穿戴不重複加�
 test('角色存檔一次保存道具與圖鑑，重登呼叫會帶回收藏欄位',()=>{
   const f=fixture();f.api.activate([f.row('a','weapon:1')]);assert(f.api.collect('a'));
   Object.assign(f.c,{entryLoggedIn:true,entryAccount:'test',entryCharacters:[{id:'hero',name:'勇者'},null,null,null],CharacterStore:{save(account,characters){return plain(characters)}}});
-  const source=read('entry-flow.js'),start=source.indexOf('function saveActiveCharacter()'),end=source.indexOf('\n',start);
+  const source=read('entry-flow.js'),start=source.indexOf('function saveActiveCharacter('),end=source.indexOf('\n',start);
   vm.runInContext(source.slice(start,end)+';this.saveCharacter=saveActiveCharacter;',f.c);
   assert(f.c.saveCharacter());assert.deepEqual(f.c.entryCharacters[0].collection,['weapon:1']);assert.deepEqual(f.c.entryCharacters[0].inventory,[]);
   assert.match(source,/OwnedInventory\.activate\(inventory,storage,c\.skills,c\.collection\)/);
@@ -63,4 +63,19 @@ test('圖鑑按鈕消耗道具後立即從未開圖變為已開圖，不能重�
   f.c.renderEquipmentCollection(node(),node(),cards,detail,node(),[]);
   assert.equal(cards.children.length,1);
   assert.match(cards.children[0].className,/collection-unlocked/);
+});
+
+test('四件單品只在開圖後累計，穿戴不重複，重新登入保留',()=>{
+ const f=fixture(),keys=[20278,20277,20250,20383].map(id=>'armor:'+id);
+ const rows=keys.map((k,i)=>f.row('a'+i,k));
+ const equipped=keys.map((k,i)=>f.row('b'+i,k,['ring1','ring2','necklace','helm'][i]));
+ const stats=()=>{const {cha,wis,con}=f.c.profile.read().attributes;return [cha,wis,con];};
+ f.api.activate([...rows,...equipped]);
+ assert.deepEqual(stats(),[9,11,16]);
+ for(const [i,expected] of [[10,11,16],[10,12,16],[10,12,17],[10,12,18]].entries()){
+  assert.ok(f.api.collect('a'+i));assert.deepEqual(stats(),expected);
+ }
+ assert.equal(f.c.sets.label({cha:1}),'魅力 +1');
+ f.api.activate([],[],undefined,f.saved.collection);
+ assert.deepEqual(stats(),[10,12,18]);
 });
