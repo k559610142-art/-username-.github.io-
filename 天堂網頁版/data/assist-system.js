@@ -516,18 +516,28 @@ const AssistSystem=(()=>{
  const live=el('div','hunt-live');live.hidden=true;game.append(live);
  function refreshHunt(){
   const text=owner===window.activeCharacterId&&IslandCombat.mode==='auto'?huntMessage(movementTime()):'';
-  live.hidden=!text;
+  if(live.hidden!==!text)live.hidden=!text;
   if(text&&live.textContent!==text)live.textContent=text;
   const detail=dialog?.querySelector('.hunt-detail');
-  if(detail)detail.textContent=text?'AUTO · '+text:'AUTO 未啟動';
+  const message=text?'AUTO · '+text:'AUTO 未啟動';
+  if(detail&&detail.textContent!==message)detail.textContent=message;
  }
  const hud=el('button','assist-hud');hud.type='button';hud.setAttribute('aria-label','輔助系統');
  hud.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M6.8 6.8l3.5 3.5M21.7 21.7l3.5 3.5M6.8 25.2l3.5-3.5M21.7 10.3l3.5-3.5"/></svg>';hud.append(el('span','','輔助'));
  hud.onclick=()=>dialog?close():open();game.append(hud);
  // 位置：左上頭像框（.hud）右邊、和框頂對齊。每次重算，不靠舊鈕的 ResizeObserver
- function place(){hud.hidden=window.gameFlowState!=='playing';if(hud.hidden)return;const g=game.getBoundingClientRect(),box=document.querySelector('.hud')?.getBoundingClientRect(),bar=document.querySelector('.hud .bar')?.getBoundingClientRect();if(!box||!box.width)return;const right=Math.max(box.right,bar?.right||0);hud.style.left=Math.max(4,Math.min(g.width-58,right-g.left+8))+'px';hud.style.top=Math.max(4,box.top-g.top)+'px';
-  live.style.left=Math.max(4,Math.min(g.width-155,hud.offsetLeft))+'px';
-  live.style.top=(hud.offsetTop+hud.offsetHeight+2)+'px';}
+ function place(){
+  const hidden=window.gameFlowState!=='playing';
+  if(hud.hidden!==hidden)hud.hidden=hidden;
+  if(hidden)return;
+  const g=game.getBoundingClientRect(),box=document.querySelector('.hud')?.getBoundingClientRect(),bar=document.querySelector('.hud .bar')?.getBoundingClientRect();
+  if(!box?.width)return;
+  const left=Math.max(4,Math.min(g.width-58,Math.max(box.right,bar?.right||0)-g.left+8));
+  const top=Math.max(4,box.top-g.top),height=hud.offsetHeight;
+  hud.style.left=left+'px';hud.style.top=top+'px';
+  live.style.left=Math.max(4,Math.min(g.width-155,left))+'px';
+  live.style.top=(top+height+2)+'px';
+ }
  setInterval(place,500);new ResizeObserver(place).observe(game);
 
  function switcher(on,fn,label){const s=el('button','qy-switch');s.type='button';s.setAttribute('role','switch');s.setAttribute('aria-label',label);s.setAttribute('aria-checked',String(!!on));s.onclick=()=>{const want=s.getAttribute('aria-checked')!=='true';if(fn(want)!==false)s.setAttribute('aria-checked',String(want));};return s;}

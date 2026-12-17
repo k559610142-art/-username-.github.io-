@@ -12,11 +12,13 @@ const IslandCombat=(()=>{
   }
   let retryAfter=new WeakMap(),watch=null,emptyAt=null,autoState='',reselectUntil=0;
   function resetWatch(){
+    scan=null;routePlan=null;verifiedAt=-Infinity;
     watch=null;emptyAt=null;autoState='';reselectUntil=0;retryAfter=new WeakMap();
   }
   function abandon(now){
     const wait=window.AssistSystem?.noMobDelay||0;
     retryAfter.set(target,now+Math.max(12000,wait+2000));
+    scan=null;routePlan=null;
     watch=null;target=null;retaliation=null;noTargetUntil=0;reselectUntil=now+1200;
     IslandMonsters.setTarget(null);cancelNavigation();
   }
@@ -24,6 +26,9 @@ const IslandCombat=(()=>{
     emptyAt=null;
     if(watch?.mob!==target)watch={mob:target,x:worldX,y:worldY,moved:now,attack:now,chasing:false};
     if(worldX!==watch.x||worldY!==watch.y){
+      // 正常長途追怪仍沿著路徑前進，不要在第十秒突然取消並折返。
+      if(navigationPath.length&&navigationPath.length<watch.remaining)watch.attack=now;
+      watch.remaining=navigationPath.length;
       watch.x=worldX;watch.y=worldY;watch.moved=now;
     }
     if((watch.chasing&&now-watch.moved>=5000)||now-watch.attack>=10000)abandon(now);
@@ -37,9 +42,8 @@ const IslandCombat=(()=>{
   }
   function confirmEmpty(){
     if(mode!=='auto'||emptyAt===null||target?.hp||pending||CharacterActions.attackBlocked())return false;
-    // 卷軸扣除前略過半秒搜尋間隔，確認剛重生的怪也有被檢查。
-    noTargetUntil=0;tick();
-    return mode==='auto'&&emptyAt!==null&&!target?.hp;
+    // 只允許倒數到期後完成的空場搜尋使用卷軸，避免輔助計時器重入戰鬥迴圈。
+    return !scan&&verifiedAt>=emptyAt+(window.AssistSystem?.noMobDelay||0)&&movementTime()-verifiedAt<500;
   }
   function huntStatus(){
     if(mode!=='auto')return null;
@@ -99,6 +103,12 @@ const IslandCombat=(()=>{
   }
   function walkTo(mob,range,approach=false){
     if(movementAnimating()||navigationPath.length)return true;
+    const plan=routePlan;routePlan=null;
+    if(plan?.e.mob===mob&&plan.cx===worldX&&plan.cy===worldY&&plan.e.x===mob.x&&plan.e.y===mob.y&&
+       plan.e.visible===!approach&&typeof startAutoNavigation==='function'){
+      const point=window.AssistSystem?.huntPoint;
+      return startAutoNavigation(plan.route,(x,y,nx,ny)=>insideHuntPoint(point,nx,ny)&&autoPortalStep(x,y,nx,ny));
+    }
     const candidates=[];
     for(let dx=-range;dx<=range;dx++)for(let dy=-range;dy<=range;dy++){
       if(!dx&&!dy)continue;
@@ -111,35 +121,104 @@ const IslandCombat=(()=>{
     const allowStep=mode==='auto'?(x,y,nx,ny)=>insideHuntPoint(point,nx,ny)&&autoPortalStep(x,y,nx,ny):null;
     return navigateToAny(candidates,Math.max(24,autoScanRange+range),allowStep);
   }
-  // 2026-11-19 使用者：自動打怪要優先打身邊、不要判定到圍牆後面的怪。
-  //  原本用直線距離挑最近的怪，圍牆另一邊的怪也算「最近」。改成從人物位置做一次走路距離擴散（會被牆擋），
-  //  每隻怪算「走到能打到牠的位置要幾步」，挑步數最少的；走不到能打的位置（被牆隔開）就不挑。
-  let noTargetUntil=0;
-  function walkSteps(maxR,point){
-    const size=maxR*2+1,dist=new Int16Array(size*size).fill(-1),qx=new Int32Array(size*size),qy=new Int32Array(size*size),cx=worldX,cy=worldY;
-    const at=(x,y)=>{const ix=x-cx+maxR,iy=y-cy+maxR;return ix<0||iy<0||ix>=size||iy>=size?-1:iy*size+ix};
-    let head=0,tail=0;dist[at(cx,cy)]=0;qx[tail]=cx;qy[tail++]=cy;
-    while(head<tail){const x=qx[head],y=qy[head++],d=dist[at(x,y)];
-     for(const [dx,dy]of navigationDirections){const i=at(x+dx,y+dy);if(i<0||dist[i]>=0||!canTraverse(x,y,dx,dy)||mode==='auto'&&(!insideHuntPoint(point,x+dx,y+dy)||!autoPortalStep(x,y,x+dx,y+dy)))continue;dist[i]=d+1;qx[tail]=x+dx;qy[tail++]=y+dy;}}
-    return (x,y)=>{const i=at(x,y);return i<0?-1:dist[i]};
+  // 先看能直接出手的目標。需要繞路才搜尋，每次只展開下一層可走格。
+  let noTargetUntil=0,scan=null,routePlan=null,verifiedAt=-Infinity;
+  function* searchTargets(r,ok,first){
+    const bow=ranged(),range=attackRange(),list=[],cx=worldX,cy=worldY;
+    const point=mode==='auto'?window.AssistSystem?.huntPoint:null;
+    IslandMonsters.nearest(r,mob=>{
+      if(ok(mob)){
+        const visible=!bow||bowTargetVisible(mob);
+        list.push({mob,x:mob.x,y:mob.y,reach:visible?range:1,visible,
+          rank:(visible?0:2)+(first?.(mob)?0:1),dist:(mob.x-cx)**2+(mob.y-cy)**2});
+      }
+      return false;
+    });
+    if(!list.length)return null;
+    list.sort((a,b)=>a.rank-b.rank||a.dist-b.dist);
+    const bestRank=list[0].rank;
+    for(const e of list){
+      if(e.rank!==bestRank)break;
+      if(e.visible&&distance(e.x,e.y)<=range&&clearShot(cx,cy,e.x,e.y))return {e};
+    }
+    // 若直線可走且達到最少步數的下界，直接採用這條路徑。
+    let direct=null,lower=Infinity;
+    for(const e of list){
+      if(e.rank!==bestRank)break;
+      const cost=Math.max(0,distance(e.x,e.y)-e.reach);
+      if(cost<lower){direct=e;lower=cost;}
+    }
+    if(lower>0){
+      const route=[];let x=cx,y=cy;
+      while(route.length<lower){
+        const dx=Math.sign(direct.x-x),dy=Math.sign(direct.y-y);
+        if(!canTraverse(x,y,dx,dy)||mode==='auto'&&(!insideHuntPoint(point,x+dx,y+dy)||!autoPortalStep(x,y,x+dx,y+dy)))break;
+        x+=dx;y+=dy;route.push([x,y]);
+      }
+      if(route.length===lower&&clearShot(x,y,direct.x,direct.y))return {e:direct,route,cx,cy};
+    }
+    const radius=r+range+2,size=radius*2+1,start=radius*size+radius;
+    const prev=new Int32Array(size*size).fill(-1),queue=new Int32Array(size*size);
+    let head=0,tail=1,best=null,deadline=performance.now()+3;
+    queue[0]=start;prev[start]=start;
+    while(head<tail){
+      const end=tail;
+      let found=null;
+      while(head<end){
+        if((head&31)===0&&performance.now()>=deadline){
+          yield;deadline=performance.now()+3;
+        }
+        const i=queue[head++],x=cx+i%size-radius,y=cy+Math.floor(i/size)-radius;
+        for(const e of list){
+          if(best&&e.rank>=best.e.rank)break;
+          if(found&&(e.rank>found.e.rank||e.rank===found.e.rank&&e.dist>=found.e.dist))break;
+          if(!e.visible&&i===start||e.x===x&&e.y===y||
+            Math.max(Math.abs(e.x-x),Math.abs(e.y-y))>e.reach)continue;
+          if(clearShot(x,y,e.x,e.y)){found={e,i};break;}
+        }
+        if(found?.e.rank===bestRank)continue;
+        for(const [dx,dy] of navigationDirections){
+          const nx=x+dx,ny=y+dy,j=i+dy*size+dx;
+          if(Math.abs(nx-cx)>radius||Math.abs(ny-cy)>radius||prev[j]!==-1||
+             !canTraverse(x,y,dx,dy)||mode==='auto'&&(!insideHuntPoint(point,nx,ny)||!autoPortalStep(x,y,nx,ny)))continue;
+          prev[j]=i;queue[tail++]=j;
+        }
+      }
+      if(found)best=found;
+      if(best?.e.rank===bestRank)break;
+    }
+    if(!best)return null;
+    const route=[];
+    for(let i=best.i;i!==start;i=prev[i])route.push([cx+i%size-radius,cy+Math.floor(i/size)-radius]);
+    return {e:best.e,route:route.reverse(),cx,cy};
   }
   function pickAutoTarget(r,ok,first){
-    const bow=ranged(),list=[];IslandMonsters.nearest(r,mob=>{if(ok(mob))list.push(mob);return false}); // 只借 nearest 的篩選條件收集候選怪
-    if(!list.length)return null;
-    const range=attackRange(),steps=walkSteps(r+range+2,mode==='auto'?window.AssistSystem?.huntPoint:null);
-    const cost=(mob,visible)=>{
-      if(visible&&distance(mob.x,mob.y)<=range&&clearShot(worldX,worldY,mob.x,mob.y))return 0;
-      const approachRange=visible?range:1;
-      let best=-1;
-      for(let dx=-approachRange;dx<=approachRange;dx++)for(let dy=-approachRange;dy<=approachRange;dy++){if(!dx&&!dy)continue;const x=mob.x+dx,y=mob.y+dy,s=steps(x,y);if(s<0||!visible&&s===0||best>=0&&s>=best)continue;if(clearShot(x,y,mob.x,mob.y))best=s;}
-      return best; // -1＝被牆隔開、走不到能打的位置
-    };
-    const scored=list.map(mob=>{
-      const visible=!bow||bowTargetVisible(mob);
-      return {mob,visible,c:cost(mob,visible),pri:first?.(mob)?0:1};
-    }).filter(e=>e.c>=0);
-    scored.sort((a,b)=>Number(b.visible)-Number(a.visible)||a.pri-b.pri||a.c-b.c||Math.hypot(a.mob.x-worldX,a.mob.y-worldY)-Math.hypot(b.mob.x-worldX,b.mob.y-worldY));
-    return scored[0]?.mob||null;
+    const search=searchTargets(r,ok,first);
+    let result=search.next();while(!result.done)result=search.next();
+    return result.value?.e.mob||null;
+  }
+  function resumeSearch(job){
+    if(scan!==job)return;
+    if(mode!=='auto'||window.gameFlowState!=='playing'||target?.hp||CharacterActions.dead||owner!==window.activeCharacterId||
+       job.map!==(window.activeMapId||0)||job.x!==worldX||job.y!==worldY){scan=null;return;}
+    const part=job.search.next();
+    if(part.done){job.result=part.value;return;}
+    requestAnimationFrame(()=>resumeSearch(job));
+  }
+  function acquire(r,ok,first,point){
+    const key=[r,attackRange(),ranged(),point?.x,point?.y,worldX,worldY,window.activeMapId].join('/');
+    if(scan?.key!==key){
+      scan={key,x:worldX,y:worldY,map:window.activeMapId||0,search:searchTargets(r,ok,first)};
+      resumeSearch(scan);
+    }
+    if(scan?.result===undefined)return;
+    const result=scan.result;scan=null;
+    if(!result)return null;
+    const e=result.e,m=e.mob;
+    if(!m.hp||!ok(m)||Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))>r||
+       IslandMonsters.hasMob&&!IslandMonsters.hasMob(m))return;
+    if(result.route?.length&&m.x===e.x&&m.y===e.y)routePlan=result;
+    return m;
   }
   function clearShot(x,y,tx,ty){
     while(x!==tx||y!==ty){
@@ -281,18 +360,23 @@ const IslandCombat=(()=>{
       }
     }
     if(!mode||pending)return;
-    if(mode==='auto'&&target?.hp)trackTarget(movementTime());
+    if(mode==='auto'&&target?.hp){scan=null;trackTarget(movementTime());}
     if(CharacterActions.attackBlocked())return;
     const huntPoint=mode==='auto'?window.AssistSystem?.huntPoint:null;
     if(mode==='auto'&&handleHuntReturn(huntPoint)){watch=null;emptyAt=null;autoState='返回記憶座標';return;}
     if(target&&(!insideHuntPoint(huntPoint,target.x,target.y)||mode!=='auto'&&ranged()&&!bowTargetVisible(target))){target=null;IslandMonsters.setTarget(null);cancelNavigation();}
     if(!target?.hp){
       if(mode!=='auto'){stop();return;}
-      if(performance.now()<noTargetUntil)return;
+      const delay=window.AssistSystem?.noMobDelay;
+      const due=delay&&emptyAt!==null&&verifiedAt<emptyAt+delay&&movementTime()>=emptyAt+delay;
+      if(!due&&performance.now()<noTargetUntil)return;
       {const r=Math.max(autoScanRange,attackRange()),ok=mob=>insideHuntPoint(huntPoint,mob.x,mob.y)&&!(retryAfter.get(mob)>movementTime())&&!window.AssistSystem?.skip(mob),first=window.AssistSystem?.prefer?.(); // 名單「優先打」先找（2026-11-18）
-      target=pickAutoTarget(r,ok,first);} // 輔助系統怪物名單：不打／瞬移的怪不主動找
+      const picked=acquire(r,ok,first,huntPoint);
+      if(picked===undefined)return;
+      target=picked;} // 輔助系統怪物名單：不打／瞬移的怪不主動找
       if(!target){
-        if(emptyAt===null){emptyAt=movementTime();IslandMonsters.setTarget(null);}
+        verifiedAt=movementTime();
+        if(emptyAt===null){emptyAt=verifiedAt;IslandMonsters.setTarget(null);}
         autoState='索敵中';noTargetUntil=performance.now()+500;return;
       }
       trackTarget(movementTime());

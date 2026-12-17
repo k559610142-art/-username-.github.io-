@@ -76,18 +76,23 @@ const pauseManualNavigation=()=>{if(window.IslandCombat?.mode!=='auto')cancelNav
 
 function navigateToAny(targets,radius,allowStep=null){
   if(window.gameFlowState!=='playing'||!targets.length)return false;
-  const width=island.width,ox=island.startX,oy=island.startY;
+  // 只配置追擊半徑內的格子，避免每次換目標都配置整張大陸地圖。
+  radius=Math.ceil(radius);
+  const ox=Math.max(island.startX,worldX-radius),oy=Math.max(island.startY,worldY-radius);
+  const width=Math.min(island.startX+island.width,worldX+radius+1)-ox;
+  const height=Math.min(island.startY+island.height,worldY+radius+1)-oy;
   const id=(x,y)=>(y-oy)*width+x-ox;
-  const start=id(worldX,worldY),goals=new Set(targets.map(([x,y])=>id(x,y)));
+  const start=id(worldX,worldY),goals=new Set(targets.filter(([x,y])=>x>=ox&&y>=oy&&x<ox+width&&y<oy+height).map(([x,y])=>id(x,y)));
   if(goals.has(start))return true;
-  const previous=new Int32Array(width*island.height);previous.fill(-1);previous[start]=start;
+  if(!goals.size)return false;
+  const previous=new Int32Array(width*height);previous.fill(-1);previous[start]=start;
   const queue=[start];let found=null;
   for(let head=0;head<queue.length&&found===null;head++){
     const cell=queue[head],x=cell%width+ox,y=Math.floor(cell/width)+oy;
     for(const [dx,dy]of navigationDirections){
       const nx=x+dx,ny=y+dy;
-      if(nx<ox||ny<oy||nx>=ox+width||ny>=oy+island.height||Math.max(Math.abs(nx-worldX),Math.abs(ny-worldY))>radius||!canTraverse(x,y,dx,dy)||allowStep&&!allowStep(x,y,nx,ny))continue;
-      const next=id(nx,ny);if(previous[next]!==-1)continue;
+      if(nx<ox||ny<oy||nx>=ox+width||ny>=oy+height)continue;
+      const next=id(nx,ny);if(previous[next]!==-1||!canTraverse(x,y,dx,dy)||allowStep&&!allowStep(x,y,nx,ny))continue;
       previous[next]=cell;
       if(goals.has(next)){found=next;break;}
       queue.push(next);

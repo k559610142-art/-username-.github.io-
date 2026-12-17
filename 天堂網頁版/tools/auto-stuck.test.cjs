@@ -4,6 +4,45 @@ test('倒數最後一刻重生的怪優先於卷軸',()=>{
  const {start,c,step,list,a}=setup();list.length=0;start();step(2900);
  list.push(a);step(100);assert.equal(c.selected,a);assert.equal(c.OwnedInventory.items[0].count,6);
 });
+test('48 格直線追怪重用路線，長路不被十秒計時中斷',()=>{
+ const {c,a,list,start,step}=setup();list.pop();a.x=48;
+ let checks=0;c.canTraverse=()=>{checks++;return true};
+ c.startAutoNavigation=path=>{c.navigationPath=path;return true};
+ start();assert.equal(c.selected,a);assert.equal(c.navigationPath.length,47);assert.ok(checks<=50);
+ for(let i=0;i<14;i++){
+  [c.worldX,c.worldY]=c.navigationPath.shift();assert.equal(step(1000),'追怪中');assert.equal(c.selected,a);
+ }
+ assert.equal(step(5000),'重新索敵');
+});
+test('繞牆分幀搜尋，不能穿越牆面或傳送點，停止 AUTO 後不再選怪',()=>{
+ for(const stop of [false,true]){
+  const {c,a,list,start,step}=setup();list.pop();a.x=12;
+  const frames=[];let ms=0;c.performance.now=()=>ms++;
+  c.requestAnimationFrame=f=>frames.push(f);
+  c.canTraverse=(x,y,dx,dy)=>x+dx!==5||y+dy===4||y+dy===1;
+  c.autoPortalStep=(x,y,nx,ny)=>!(nx===5&&ny===1);
+  c.startAutoNavigation=path=>{c.navigationPath=path;return true};
+  start();assert.ok(frames.length);assert.equal(c.selected,undefined);
+  if(stop)c.combat.stop();
+  for(let i=0;i<300&&frames.length;i++)frames.shift()();
+  assert.equal(frames.length,0);step(100);
+  if(stop){assert.equal(c.selected,undefined);assert.equal(c.navigationPath.length,0)}
+  else{assert.equal(c.selected,a);assert.ok(c.navigationPath.some(([x,y])=>x===5&&y===4))}
+ }
+});
+test('不可達的優先目標不會蓋過可達的普通目標',()=>{
+ const {c,a,b,start}=setup();a.x=2;b.x=8;
+ c.canTraverse=(x,y,dx)=>x+dx!==5;
+ c.AssistSystem.prefer=()=>m=>m===b;start();assert.equal(c.selected,a);
+});
+test('大地圖追擊只配置局部尋路空間',()=>{
+ const {c}=setup();let cells=0;
+ c.island={width:4096,height:4096,startX:0,startY:0};c.worldX=2000;c.worldY=2000;
+ c.Int32Array=class extends Int32Array{constructor(n){super(n);cells=n}};
+ c.startAutoNavigation=path=>{c.navigationPath=path;return true};
+ const src=read('navigation');vm.runInContext(src.slice(src.indexOf('function navigateToAny(')),c);
+ assert.ok(c.navigateToAny([[2010,2000]],49));assert.equal(c.navigationPath.length,10);assert.equal(cells,99*99);
+});
 function setup(){
  let now=10000;
  const noop=()=>{},mob=x=>({hp:100,x,y:0,spawn:{npc:{}}}),a=mob(25),b=mob(30),list=[a,b];
