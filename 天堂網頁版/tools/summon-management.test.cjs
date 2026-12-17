@@ -18,7 +18,7 @@ test('召喚物管理：指令、取消、存檔失敗、單隻與全部解除�
   IslandMonsters:{removeAlly:m=>removed.push(m),playEffect(){},target:{x:5,y:0,hp:100,spawn:{npc:{ac:0}}},damage(){damage++;}},
   NativeCombatRules:{physical:()=>({hit:true,damage:1})},setTimeout(fn){hit=fn},dist:(x,y,a,b)=>Math.max(Math.abs(x-a),Math.abs(y-b))};
  c.window=c;vm.createContext(c);
- vm.runInContext(part(' const managedKinds',' function release(')+part(' function enemyFor(',' // ---- monsters fighting back')+';window.Summons={managed,command};',c);
+ vm.runInContext(part(' const managedKinds',' function capacity(')+part(' function managed(',' function release(')+part(' function enemyFor(',' // ---- monsters fighting back')+';window.Summons={managed,command,capacity:()=>({})};',c);
  vm.runInContext(read('pet-collection'),c);
  c.PetCollection.openSummons();
  const click=text=>buttons.filter(b=>b.text===text).at(-1).onclick();
@@ -33,4 +33,45 @@ test('召喚物管理：指令、取消、存檔失敗、單隻與全部解除�
  save=true;click('解除召喚');assert.equal(c.managed().length,4);assert.equal(paused,true);
  click('全部解除召喚');assert.equal(removed.length,5);assert.equal(c.managed().length,0);
  assert.deepEqual(c.allies.map(a=>a.kind),['collar','shopPet','shadow']);
+});
+test('共用魅力、黑豹、戒指及舊存檔均遵守 3＋5 上限',()=>{
+ const c={activeCharacterId:'test',activeCharacterLevel:72,gameFlowState:'playing',worldX:0,worldY:0,
+  document:{createElement:()=>({}),head:{append(){}}},setInterval(){},movementTime:()=>100,
+  IslandMonsters:{occupied:()=>false,addAlly(){},removeAlly(){},hasMob:()=>true,playEffect(){}},
+  IslandNpcAi:{reset(){}},tile:()=>1,OwnedInventory:{items:[],skills:{element:'火'}},
+  islandMonsterTemplates:new Proxy({},{get:()=>({hp:100,gfx:3049})}),islandMonsterFrames:{3049:true},
+  PlayerClassStats:{read:()=>({attributes:{cha:c.cha}})},cha:100};
+ c.window=c;vm.createContext(c);
+ vm.runInContext(read('summons').replace('return {capacity,managed','return {tick,choose:(i,n=5)=>{chosen=i;quantity=n},pet:()=>allies.push({kind:"collar",cost:6,mob:{spawn:{npcId:1}}}),capacity,managed'),c);
+ const s=c.Summons;s.tick();
+ s.prepare('summon',{})();
+ assert.equal(s.capacity().summons,5);
+ for(const kind of ['summon','elemental','greater','tame','zombie'])assert.match(s.prepare(kind,{}),/5 隻/);
+ for(let i=0;i<3;i++)s.pet();
+ assert.equal(s.capacity().total,8);assert.equal(s.capacity().available,0);
+ assert.equal(s.freePetSlots(),0);assert.match(s.petSpaceError(),/3 隻/);s.release();
+ c.cha=62;c.OwnedInventory.items=[{key:'armor:20284',slot:'ring'}];s.choose(30);
+ s.prepare('summon',{})();assert.equal(s.capacity().spent,50);assert.equal(s.freePetSlots(),3);
+ for(let i=0;i<3;i++)s.pet();
+ assert.equal(s.capacity().spent,68);assert.equal(s.capacity().free,0);assert.equal(s.capacity().summonSlots,4);
+ assert.match(s.prepare('elemental',{}),/魅力不足/);s.release();
+ for(const order of [[-1,30],[30,-1]]){
+  c.cha=68;
+  for(let i=0;i<3;i++)s.pet();
+  for(const index of order){s.choose(index,1);s.prepare('summon',{})();}
+  assert.equal(s.capacity().spent,74);assert.equal(s.capacity().summons,2);
+  assert.ok(s.managed().some(a=>a.mob.spawn.npcId===81240));
+  assert.ok(s.managed().some(a=>a.mob.spawn.npcId===81228));s.release();
+ }
+ for(const index of [28,29,30]){
+  c.cha=62;for(let i=0;i<3;i++)s.pet();
+  s.choose(index);s.prepare('summon',{})();assert.equal(s.capacity().summons,1);s.release();
+ }
+ c.cha=61;for(let i=0;i<3;i++)s.pet();
+ s.choose(30);assert.match(s.prepare('summon',{}),/魅力不足/);s.release();
+ c.activeCharacterLevel=71;s.choose(30);assert.match(s.prepare('summon',{}),/等級不足/);c.activeCharacterLevel=72;
+ c.cha=61;s.choose(30);s.prepare('summon',{})();assert.equal(s.freePetSlots(),2);s.release();
+ c.cha=100;s.choose(0);s.prepare('summon',{})();assert.equal(s.capacity().summons,5);s.release();
+ c.activeCharacterId='next';s.restore('next',Array.from({length:10},()=>({kind:'summon',npcId:81210,hp:50,cost:6,left:10000})));
+ s.tick();assert.equal(s.capacity().summons,5);
 });

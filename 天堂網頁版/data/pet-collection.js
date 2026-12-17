@@ -40,10 +40,14 @@ window.PetCollection=(()=>{
     }
    }};
   }
-  const all=controls(null);
+  const all=controls(null),space=el('div','dc-notice');
+  space.style.cssText='padding:8px 12px;background:#1c1914;border:1px solid #73562c;border-radius:6px;line-height:1.7;white-space:pre-line';
   let cards=[];
   function refreshList(){
-   const rows=Summons.managed();
+   const rows=Summons.managed(),c=Summons.capacity();
+   space.textContent='魅力已用 '+c.spent+' / '+c.maxCha+'（含額外 6 點）　剩餘 '+c.free+' 點\n'+
+    '寵物 '+c.pets+' / '+c.petLimit+'　召喚物 '+c.summons+' / '+c.summonLimit+'　合計 '+c.total+' / '+c.totalLimit+
+    '\n剩餘空間　寵物 '+c.petSlots+' 格　召喚物 '+c.summonSlots+' 格　合計 '+c.available+' 格（仍需足夠魅力）';
    all.update(rows);
    if(cards.length!==rows.length||rows.some((a,i)=>cards[i]?.a!==a)){
     list.replaceChildren();
@@ -64,7 +68,7 @@ window.PetCollection=(()=>{
    }
   }
   const empty=el('p','dc-muted','目前沒有召喚物。');
-  body.append(all.bar,el('p','dc-muted','攻擊會優先攻擊目前目標。跟隨只移動，待命停在原地。換地圖或離隊太遠時會回到身邊。'),notice,empty,list);
+  body.append(space,all.bar,el('p','dc-muted','攻擊會優先攻擊目前目標。跟隨只移動，待命停在原地。換地圖或離隊太遠時會回到身邊。'),notice,empty,list);
   box.append(heading,body);game.append(box);refreshList();box.showModal();
   const timer=setInterval(()=>{
    if(owner!==window.activeCharacterId||window.gameFlowState!=='playing'){box.close();return;}

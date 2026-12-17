@@ -14,10 +14,13 @@ const Summons=(()=>{
  const hatchlings={'etcitem:42531':97023,'etcitem:42513':97022};
  const HATCHLING_COST=6;
  // 召喚控制戒指 (armor 20284／120284): SUMMON_MONSTER.start(pc, choice) — 31 choices, minimum level and cost per summon;
- // count = (CHA + 6 − used) ÷ cost; the last three (81238–81240) only when no other summon is out.
+ // count = (CHA + 6 − used) ÷ cost, limited by remaining summon slots.
  const RING_IDS=Array.from({length:31},(_,i)=>81210+i);
  const RING_LEVEL=[28,28,28,32,32,32,36,36,36,40,40,40,44,44,44,48,48,48,52,52,52,56,56,56,60,60,60,64,68,72,72];
  const RING_COST=[8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,10,10,10,12,12,12,20,42,42,50];
+ const normalId=()=>SUMMON_IDS[Math.min(SUMMON_IDS.length-1,Math.max(0,Math.floor(((window.activeCharacterLevel||1)-28)/4)))];
+ const option=i=>i===-1?{id:normalId(),cost:6,level:0}:{id:RING_IDS[i],cost:RING_COST[i],level:RING_LEVEL[i]};
+ let quantity=5,lastQuantity=5;
  let chosen=null,lastChosen=null; // lastChosen：上次在召喚控制戒指選單手選的（輔助系統自動召喚用）
  function summonTemplate(id){
   const npc=islandMonsterTemplates[id];
@@ -31,15 +34,26 @@ const Summons=(()=>{
   overlay.setAttribute('aria-label','召喚術');overlay.querySelector('#close').hidden=false;overlay.hidden=false;
   const lv=window.activeCharacterLevel||1,free=room();
   const heading=uiElement('h2','','召喚術 · 選擇召喚獸'),intro=uiElement('p','summon-menu-intro','可用魅力 '+free+'（魅力＋6－已佔用）。選好後會立刻施放召喚術。'),list=uiElement('div','summon-menu');
-  RING_IDS.forEach((id,i)=>{
-   const npc=summonTemplate(id);if(!npc)return;
-   const n=Math.floor(free/RING_COST[i]),noArt=!islandMonsterFrames[npc.gfx];
-   const why=lv<RING_LEVEL[i]?'需要 '+RING_LEVEL[i]+' 級':noArt?'沒有圖':id>=81238&&used()?'要先收回其他召喚獸':n<1?'魅力不足':'';
-   const b=uiElement('button','',npc.name+'　Lv.'+npc.level+'　體力 '+npc.hp+'　佔用 '+RING_COST[i]+(why?'　（'+why+'）':'　× '+n));
-   b.type='button';b.disabled=!!why;b.onclick=()=>{chosen=lastChosen=i;closePanel();if(!PlayerSkills.cast(51))chosen=null;};
-   list.append(b);
-  });
-  content.replaceChildren(heading,intro,list);overlay.scrollTop=0;
+  const label=uiElement('label','summon-menu-intro','本次最多召喚 '),limit=uiElement('select','');
+  for(let n=1;n<=5;n++)limit.append(new Option(n+' 隻',String(n)));
+  limit.value=String(lastQuantity);label.append(limit);
+  function renderChoices(){
+   list.replaceChildren();
+   for(let i=-1;i<RING_IDS.length;i++){
+    const {id,cost,level}=option(i),npc=summonTemplate(id);if(!npc)continue;
+    const n=Math.min(summonCount(cost),Number(limit.value));
+    const why=lv<level?'需要 '+level+' 級':!islandMonsterFrames[npc.gfx]?'沒有圖':!capacity().summonSlots?'召喚物已滿':!n?'魅力不足':'';
+    const b=uiElement('button','',(i===-1?'普通召喚 · ':'')+npc.name+'　Lv.'+npc.level+'　體力 '+npc.hp+'　每隻魅力 '+cost+(why?'　（'+why+'）':'　× '+n));
+    b.type='button';b.disabled=!!why;
+    b.onclick=()=>{
+     chosen=lastChosen=i;quantity=lastQuantity=Number(limit.value);
+     closePanel();if(!PlayerSkills.cast(51))chosen=null;
+    };
+    list.append(b);
+   }
+  }
+  limit.onchange=renderChoices;renderChoices();
+  content.replaceChildren(heading,intro,label,list);overlay.scrollTop=0;
  }
  const menuStyle=document.createElement('style');menuStyle.textContent='.summon-menu{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.summon-menu button{min-height:46px;padding:10px;text-align:left;background:#24342a;border:1px solid #a28b55;color:#f0dfb7;font-size:15px}.summon-menu button:disabled{opacity:.5}.summon-menu-intro{font-size:15px;line-height:1.7}';document.head.append(menuStyle);
  let owner=null,allies=[],pending=null;const corpses=[],previewProfiles=new Map();
@@ -137,13 +151,30 @@ const Summons=(()=>{
  const cha=()=>PlayerClassStats.read().attributes.cha||0;
  const used=()=>allies.reduce((n,a)=>n+a.cost,0);
  const room=()=>cha()+6-used();
- const petCost=6,petLimit=3;
- function petSpaceError(){
-  if(activePetIds().length>=petLimit)return '寵物最多同時出戰 3 隻。';
-  if(room()<petCost)return '魅力不足，每隻寵物需要 6 點魅力。';
-  return allies.length>=12?'召喚空間不足。':'';
+ const petCost=6,petLimit=3,summonLimit=5,totalLimit=8;
+ const managedKinds=new Set(['summon','elemental','tame','zombie','hatchling']);
+ function capacity(){
+  const pets=activePetIds().length,summons=allies.filter(a=>managedKinds.has(a.kind)).length;
+  const total=pets+summons,available=Math.max(0,totalLimit-total);
+  const maxCha=cha()+6,spent=used(),free=Math.max(0,maxCha-spent);
+  return {pets,summons,total,available,maxCha,spent,free,petLimit,summonLimit,totalLimit,
+   petSlots:Math.max(0,Math.min(available,petLimit-pets)),
+   summonSlots:Math.max(0,Math.min(available,summonLimit-summons))};
  }
- const freePetSlots=()=>Math.max(0,Math.min(petLimit-activePetIds().length,Math.floor(room()/petCost),12-allies.length));
+ function petSpaceError(){
+  const c=capacity();
+  if(!c.petSlots)return '寵物最多同時出戰 3 隻。';
+  if(c.free<petCost)return '魅力不足，每隻寵物需要 6 點魅力。';
+  return '';
+ }
+ function freePetSlots(){
+  const c=capacity();
+  return Math.min(c.petSlots,Math.floor(c.free/petCost));
+ }
+ function summonCount(cost){
+  const c=capacity();
+  return Math.min(c.summonSlots,Math.floor(c.free/cost));
+ }
  function spot(x,y){
   for(let r=1;r<=3;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const tx=x+dx,ty=y+dy;if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
    const t=tile(tx,ty);if(t&&!(t&128)&&!IslandMonsters.occupied(tx,ty)&&!allies.some(a=>a.mob.x===tx&&a.mob.y===ty)&&!(tx===worldX&&ty===worldY))return [tx,ty];}
@@ -154,6 +185,7 @@ const Summons=(()=>{
    if(petSpaceError())return null;
    cost=petCost;
   }
+  if(managedKinds.has(kind)&&(!Number.isSafeInteger(cost)||cost<6||!summonCount(cost)))return null;
   const species=kind==='collar'?MonsterPetCollars.species(npcId):kind==='shopPet'?MythicPets.species(npcId):npcId;
   const template=shadow?.npc||summonTemplate(species);
   if(!template||!islandMonsterFrames[template.gfx])return null;
@@ -178,7 +210,6 @@ const Summons=(()=>{
   if(!quiet)IslandMonsters.playEffect(169,sx,sy,now());
   return a;
  }
- const managedKinds=new Set(['summon','elemental','tame','zombie','hatchling']);
  function managed(){
   if(owner!==window.activeCharacterId||window.gameFlowState!=='playing')return [];
   const t=now();
@@ -276,7 +307,7 @@ const Summons=(()=>{
   tick();
   const next=OwnedInventory.snapshot,index=next.findIndex(entry=>entry.uid===uid&&entry.key===key&&!entry.slot);
   if(index<0)return false;
-  if(room()<HATCHLING_COST||snapshot().length>=12){toast('召喚空間不足，幼龍蛋未消耗。');return false;}
+  if(!summonCount(HATCHLING_COST)){toast('召喚空間不足，幼龍蛋未消耗。');return false;}
   const hatchling=create(npcId,worldX,worldY,HATCHLING_COST,'hatchling',undefined,undefined,{quiet:true});
   if(!hatchling){toast('幼龍無法出現，幼龍蛋未消耗。');return false;}
   if(--next[index].count===0)next.splice(index,1);
@@ -346,21 +377,22 @@ const Summons=(()=>{
   return !!spawn.minion||!!spawn.boss||(!spawn.bot&&/BOSS/i.test(spawn.npc.name||''));
  }
  function prepare(kind,skill){
+  if(['summon','elemental','greater','tame','zombie'].includes(kind)&&!capacity().summonSlots)return '召喚物最多同時出戰 5 隻。';
   if(kind==='summon'&&hasRing()){
    // 召喚控制戒指: choose from the list first (no cost yet); the chosen entry is used by the next cast.
    if(chosen===null){openMenu();return {menu:true};}
-   const i=chosen;chosen=null;const id=RING_IDS[i],cost=RING_COST[i];
-   if((window.activeCharacterLevel||1)<RING_LEVEL[i])return '等級不足，無法召喚。';
-   if(id>=81238&&used())return '必須先收回其他召喚獸才能召喚。';
-   const n=Math.floor(room()/cost);if(cha()+6<cost||n<1)return '魅力不足，無法再召喚。';
+   const {id,cost,level}=option(chosen);chosen=null;
+   if((window.activeCharacterLevel||1)<level)return '等級不足，無法召喚。';
+   const n=Math.min(quantity,summonCount(cost));quantity=5;
+   if(n<1)return '魅力不足，無法再召喚。';
    const npc=summonTemplate(id);
    if(!npc||!islandMonsterFrames[npc.gfx])return '這種召喚獸目前沒有圖，無法召喚。';
    return ()=>{for(let k=0;k<n;k++)create(id,worldX,worldY,cost,'summon');};
   }
   if(kind==='summon'){
-   const lv=window.activeCharacterLevel||1;let i=0;while(i<SUMMON_IDS.length-1&&lv>=32+i*4)i++;
-   const n=Math.floor(room()/6);if(n<1)return '魅力不足，無法再召喚。';
-   return ()=>{for(let k=0;k<n;k++)create(SUMMON_IDS[i],worldX,worldY,6,'summon');};
+   const id=normalId();
+   const n=summonCount(6);if(n<1)return '魅力不足，無法再召喚。';
+   return ()=>{for(let k=0;k<n;k++)create(id,worldX,worldY,6,'summon');};
   }
   if(kind==='elemental'||kind==='greater'){
    const element=OwnedInventory.skills.element;const ids=ELEMENTAL[element];if(!ids)return '需要先選擇妖精屬性。';
@@ -547,12 +579,12 @@ const Summons=(()=>{
   if(current!==owner){release();owner=current;corpses.length=0;
    // Saved allies (entry-flow saveActiveCharacter → character.summons) come back next to the player.
    if(pending&&pending.id===current){for(const s of pending.list){
-    if(s.kind==='collar')continue;
+    if(!managedKinds.has(s.kind)||s.left===0)continue;
     const a=create(s.npcId,worldX,worldY,s.cost,s.kind,s.hp);if(a&&s.left!=null)a.until=now()+s.left;
    }}
    pending=null;
    for(const pet of window.TdjSystems?.petActives||[])
-   if(current&&!CharacterActions.dead&&pet&&!petCooldown(pet)&&registeredPet(pet)&&!window.AccountCollections.reserved('pets',pet)&&allies.length<12)create(pet,worldX,worldY,0,'collar',undefined,undefined,{quiet:true});
+   if(current&&!CharacterActions.dead&&pet&&!petCooldown(pet)&&registeredPet(pet)&&!window.AccountCollections.reserved('pets',pet))create(pet,worldX,worldY,0,'collar',undefined,undefined,{quiet:true});
   }
   if(!current)return;
   const t=now();
@@ -594,7 +626,7 @@ const Summons=(()=>{
   });
  }
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
- return {managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
+ return {capacity,managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
  get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
- get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;return true;},get lastName(){return lastChosen===null?null:islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
+ get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;

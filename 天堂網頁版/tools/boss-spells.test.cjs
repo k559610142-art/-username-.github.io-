@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const read=f=>fs.readFileSync(__dirname+'/../data/'+f+'.js','utf8');
-const src=read('summons'),c={allies:[],corpses:[],worldX:0,worldY:0,dist:()=>0,room:()=>12,now:()=>0,IslandMonsters:{},activeCharacterLevel:50};
+const src=read('summons'),c={allies:[],corpses:[],worldX:0,worldY:0,dist:()=>0,capacity:()=>({summonSlots:5}),room:()=>12,now:()=>0,IslandMonsters:{},activeCharacterLevel:50};
 c.window=c;
 vm.runInNewContext(src.slice(src.indexOf(' function protectedBoss('),src.indexOf('\n }',src.indexOf(' function killed(mob)'))+3),c);
 const mob=(name,boss)=>({x:1,y:1,hp:30,spawn:{npcId:1,boss,npc:{name,level:1,raw:{tamable:true}}}});
