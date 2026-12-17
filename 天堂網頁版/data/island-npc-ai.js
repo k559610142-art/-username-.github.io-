@@ -20,15 +20,17 @@ const IslandNpcAi = (() => {
     mob.action = null;
     mob.skillUse = new Map();
     mob.mp = mob.spawn.npc.mp;
+    mob.enraged=false;
   }
 
   function playerActive() {
     const id = window.gameFlowState === 'playing' ? window.activeCharacterId : null;
     if (id !== owner) {
-      owner = id;
+      owner = id;window.BossCombat?.clear();
       slowedUntil = cursedUntil = immuneUntil = stoneGuardUntil = slowGuardUntil = 0;lastControlResult=null;stonePendingUntil=pendingStoneDuration=0;
       poisoned=false;poisonAt=poisonUntil=0;
     }
+    if(id)window.BossCombat?.tick(movementTime());
     return id && !CharacterActions.dead;
   }
 
@@ -60,11 +62,14 @@ const IslandNpcAi = (() => {
     return skill.range || (skill.spell?.range > 0 ? skill.spell.range : basicRange);
   }
 
+  function castRange(mob,k,basic){const r=range(k,basic);return window.BossCombat?.reach(mob,k,r)??r;}
   function supportedSpell(skill){return skill.type!==2||!skill.spell||skill.spell.damage?.some(Boolean)||[11,29,33,76].includes(skill.id);}
-  function pickSkill(mob, gap, now, basicRange) {
+  function pickSkill(mob, gap, now, basicRange, ally=false) {
+    const boss=window.BossCombat?.is(mob);
     return mob.spawn.npc.skills.find(skill => {
-      if (skill.type !== 1 && (skill.type !== 2 || !skill.spell) || !supportedSpell(skill)) return false;
-      if (gap > range(skill, basicRange) || skill.triggerRange > 0 && gap > skill.triggerRange ||
+      if(ally&&skill.type!==1&&skill.type!==3&&!(skill.type===2&&skill.spell?.damage?.some(Boolean)))return false;
+      if (!(boss && BossCombat.special(skill)) && (skill.type !== 1 && (skill.type !== 2 || !skill.spell) || !supportedSpell(skill))) return false;
+      if (gap > castRange(mob,skill,basicRange) || skill.triggerRange > 0 && gap > skill.triggerRange ||
           skill.triggerRange < 0 && gap > -skill.triggerRange ||
           skill.hp && mob.hp * 100 > mob.spawn.npc.hp * skill.hp ||
           (skill.spell?.mp || 0) > mob.mp) return false;
@@ -77,12 +82,16 @@ const IslandNpcAi = (() => {
   function strike(mob, skill, now) {
     const npc = mob.spawn.npc;
     if (skill) {
-      IslandMonsters.playEffect(skill.gfx || skill.spell?.gfx, worldX, worldY, now, {heading:mob.heading});
+      const self=window.BossCombat?.is(mob)&&skill.spell?.target==='none';
+      IslandMonsters.playEffect(skill.gfx || skill.spell?.gfx, self?mob.x:worldX, self?mob.y:worldY, now, {heading:mob.heading});
       IslandMonsters.playEffect(skill.spell?.gfx2, worldX, worldY, now);
     }
     if ([11,29,33,76].includes(skill?.id)) {applyNegativeStatus(mob,skill,now);return;}
+    if(skill&&window.BossCombat?.is(mob)&&BossCombat.special(skill)){BossCombat.cast(mob,skill,now);return;}
     if(skill&&!supportedSpell(skill))return;
+    window.BossCombat?.splash(mob,skill);
     const result=NativeCombatRules.resolve(mob,skill);
+    if(window.BossCombat)result.damage=BossCombat.scale(mob,skill,result.damage);
     if(result.oilEvade)IslandMonsters.playParasol('evade',worldX,worldY,now,{toward:{x:mob.x,y:mob.y}});
     if(!result.hit||result.damage<=0)return;
     const dealt=window.ClassBuffs?ClassBuffs.onHurt(mob,result.damage,skill):result.damage;if(dealt<=0)return;
@@ -151,6 +160,20 @@ const IslandNpcAi = (() => {
     else if(!window.ClassBuffs?.rooted(mob))stepToward(mob,target.x,target.y,now);
     return true;
   }
+  function beginAttack(mob,skill,now){
+    const npc=mob.spawn.npc;
+    const rage=window.BossCombat?.rage(mob);
+    if(rage&&!mob.enraged){mob.enraged=true;window.toast?.(npc.name+" 進入狂暴！");}
+    const duration = (skill?.type === 2 ? npc.cast || swing(npc) : swing(npc))*(rage&&skill ? .8 : 1);
+    if (skill) {
+      const use = mob.skillUse.get(skill.order);
+      mob.skillUse.set(skill.order, {count: (use?.count || 0) + 1, ready: now + Math.max(skill.reuse, skill.spell?.reuse || 0)});
+      mob.mp -= skill.spell?.mp || 0;
+    }
+    mob.action = {clip: skill?.type === 2 ? 'cast' : skill?.action === 30 ? 'special' : 'attack', start: now, end: now + duration};
+    CombatSound.monsterAttack(mob,skill,duration);
+    return duration;
+  }
   function update(mob, now, mobs, steps, stepToward) {
     if (mob.aiOwner !== owner) {
       reset(mob);
@@ -193,15 +216,8 @@ const IslandNpcAi = (() => {
       const dx = Math.sign(worldX - mob.x), dy = Math.sign(worldY - mob.y);
       const heading = steps.findIndex(([x, y]) => x === dx && y === dy);
       if (heading >= 0) mob.heading = heading;
-      const duration = skill?.type === 2 ? npc.cast || swing(npc) : swing(npc);
-      if (skill) {
-        const use = mob.skillUse.get(skill.order);
-        mob.skillUse.set(skill.order, {count: (use?.count || 0) + 1, ready: now + Math.max(skill.reuse, skill.spell?.reuse || 0)});
-        mob.mp -= skill.spell?.mp || 0;
-      }
-      mob.action = {clip: skill?.type === 2 ? 'cast' : skill?.action === 30 ? 'special' : 'attack', start: now, end: now + duration};
-      CombatSound.monsterAttack(mob,skill,duration);
-      mob.windup = {skill, range: skill ? range(skill, basicRange) : basicRange, at: now + duration * .45};
+      const duration=beginAttack(mob,skill,now);
+      mob.windup = {skill, range: skill ? castRange(mob,skill,basicRange) : basicRange, at: now + duration * .45};
       mob.ready = now + duration * (window.ClassBuffs?.slowed(mob) ? 1.33 : 1);
     } else if (!window.ClassBuffs?.rooted(mob)) {
       stepToward(mob, worldX, worldY, now);
@@ -234,19 +250,19 @@ const IslandNpcAi = (() => {
     revive.hidden = true;
   };
   game.append(revive);
-  return {reset, playerActive, provoke, provokeBot, update, canFight,infectPoison,curePoison,cureStone,cureSlow,applyNegativeStatus,get lastControlResult(){return lastControlResult;},
+  return {reset, pickSkill,beginAttack,castRange,playerActive, provoke, provokeBot, update, canFight,infectPoison,curePoison,cureStone,cureSlow,applyNegativeStatus,get lastControlResult(){return lastControlResult;},
     updateRevive(){revive.hidden = window.gameFlowState !== 'playing' || !CharacterActions.dead;},
-    cure(){cureStone();cureSlow();curePoison();},
+    cure(){window.BossCombat?.clear();cureStone();cureSlow();curePoison();},
     get negativeEffects(){
       if(window.gameFlowState!=='playing'||CharacterActions.dead||window.activeCharacterId!==owner)return [];
-      const now=movementTime(),effects=[];advanceStone(now);
+      const now=movementTime(),effects=window.BossCombat?.list(now)||[];advanceStone(now);
       if(now<stonePendingUntil)effects.push({id:'petrify-warning',name:'木乃伊詛咒倒數',icon:'assets/interface/skills/33.png',description:'倒數後石化；目前仍可行動，可施放聖潔之光解除。解毒藥水無效',remainingMs:stonePendingUntil-now});
       if(poisoned&&now<poisonUntil)effects.push({id:'poison',name:'中毒',icon:'assets/interface/skills/11.png',description:'每 3 秒損失 20 HP，持續 30 秒，可提前解毒',remainingMs:poisonUntil-now});
       if(now<cursedUntil)effects.push({id:'petrify',name:'石化',icon:'assets/interface/skills/33.png',description:'無法移動或行動；不刷新時間，解除後 8 秒免疫再次石化',remainingMs:cursedUntil-now});
       if(now<slowedUntil)effects.push({id:'slow',name:'緩速',icon:'assets/interface/skills/29.png',description:'移動速度降低',remainingMs:slowedUntil-now});
       return effects;
     },
-    get cursed(){if(window.activeCharacterId!==owner||CharacterActions.dead)return false;advanceStone();return movementTime()<cursedUntil;},
+    get cursed(){if(window.activeCharacterId!==owner||CharacterActions.dead)return false;advanceStone();return movementTime()<cursedUntil||!!window.BossCombat?.active('stun');},
     get pendingCurse(){return window.activeCharacterId===owner&&!CharacterActions.dead&&movementTime()<stonePendingUntil;},
     get poisoned(){return window.activeCharacterId===owner&&poisoned&&movementTime()<poisonUntil&&!CharacterActions.dead;},
     get slowed(){return window.activeCharacterId === owner && movementTime() < slowedUntil;}

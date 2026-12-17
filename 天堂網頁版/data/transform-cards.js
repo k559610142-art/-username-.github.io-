@@ -338,7 +338,8 @@ window.TransformCards = (() => {
   refreshCharacter = function (frameTime = movementTime()) {
     ensure();
     if (!characterDead) deathAppearance = null;
-    const card = window.activeTransformCard || deathAppearance || nativeClassAppearance();
+    const forced=window.BossCombat?.morph;
+    const card = (forced&&book.find(c=>c.n===({52:'人形殭屍',3644:'歐姆民兵',3596:'歐姆裝甲兵'})[forced.p.gfx])) || window.activeTransformCard || deathAppearance || nativeClassAppearance();
     const morphed = !!card && window.gameFlowState === 'playing' && (!characterDead || MonsterActions.hasClip(card.p?.gfx, characterHeading, 'death'));
     morphLayer.hidden = !morphed;
     characterBody.style.visibility = morphed ? 'hidden' : '';

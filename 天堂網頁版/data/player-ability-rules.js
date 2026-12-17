@@ -65,6 +65,7 @@ window.PlayerAbilityRules=(()=>{
    const target=mob?.spawn?.npc?(window.ClassBuffs?.targetNpc?.(mob)||mob.spawn.npc):{};
    amount=Math.floor(amount*mrFactor(Number(target.mr)||0)*elementalFactor(skill,target.elements||{}));
   }
+  if(healing&&window.BossCombat?.active('heal'))amount=Math.floor(amount/2);
   return {amount:Math.max(0,amount),critical,power,hit:true};
  }
  return {strengthDamage,intelligencePower,manaReduction,originalManaReduction,magicCritical,resistances,statusResistances,element,elementalFactor,mrFactor,manaCost,helmetSkills,kiringkuDamage,magicAmount,magicHitBonus,magicAccuracy,magicDamageChance,statusChance,statusHits};

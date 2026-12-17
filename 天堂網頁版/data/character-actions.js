@@ -58,7 +58,7 @@ const characterActionLocked=()=>!!characterActionState&&movementTime()<character
 function characterMovementBlocked(){return characterIncapacitated()||characterActionLocked()}
 let skillActionUntil=0;
 function characterSkillBlocked(){
- return characterIncapacitated()||movementAnimating()||movementTime()<skillActionUntil||
+ return characterIncapacitated()||window.BossCombat?.active('silence')||window.BossCombat?.active('poly')||movementAnimating()||movementTime()<skillActionUntil||
   characterActionLocked()&&characterActionState.action!=='attack';
 }
 function characterAttackBlocked(){
@@ -103,7 +103,7 @@ function playCharacterAction(action,options={}){
  const appearance=window.activeTransformCard||(action==='death'?window.TransformCards?.deathAppearance:null)||nativeClassAppearance();
  const attackClips = action === 'attack' ? appearance?.attackClips : null;
  const visualClip = attackClips?.[nextClassAttack];
- const started=options.force&&movementAnimating()?movementTween.started+movementTween.duration:movementTime(),duration=((typeof MonsterActions !== 'undefined' && MonsterActions.actionDuration(appearance?.p?.gfx,characterHeading,visualClip || action,visualClip ? undefined : MonsterActions.equippedWeapon()))||data.timelines[clip].durationMs)*(window.NativePotions?.actionMultiplier(action)||1)/(1+speedPct/100);
+ const started=options.force&&movementAnimating()?movementTween.started+movementTween.duration:movementTime(),duration=((typeof MonsterActions !== 'undefined' && MonsterActions.actionDuration(appearance?.p?.gfx,characterHeading,visualClip || action,visualClip ? undefined : MonsterActions.equippedWeapon()))||data.timelines[clip].durationMs)*(window.NativePotions?.actionMultiplier(action)||1)/(1+speedPct/100)*(action==='attack'&&window.BossCombat?.active('wind')?1.5:1);
  if(action==='skill'){
   skillActionUntil=started+duration;
   // 保留已出手的普攻動畫與命中時間，技能效果由施法端立即播放。

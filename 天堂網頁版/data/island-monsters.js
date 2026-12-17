@@ -103,6 +103,7 @@ const IslandMonsters = (() => {
   }
   function addMob(spawn, region, x, y, random, pack = null) {
     spawn = rollDreamIslandLevel(spawn);
+    if(spawn.npcId===45844&&!spawn.npc.mp)spawn={...spawn,npc:{...spawn.npc,mp:100}};
     const mob = {spawn,region,x,y,homeX:x,homeY:y,hp:Math.max(1,spawn.npc.hp),heading:spawn.heading%8,
       rest:500+random()*2200,phase:random()*1800,step:null,pack};
     mob.lastRegen=movementTime();mobs.push(mob);
@@ -115,6 +116,32 @@ const IslandMonsters = (() => {
   function bossTimers(){try{return JSON.parse(localStorage.getItem(BOSS_KEY)||'{}')||{};}catch{return {};}}
   function bossTimer(spawn){return Number(bossTimers()[(spawn.mapId||0)+':'+spawn.spawnId])||0;}
   function saveBossTimer(spawn,until){try{const all=bossTimers(),now=Date.now();for(const k of Object.keys(all))if(all[k]<=now)delete all[k];all[(spawn.mapId||0)+':'+spawn.spawnId]=until;localStorage.setItem(BOSS_KEY,JSON.stringify(all));}catch{}}
+  // Temporary BOSS reinforcements never respawn, grant loot or leave usable corpses.
+  const minionLooks={105037:1321,45199:1039,99083:2972,200165:146,56305:1762,107037:2975,45290:3415};
+  function summonMinions(parent,k,now){
+    const [id,min,max]=k.summon,base=islandMonsterTemplates[id];
+    if(!base||!parent.hp)return;
+    const gfx=islandMonsterFrames[base.gfx]?base.gfx:minionLooks[id];
+    if(!islandMonsterFrames[gfx])return;
+    const npc={...base,gfx,attack:base.attack||1600,aggressive:true};
+    const spawn={npc,npcId:id,mapId:parent.spawn.mapId,heading:0,respawn:[0,0],movement:12,minion:true};
+    let left=Math.min(8-mobs.filter(m=>m.master===parent&&m.hp).length,min+Math.floor(Math.random()*(max-min+1)));
+    for(let r=1;r<=3&&left>0;r++)for(const [dx,dy] of steps){
+      const x=parent.x+r*dx,y=parent.y+r*dy;
+      if(!left||x===worldX&&y===worldY||!usable(spawn,x,y)||!IslandCombat.clearShot(parent.x,parent.y,x,y)||IslandMonsters.occupied(x,y))continue;
+      const child=addMob(spawn,parent.region,x,y,Math.random);
+      child.master=parent;child.expires=now+60000;child.alert=true;
+      occupancyTick=-1;left--;
+    }
+  }
+  function pruneMinions(now){
+    for(let i=mobs.length-1;i>=0;i--){
+      const m=mobs[i];
+      if(!m.master||m.hp&&m.master.hp&&now<m.expires)continue;
+      if(selected===m)selected=null;
+      m.hp=0;mobs.splice(i,1);occupancyTick=-1;
+    }
+  }
   function spawnPack(spawn, region, x, y, random, index=0) {
     const group = islandMonsterGroups[spawn.group];
     const pack = group ? {members:[],group} : null;
@@ -308,7 +335,7 @@ const IslandMonsters = (() => {
     return candList;
   }
   function draw(view,now){
-    ensurePopulation();
+    ensurePopulation();pruneMinions(now);
     const playing=window.gameFlowState==='playing'&&sceneStarted;
     surface.hidden=!playing;
     hitboxes=[];
@@ -617,11 +644,12 @@ const IslandMonsters = (() => {
     // 商人、傳送師等 DB 沒有血量的常駐 NPC 不會受傷（強制攻擊只會揮空）；守衛、稻草人等有血量的照常扣血。
     if(mob.spawn.resident&&!(mob.spawn.npc.hp>0)){CombatSound.monsterHit(mob);return;}
     IslandNpcAi.provoke(mob,mobs);
-    if(amount>=mob.hp&&!mob.spawn.resident&&!PlayerProgression.award(mob))return;
+    if(amount>=mob.hp&&!mob.spawn.resident&&!mob.master&&!PlayerProgression.award(mob))return;
     damageNumber(mob,Math.min(amount,mob.hp),weaponStrike);mob.hp=Math.max(0,mob.hp-amount);
     CombatSound.monsterHit(mob);
     if(!mob.hp){
-      window.Summons?.killed(mob);markDead(mob);
+      if(mob.master)mob.respawnAt=Infinity;
+      else {window.Summons?.killed(mob);markDead(mob);}
       if(mob.pack?.leader===mob&&mob.pack.group.removeWithLeader){
         for(const member of mob.pack.members)if(member.hp)markDead(member,movementTime(),mob.respawnAt);
       }
@@ -630,7 +658,7 @@ const IslandMonsters = (() => {
     redrawSoon();
   }
   function updateBackground(now){
-    ensurePopulation();
+    ensurePopulation();pruneMinions(now);
     if(window.gameFlowState!=='playing'||!sceneStarted){BossNotices.update(mobs,now,false);return;}
     IslandNpcAi.playerActive();
     for(const mob of mobs){
@@ -643,7 +671,7 @@ const IslandMonsters = (() => {
   // 等級任務（data/level-quests.js）：目前地圖加入／移除任務怪
   function addQuestSpawns(list){ensurePopulation();for(const spawn of list)if(!mobs.some(m=>m.spawn===spawn))seedSpawn(spawn);}
   function removeQuestSpawns(keep){ensurePopulation();for(let i=mobs.length-1;i>=0;i--)if(mobs[i].spawn.quest&&!keep(mobs[i].spawn)){if(selected===mobs[i])selected=null;mobs.splice(i,1);}}
-  return {visibleInViewport,dreamIslandLevelRange,dreamIslandHpAtLevel,setSupport,get support(){if(support&&!supportOk(support))support=null;return support;},get all(){ensurePopulation();return mobs.filter(m=>!m.spawn.decoration);},addQuestSpawns,removeQuestSpawns,get residentPositions(){ensurePopulation();return mobs.filter(m=>m.spawn.resident).map(m=>({id:m.spawn.npcId,spawnId:m.spawn.spawnId,x:m.x,y:m.y,point:[...m.spawn.point],sourcePoint:[...(m.spawn.sourcePoint||m.spawn.point)],random:[...m.spawn.random]}))},get audit(){return {mapId:populationMap,spawned:mobs.length,sourceRows:islandMonsterSpawns.length,fullCounts:true}},occupied:(x,y)=>{ensurePopulation();const tick=Math.floor(movementTime()/50);if(tick!==occupancyTick){occupancyTick=tick;occupancy.clear();for(const m of mobs)if(m.hp&&!m.spawn.decoration){occupancy.add(m.x+","+m.y);if(m.step)occupancy.add(m.step.x+","+m.step.y)}}return occupancy.has(x+","+y)},around:(x,y,r)=>{ensurePopulation();return mobs.filter(m=>m.hp&&!m.spawn.decoration&&!m.spawn.resident&&!m.spawn.ally&&!m.spawn.bot&&(m.spawn.mapId||0)===(window.activeMapId||0)&&Math.max(Math.abs(m.x-x),Math.abs(m.y-y))<=r)},addAlly:(mob)=>{ensurePopulation();if(!mobs.includes(mob))mobs.push(mob);return mob;},removeAlly:(mob)=>{for(const list of [mobs,...populations.values(),...incomingBots.values()]){const i=list.indexOf(mob);if(i>=0)list.splice(i,1);}if(selected===mob)selected=null;},hasMob:(mob)=>mobs.includes(mob),
+  return {summonMinions,visibleInViewport,dreamIslandLevelRange,dreamIslandHpAtLevel,setSupport,get support(){if(support&&!supportOk(support))support=null;return support;},get all(){ensurePopulation();return mobs.filter(m=>!m.spawn.decoration);},addQuestSpawns,removeQuestSpawns,get residentPositions(){ensurePopulation();return mobs.filter(m=>m.spawn.resident).map(m=>({id:m.spawn.npcId,spawnId:m.spawn.spawnId,x:m.x,y:m.y,point:[...m.spawn.point],sourcePoint:[...(m.spawn.sourcePoint||m.spawn.point)],random:[...m.spawn.random]}))},get audit(){return {mapId:populationMap,spawned:mobs.length,sourceRows:islandMonsterSpawns.length,fullCounts:true}},occupied:(x,y)=>{ensurePopulation();const tick=Math.floor(movementTime()/50);if(tick!==occupancyTick){occupancyTick=tick;occupancy.clear();for(const m of mobs)if(m.hp&&!m.spawn.decoration){occupancy.add(m.x+","+m.y);if(m.step)occupancy.add(m.step.x+","+m.step.y)}}return occupancy.has(x+","+y)},around:(x,y,r)=>{ensurePopulation();return mobs.filter(m=>m.hp&&!m.spawn.decoration&&!m.spawn.resident&&!m.spawn.ally&&!m.spawn.bot&&(m.spawn.mapId||0)===(window.activeMapId||0)&&Math.max(Math.abs(m.x-x),Math.abs(m.y-y))<=r)},addAlly:(mob)=>{ensurePopulation();if(!mobs.includes(mob))mobs.push(mob);return mob;},removeAlly:(mob)=>{for(const list of [mobs,...populations.values(),...incomingBots.values()]){const i=list.indexOf(mob);if(i>=0)list.splice(i,1);}if(selected===mob)selected=null;},hasMob:(mob)=>mobs.includes(mob),
     preload(files){for(const f of files)loadSheet(f);},
     botHit(mob,amount,options={}){if(options.attacker)amount=window.ClassBuffs?.allyOut?.(options.attacker,amount)??amount;if(!mob?.hp||mob.spawn.decoration||mob.spawn.resident||mob.spawn.ally||mob.spawn.bot)return false;if(options.party&&amount>=mob.hp&&!PlayerProgression.award(mob))return false;mob.hp=Math.max(0,mob.hp-amount);CombatSound.monsterHit(mob);if(mob.hp&&options.attacker)IslandNpcAi.provokeBot(mob,options.attacker);
      if(!mob.hp)markDead(mob);return true;},

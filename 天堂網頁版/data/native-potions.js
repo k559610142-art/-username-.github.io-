@@ -214,6 +214,7 @@ const NativePotions=(()=>{
     if(!config)return null;
     if(window.gameFlowState!=='playing'||CharacterActions.dead)return false;
     const {handler,parameters:p,rule}=config;
+    if(window.BossCombat?.active('frost'))return false;
     if(!canUseForClass(entry.key,handler,p)){
       toast(handler.startsWith('brave.StatusElfBrave')?'只有妖精可以使用精靈餅乾。':'目前職業無法使用這個道具。');
       return false;
@@ -240,7 +241,7 @@ const NativePotions=(()=>{
       if(handler.startsWith('hp.')){
         const state=window.playerItemState||{};
         amount=Math.floor(amount*(1+(state.healPotionBonusPct||0)/100));
-        if(state.pollutedWater)amount>>=1;
+        if(state.pollutedWater||window.BossCombat?.active('potion'))amount>>=1;
         if(state.waterDragonHalf)amount>>=1;
         if(state.waterDragonInvert)amount=-amount;
         effect.hp=Math.max(0,Math.min(maxHp,hp+amount));

@@ -312,7 +312,7 @@ const Summons=(()=>{
 
  // ---- skills (called by ClassBuffs before paying the cost; return an error text or a function that does the work) ----
  function protectedBoss(spawn){
-  return !!spawn.boss||(!spawn.bot&&/BOSS/i.test(spawn.npc.name||''));
+  return !!spawn.minion||!!spawn.boss||(!spawn.bot&&/BOSS/i.test(spawn.npc.name||''));
  }
  function prepare(kind,skill){
   if(kind==='summon'&&hasRing()){
@@ -477,10 +477,26 @@ const Summons=(()=>{
   mob.alert=true;
   if(mob.step||t<(mob.ready||0))return true;
   const npc=mob.spawn.npc,range=Math.max(1,npc.ranged||1);
-  if(dist(a.x,a.y,mob.x,mob.y)<=range&&IslandCombat.clearShot(mob.x,mob.y,a.x,a.y)){
+  const gap=dist(a.x,a.y,mob.x,mob.y);
+  const skill=window.BossCombat?.is(mob)&&!window.ClassBuffs?.silenced(mob)?IslandNpcAi.pickSkill(mob,gap,t,range,true):null;
+  if((skill||gap<=range)&&IslandCombat.clearShot(mob.x,mob.y,a.x,a.y)){
    const dx=Math.sign(a.x-mob.x),dy=Math.sign(a.y-mob.y);const h=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]].findIndex(([x,y])=>x===dx&&y===dy);if(h>=0)mob.heading=h;
+   if(skill){
+    const duration=IslandNpcAi.beginAttack(mob,skill,t);
+    mob.ready=t+duration*(window.ClassBuffs?.slowed(mob)?1.33:1);
+    const ownerId=window.activeCharacterId;
+    setTimeout(()=>{
+     if(!mob.hp||!a.hp||window.activeCharacterId!==ownerId||!allies.some(x=>x.mob===a)||!IslandMonsters.hasMob(mob)||
+        dist(a.x,a.y,mob.x,mob.y)>IslandNpcAi.castRange(mob,skill,range)||!IslandCombat.clearShot(mob.x,mob.y,a.x,a.y))return;
+     if(skill.type===3){IslandMonsters.summonMinions(mob,skill,now());return;}
+     IslandMonsters.playEffect(skill.gfx||skill.spell?.gfx,a.x,a.y,now());
+     BossCombat.splash(mob,skill,a);
+    },duration*.45);
+    return true;
+   }
    const duration=npc.attack||1000;mob.action={clip:'attack',start:t,end:t+duration};mob.ready=t+duration*(window.ClassBuffs?.slowed(mob)?1.33:1);
    const r=NativeCombatRules.physical(npc,{ac:a.spawn.npc.ac||0,dodge:0,reduction:0,role:''});
+   if(window.BossCombat)r.damage=BossCombat.scale(mob,null,r.damage);
    setTimeout(()=>{if(mob.hp&&a.hp&&(!a.spawn.shadow||activeShadow()===a)&&r.hit&&r.damage>0)hurt(a,r.damage);},duration*.45);
    return true;
   }
@@ -546,7 +562,7 @@ const Summons=(()=>{
   });
  }
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
- return {get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
+ return {hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
  get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
  get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;return true;},get lastName(){return lastChosen===null?null:islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;
