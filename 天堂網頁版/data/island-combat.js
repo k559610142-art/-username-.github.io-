@@ -10,7 +10,42 @@ const IslandCombat=(()=>{
     autoScanRange=Math.max(12,Math.min(48,Math.round(value)));
     try{localStorage.setItem('lineage-auto-range',String(autoScanRange));}catch{}
   }
-  const retryAfter=new WeakMap();
+  let retryAfter=new WeakMap(),watch=null,emptyAt=null,autoState='',reselectUntil=0;
+  function resetWatch(){
+    watch=null;emptyAt=null;autoState='';reselectUntil=0;retryAfter=new WeakMap();
+  }
+  function abandon(now){
+    const wait=window.AssistSystem?.noMobDelay||0;
+    retryAfter.set(target,now+Math.max(12000,wait+2000));
+    watch=null;target=null;retaliation=null;noTargetUntil=0;reselectUntil=now+1200;
+    IslandMonsters.setTarget(null);cancelNavigation();
+  }
+  function trackTarget(now){
+    emptyAt=null;
+    if(watch?.mob!==target)watch={mob:target,x:worldX,y:worldY,moved:now,attack:now,chasing:false};
+    if(worldX!==watch.x||worldY!==watch.y){
+      watch.x=worldX;watch.y=worldY;watch.moved=now;
+    }
+    if((watch.chasing&&now-watch.moved>=5000)||now-watch.attack>=10000)abandon(now);
+  }
+  function recordAttack(mob){
+    if(watch?.mob!==mob)return;
+    watch.attack=watch.moved=movementTime();watch.chasing=false;autoState='戰鬥中';
+  }
+  function restartIdle(){
+    if(emptyAt!==null)emptyAt=movementTime();
+  }
+  function confirmEmpty(){
+    if(mode!=='auto'||emptyAt===null||target?.hp||pending||CharacterActions.attackBlocked())return false;
+    // 卷軸扣除前略過半秒搜尋間隔，確認剛重生的怪也有被檢查。
+    noTargetUntil=0;tick();
+    return mode==='auto'&&emptyAt!==null&&!target?.hp;
+  }
+  function huntStatus(){
+    if(mode!=='auto')return null;
+    const now=movementTime();
+    return {emptyAt,state:now<reselectUntil?'重新索敵':autoState||'索敵中'};
+  }
   const panelOpen=()=>!document.querySelector('#panel').hidden;
   const distance=(x,y)=>Math.max(Math.abs(worldX-x),Math.abs(worldY-y));
   const ranged=()=>['bow','singlebow'].includes(OwnedInventory.equippedWeaponType);
@@ -22,6 +57,7 @@ const IslandCombat=(()=>{
     return ranged()?(source>0?source:15):Math.max(1,source||1);
   }
   function stop(){
+    resetWatch();
     if(mode&&navigationPath.length)cancelNavigation();
     mode=null;target=null;retaliation=null;returningToPoint=false;returnPointKey='';returnRetryAt=0;
   }
@@ -232,7 +268,9 @@ const IslandCombat=(()=>{
       // 2026-11-19 手機：擊殺結算（經驗、掉寶、存檔、介面）和「找下一隻怪」擠在同一格會頓一下，找怪延到下一個節拍（0.1 秒）
       if(!target?.hp&&mode==='auto')return;
     }
+    if(mode==='auto'&&!target?.hp){watch=null;autoState='索敵中';}
     if(mode&&!TransformCards.canAttack()){
+      emptyAt=null;watch=null;autoState='等待武器或箭矢';
       if(mode!=='auto'){stop();return;}
       if(navigationPath.length)cancelNavigation();
       window.AssistSystem?.tick();
@@ -242,22 +280,28 @@ const IslandCombat=(()=>{
         return;
       }
     }
-    if(!mode||pending||CharacterActions.attackBlocked())return;
+    if(!mode||pending)return;
+    if(mode==='auto'&&target?.hp)trackTarget(movementTime());
+    if(CharacterActions.attackBlocked())return;
     const huntPoint=mode==='auto'?window.AssistSystem?.huntPoint:null;
-    if(mode==='auto'&&handleHuntReturn(huntPoint))return;
+    if(mode==='auto'&&handleHuntReturn(huntPoint)){watch=null;emptyAt=null;autoState='返回記憶座標';return;}
     if(target&&(!insideHuntPoint(huntPoint,target.x,target.y)||mode!=='auto'&&ranged()&&!bowTargetVisible(target))){target=null;IslandMonsters.setTarget(null);cancelNavigation();}
     if(!target?.hp){
       if(mode!=='auto'){stop();return;}
       if(performance.now()<noTargetUntil)return;
       {const r=Math.max(autoScanRange,attackRange()),ok=mob=>insideHuntPoint(huntPoint,mob.x,mob.y)&&!(retryAfter.get(mob)>movementTime())&&!window.AssistSystem?.skip(mob),first=window.AssistSystem?.prefer?.(); // 名單「優先打」先找（2026-11-18）
       target=pickAutoTarget(r,ok,first);} // 輔助系統怪物名單：不打／瞬移的怪不主動找
-      if(!target){noTargetUntil=performance.now()+500;autoNotice('AUTO 找不到可走到的狩獵目標。');return;}
+      if(!target){
+        if(emptyAt===null){emptyAt=movementTime();IslandMonsters.setTarget(null);}
+        autoState='索敵中';noTargetUntil=performance.now()+500;return;
+      }
+      trackTarget(movementTime());
     }
     if(mode==='auto'&&ranged()&&!bowTargetVisible(target)){
+      watch.chasing=true;autoState='追怪中';
       IslandMonsters.setTarget(null);
       if(!walkTo(target,1,true)){
-        retryAfter.set(target,movementTime()+3000);
-        target=null;
+        abandon(movementTime());
       }
       return;
     }
@@ -271,10 +315,13 @@ const IslandCombat=(()=>{
     }
     const range=attackRange();
     if(distance(target.x,target.y)<=range&&clearShot(worldX,worldY,target.x,target.y)){
-      hit(target,true);
+      if(watch){watch.chasing=false;watch.moved=movementTime();autoState='等待攻擊';}
+      if(hit(target,true)&&mode==='auto')recordAttack(target);
       if(mode==='once')stop();
-    }else if(!walkTo(target,range)){
-      if(mode==='auto'){retryAfter.set(target,movementTime()+3000);if(!finishRetaliation(target))target=null;}else stop();
+    }else {
+      if(watch){watch.chasing=true;autoState='追怪中';}
+      if(walkTo(target,range))return;
+      if(mode==='auto')abandon(movementTime());else stop();
     }
   }
   function attack(){
@@ -285,5 +332,5 @@ const IslandCombat=(()=>{
   }
   setInterval(tick,100);
   function resetAfterTeleport(){const auto=mode==='auto';stop();pending=null;followUp=null;noTargetUntil=0;IslandMonsters.setTarget(null);if(auto)mode='auto';}
-  return {resetAfterTeleport,tick,begin,stop,attack,canRetaliate,retaliateAgainst,finishRetaliation,clearShot,setAutoRange,pickAutoTarget,get autoRange(){return autoScanRange},get range(){return attackRange()},get mode(){return mode}};
+  return {resetAfterTeleport,recordAttack,huntStatus,restartIdle,confirmEmpty,tick,begin,stop,attack,canRetaliate,retaliateAgainst,finishRetaliation,clearShot,setAutoRange,pickAutoTarget,get autoRange(){return autoScanRange},get range(){return attackRange()},get mode(){return mode}};
 })();

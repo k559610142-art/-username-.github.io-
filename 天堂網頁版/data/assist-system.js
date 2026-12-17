@@ -70,7 +70,11 @@ const AssistSystem=(()=>{
   if(v.list&&typeof v.list==='object')for(const [map,names] of Object.entries(v.list)){if(!names||typeof names!=='object')continue;const m={};for(const [n,mode] of Object.entries(names))if(['skip','tp','first'].includes(mode))m[n]=mode;if(Object.keys(m).length)s.list[map]=m;}
   return s;}
  function activate(v){stoneQueue=null;state=validate(v);owner=window.activeCharacterId||'';idleSince=0;lastTp=0;retry.clear();escapes=[];lostMorph=null;seenMorph=null;lastOpen=null;base0=null;returning=false;resetStats();close();}
- function save(next){if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return false;const old=state;state=validate({...state,...next});if(!GameEntry.saveActive()){state=old;return false;}return true;}
+ function save(next){if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return false;const old=state;state=validate({...state,...next});if(!GameEntry.saveActive()){state=old;return false;}
+  if(state.noMobTp!==old.noMobTp||state.noMobSec!==old.noMobSec||!!state.huntPoint!==!!old.huntPoint){
+   idleSince=0;IslandCombat.restartIdle();
+  }
+  return true;}
  const mapList=()=>state.list[String(window.activeMapId||0)]||{};
  function skip(mob){const m=mapList()[mob?.spawn?.npc?.name];return m==='skip'||m==='tp';}
  // 名單「優先打」（2026-11-18）：island-combat.js 找目標時先找這些
@@ -88,6 +92,25 @@ const AssistSystem=(()=>{
   return state.tpScrollType==='normal'?normal:state.tpScrollType==='blessed'?blessed:[...normal,...blessed];
  }
  function teleportScrollIcon(){return teleportScrolls()[0]?.key||(state.tpScrollType==='blessed'?'etcitem:140100':'etcitem:40100');}
+ function huntMessage(now){
+  const hunt=IslandCombat.huntStatus?.();
+  if(!hunt||CharacterActions.dead||window.gameFlowState!=='playing')return '';
+  if(hunt.emptyAt===null||hunt.state==='重新索敵')return hunt.state;
+  if(state.huntPoint)return '記憶座標限制瞬移';
+  if(!state.noMobTp)return '索敵中';
+  if(!teleportScrolls().length)return '缺少瞬移卷軸';
+  if(idleSince>hunt.emptyAt&&now-idleSince<2000)return '瞬移失敗，稍後重試';
+  const left=Math.ceil((state.noMobSec*1000-(now-hunt.emptyAt))/1000);
+  return left>0?'準備瞬移 '+left+' 秒':'準備瞬移';
+ }
+ function idleTeleport(now,auto){
+  const hunt=auto&&IslandCombat.huntStatus?.();
+  if(!hunt||hunt.emptyAt===null||!state.noMobTp||state.huntPoint){idleSince=0;return false;}
+  if(now-hunt.emptyAt<state.noMobSec*1000||now-idleSince<2000||!teleportScrolls().length)return false;
+  if(!IslandCombat.confirmEmpty())return false;
+  idleSince=now;
+  return teleport();
+ }
  function teleport(){const s=teleportScrolls()[0];if(!s||movementTime()-lastTp<2000)return false;lastTp=movementTime();const ok=TeleportScrolls.random(s.uid);if(ok){idleSince=movementTime();IslandCombat.resetAfterTeleport?.();}return ok;}
  function potionFor(kind){const kinds=POTIONS.find(p=>p[0]===kind)[2];if(kinds.some(k=>Number(window.activePotionBuffs?.[k])>Date.now()+1500))return null;
   const ok=e=>kinds.includes(NativePotions.durationState(e.key)?.key),pick=state.pick[kind];
@@ -402,7 +425,7 @@ const AssistSystem=(()=>{
   const tpNames=Object.entries(mapList()).filter(([,m])=>m==='tp').map(([n])=>n);
   if(tpNames.length&&IslandMonsters.around(worldX,worldY,8).some(m=>tpNames.includes(m.spawn.npc.name))&&teleport())return;
   // 沒怪自動瞬移
-  if(auto&&state.noMobTp&&!state.huntPoint){if(IslandMonsters.target?.hp||!idleSince)idleSince=now;else if(now-idleSince>=state.noMobSec*1000){idleSince=now;if(teleport())return;}}else idleSince=0;
+  if(idleTeleport(now,auto))return;
   const actionBusy=CharacterActions.skillBlocked();
   if(!actionBusy&&autoCure(now))return;
   if(auto&&careForPets(now,actionBusy))return;
@@ -458,11 +481,13 @@ const AssistSystem=(()=>{
    else if(castAssistSkill(id))retry.set('a',now+800);
   }
  }
- let lastRender=0;setInterval(()=>{track();tick();snap();if(dialog&&!(tab==='summon'&&dialog.contains(document.activeElement)&&document.activeElement.matches('select,input'))&&(tab==='stats'||tab==='summon')&&Date.now()-lastRender>(tab==='summon'?1000:2000)){lastRender=Date.now();render();}},300);
+ let lastRender=0;setInterval(()=>{track();tick();refreshHunt();snap();if(dialog&&!(tab==='summon'&&dialog.contains(document.activeElement)&&document.activeElement.matches('select,input'))&&(tab==='stats'||tab==='summon')&&Date.now()-lastRender>(tab==='summon'?1000:2000)){lastRender=Date.now();render();}},300);
 
  // ---- 介面 ----
  const css=document.createElement('style');css.textContent=`
  /* 輔助鈕用使用者提供的圖（assets/interface/assist-button.png，金框太陽法陣＋「輔助」字，已去背），文字只留給讀屏 */
+ .hunt-live{position:absolute;z-index:12;pointer-events:none;border:1px solid #937647;border-radius:4px;padding:2px 6px;background:#101310e6;color:#ffe0a2;font:600 12px/1.5 system-ui;white-space:nowrap;text-shadow:0 1px 2px #000}
+ .hunt-live[hidden]{display:none!important}
  .assist-hud{position:absolute;z-index:12;width:54px;height:74px;padding:0!important;min-height:0!important;border:0!important;border-radius:0!important;background:url(assets/interface/assist-button.png) center/contain no-repeat!important;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 2px 3px #000b);transition:filter .15s,transform .1s}
  .assist-hud>*{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  .assist-hud:active{transform:scale(.95)}
@@ -488,11 +513,21 @@ const AssistSystem=(()=>{
  .assist-shop-icon .ico.item{width:100%;height:100%;border:0}
  .assist-body .qy-set-row .ico.item .missing-item-icon{font-size:12px;color:#cdbb8a}`;document.head.append(css);
 
+ const live=el('div','hunt-live');live.hidden=true;game.append(live);
+ function refreshHunt(){
+  const text=owner===window.activeCharacterId&&IslandCombat.mode==='auto'?huntMessage(movementTime()):'';
+  live.hidden=!text;
+  if(text&&live.textContent!==text)live.textContent=text;
+  const detail=dialog?.querySelector('.hunt-detail');
+  if(detail)detail.textContent=text?'AUTO · '+text:'AUTO 未啟動';
+ }
  const hud=el('button','assist-hud');hud.type='button';hud.setAttribute('aria-label','輔助系統');
  hud.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M6.8 6.8l3.5 3.5M21.7 21.7l3.5 3.5M6.8 25.2l3.5-3.5M21.7 10.3l3.5-3.5"/></svg>';hud.append(el('span','','輔助'));
  hud.onclick=()=>dialog?close():open();game.append(hud);
  // 位置：左上頭像框（.hud）右邊、和框頂對齊。每次重算，不靠舊鈕的 ResizeObserver
- function place(){hud.hidden=window.gameFlowState!=='playing';if(hud.hidden)return;const g=game.getBoundingClientRect(),box=document.querySelector('.hud')?.getBoundingClientRect(),bar=document.querySelector('.hud .bar')?.getBoundingClientRect();if(!box||!box.width)return;const right=Math.max(box.right,bar?.right||0);hud.style.left=Math.max(4,Math.min(g.width-58,right-g.left+8))+'px';hud.style.top=Math.max(4,box.top-g.top)+'px';}
+ function place(){hud.hidden=window.gameFlowState!=='playing';if(hud.hidden)return;const g=game.getBoundingClientRect(),box=document.querySelector('.hud')?.getBoundingClientRect(),bar=document.querySelector('.hud .bar')?.getBoundingClientRect();if(!box||!box.width)return;const right=Math.max(box.right,bar?.right||0);hud.style.left=Math.max(4,Math.min(g.width-58,right-g.left+8))+'px';hud.style.top=Math.max(4,box.top-g.top)+'px';
+  live.style.left=Math.max(4,Math.min(g.width-155,hud.offsetLeft))+'px';
+  live.style.top=(hud.offsetTop+hud.offsetHeight+2)+'px';}
  setInterval(place,500);new ResizeObserver(place).observe(game);
 
  function switcher(on,fn,label){const s=el('button','qy-switch');s.type='button';s.setAttribute('role','switch');s.setAttribute('aria-label',label);s.setAttribute('aria-checked',String(!!on));s.onclick=()=>{const want=s.getAttribute('aria-checked')!=='true';if(fn(want)!==false)s.setAttribute('aria-checked',String(want));};return s;}
@@ -523,7 +558,8 @@ const AssistSystem=(()=>{
   };
   forget.onclick=()=>{if(save({huntPoint:null})){if(IslandCombat.mode==='auto')cancelNavigation();render();}};
   const point=state.huntPoint;
-  p.append(head('AUTO 掛機'),group(
+  p.append(head('AUTO 掛機'),el('p','hunt-detail',huntMessage(movementTime())||'AUTO 未啟動'),
+   el('p','assist-note','追怪停在原地 5 秒或 10 秒未能攻擊時重新索敵。找不到其他目標時，依下方設定瞬移。'),group(
    row('📍','記憶座標掛機',point?WorldMaps.name(point.mapId)+' '+point.x+', '+point.y+'。超過 40 格走回此處，沒怪時暫停自動瞬移。':'記住目前腳下座標，將掛機範圍限制在 40 格內。',remember,...(point?[forget]:[])),
    row('⚔️','反擊紅人','AUTO 中被紅名玩家擊中時反擊，結束後繼續打怪',switcher(state.retaliateRed,on=>save({retaliateRed:on}),'反擊紅人')),
    row(ico(teleportScrollIcon(),'🌀'),'自動瞬移使用卷軸','可用 '+tp+' 張',scrollType),
@@ -751,5 +787,5 @@ const AssistSystem=(()=>{
   body=el('div','assist-body');dialog.append(h,tabs,body);game.append(dialog);hud.setAttribute('aria-pressed','true');render();return true;}
  function close(){dialog?.remove();dialog=null;buyOpen=false;hud.setAttribute('aria-pressed','false');}
  addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog)close();});
- return {pauseSummons:()=>save({summonOn:false}),activate,open,close,skip,prefer,tick,selectPet,rememberPet,offlinePet,recordCoins,healingOffers,offlineRestock,get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
+ return {pauseSummons:()=>save({summonOn:false}),activate,open,close,skip,prefer,tick,selectPet,rememberPet,offlinePet,recordCoins,healingOffers,offlineRestock,get noMobDelay(){return state.noMobTp&&!state.huntPoint?state.noMobSec*1000:0;},get huntPoint(){return owner===window.activeCharacterId&&state.huntPoint?.mapId===(window.activeMapId||0)?state.huntPoint:null;},get stats(){return {...JSON.parse(JSON.stringify(stats)),net:stats.coins-stats.expenses};},get retaliateRed(){return state.retaliateRed&&owner===window.activeCharacterId;},get escapeFirst(){return state.escape&&owner===window.activeCharacterId;},get healFallback(){return state.healFallback&&owner===window.activeCharacterId;},get snapshot(){return JSON.parse(JSON.stringify(state));}};
 })();window.AssistSystem=AssistSystem;

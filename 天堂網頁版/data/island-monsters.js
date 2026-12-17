@@ -645,6 +645,7 @@ const IslandMonsters = (() => {
     if(mob.spawn.resident&&!(mob.spawn.npc.hp>0)){CombatSound.monsterHit(mob);return;}
     IslandNpcAi.provoke(mob,mobs);
     if(amount>=mob.hp&&!mob.spawn.resident&&!mob.master&&!PlayerProgression.award(mob))return;
+    if(typeof IslandCombat!=='undefined')IslandCombat.recordAttack?.(mob);
     damageNumber(mob,Math.min(amount,mob.hp),weaponStrike);mob.hp=Math.max(0,mob.hp-amount);
     CombatSound.monsterHit(mob);
     if(!mob.hp){
