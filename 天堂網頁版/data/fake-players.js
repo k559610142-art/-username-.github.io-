@@ -154,8 +154,12 @@ const FakePlayers=(()=>{
  // 路人留在自己所在區域；新區域的人數依地點變化，不把舊人搬到玩家旁邊。
  function areaDemand(map,x,y,town){
   const seed=Math.abs(Math.imul(Math.floor(x/64),73856093)^Math.imul(Math.floor(y/64),19349663)^Math.imul(map,83492791));
-  return town?12+seed%7:seed%7===0?2:5+seed%6; // 2026-11-16 加人：村莊 12～18、野外 5～10（少數冷門區 2）
+  return town?12+seed%7:2+seed%3;
  }
+ // 野外補人與村莊分開計時，瞬移不能重置野外冷卻。
+ let fieldNext=0,fieldCount=0;
+ const fieldVisitor=b=>!b.fp.stall&&!b.fp.partyOwner&&!b.fp.merc&&!b.fp.social;
+ const fieldDelay=()=>rnd(60000,120000);
  function addParasolLook(){
   if(!window.OilParasolAppearance||looks.some(l=>l.role==='油傘女'))return;
   const look=mercenaryLook({role:'油傘女'});
@@ -169,25 +173,42 @@ const FakePlayers=(()=>{
   for(const [name,until]of recentlyDeparted)if(time>=until)recentlyDeparted.delete(name);
   for(const b of all){
    if(b.fp.stall||b.fp.social||b.fp.partyOwner)continue;
-   if((b.spawn.mapId||0)===map&&dist(b.x,b.y,worldX,worldY)<=32)b.fp.lastSeen=time;
-   else{b.fp.lastSeen??=time;if(time-b.fp.lastSeen>60000){ /* 2026-11-16：走遠超過 1 分鐘就下線（原 5 分鐘），讓路人經過後真的離開 */claimed.delete(b.fp.target);IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);recentlyDeparted.set(b.spawn.npc.name,time+180000);}}
+   if((b.spawn.mapId||0)===map&&dist(b.x,b.y,worldX,worldY)<=32){
+    b.fp.lastSeen=time;b.fp.lastSeenTown=safe(worldX,worldY);
+   }
+   else{b.fp.lastSeen??=time;if(time-b.fp.lastSeen>60000){ /* 2026-11-16：走遠超過 1 分鐘就下線（原 5 分鐘），讓路人經過後真的離開 */claimed.delete(b.fp.target);IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);recentlyDeparted.set(b.spawn.npc.name,time+(b.fp.lastSeenTown?180000:600000));}}
   }
   const jumped=!lastObserver||map!==mapNow||dist(lastObserver.x,lastObserver.y,worldX,worldY)>40;
-  if(jumped){arrivalAt=time;nextArrival=arrivalAt;}
-  mapNow=map;lastObserver={x:worldX,y:worldY};
+  const town=safe(worldX,worldY);
+  if(jumped||lastObserver?.town!==town){
+   arrivalAt=time;nextArrival=time;fieldCount=0;
+   if(!town)fieldNext=Math.max(fieldNext,time+rnd(15000,30000));
+  }
+  mapNow=map;lastObserver={x:worldX,y:worldY,town};
   const list=bots();
   if(!redOn)for(const b of list.filter(b=>b.fp.red)){IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);if(IslandMonsters.target===b){IslandMonsters.setTarget(null);IslandCombat.stop();}}
   stallTick(); // 村莊商人仍留在原定村莊，不受路人人口影響。
-  if(time<arrivalAt||time<nextArrival)return;
-  const near=list.filter(b=>!b.fp.stall&&!b.fp.hidden&&!b.fp.vanish&&dist(b.x,b.y,worldX,worldY)<=32),want=areaDemand(map,worldX,worldY,safe(worldX,worldY));
+  if(town&&(time<arrivalAt||time<nextArrival))return;
+  const near=list.filter(b=>(town?!b.fp.stall:fieldVisitor(b))&&!b.fp.hidden&&!b.fp.vanish&&dist(b.x,b.y,worldX,worldY)<=32);
+  const want=areaDemand(map,worldX,worldY,town);
+  if(!town){
+   if(near.length<fieldCount)fieldNext=Math.max(fieldNext,time+fieldDelay());
+   fieldCount=near.length;
+   if(time<fieldNext)return;
+  }
   if(near.length>=want||all.filter(b=>!b.fp.stall).length>=72)return;
-  nextArrival=time+rnd(2500,6000);
+  if(town)nextArrival=time+rnd(2500,6000);
   // 先讓普通路人在視野內出現，後續路人從外圍走入。紅名仍保持安全距離。
   const nearby=near.filter(b=>!b.fp.red&&dist(b.x,b.y,worldX,worldY)<=12).length;
   const red=nearby>0&&redOn&&!safe(worldX,worldY)&&near.filter(b=>b.fp.red).length<1&&Math.random()<.18;
   const spot=red?spotNear(worldX,worldY,20,22,false):
    (nearby<2&&spotNear(worldX,worldY,5,9))||spotNear(worldX,worldY,12,20);
-  if(spot){const mob=make(...spot,red);if(mob)window.FakePlayerAutonomy?.arrive(mob);}
+  const mob=spot&&make(...spot,red);
+  if(mob)window.FakePlayerAutonomy?.arrive(mob);
+  if(!town){
+   fieldNext=time+(mob?fieldDelay():10000);
+   if(mob)fieldCount++;
+  }
  }
  // 2026-11-19 設定「路人數量」：多＝原本人數、少＝約四成、關＝不出現。擺攤商人、傭兵、組隊中的不算路人，不會被移走。
  try{localStorage.removeItem('lineage-bot-density')}catch{} // 2026-11-19 使用者要求移除「路人數量」設定，清掉舊設定、路人固定照原本數量
@@ -342,7 +363,27 @@ const FakePlayers=(()=>{
   const f=mob.fp;if(!f||(mob.spawn.mapId||0)!==(window.activeMapId||0))return;
   if(mob.bubble&&now>mob.bubble.until)mob.bubble=null;
   if(now>=f.chatAt){f.chatAt=now+rnd(35000,90000);const lines=(window.NpcContext?.ambient(mob)||[]).filter(lineOk);if(lines.length&&Math.random()<.45)say(mob,pick(lines));}
-  if(f.vanish){if(now>=f.vanish){const s=spotNear(mob.homeX,mob.homeY,2,8,f.red?false:null);if(s&&(!window.FakePlayerAutonomy||FakePlayerAutonomy.canReturn(mob,s,now))){f.vanish=0;f.hidden=false;f.pk=false;mob.hp=mob.spawn.npc.hp;window.FakePlayerAutonomy?.onReturn(mob,now);place(mob,...s);}else f.vanish=now+5000;}return;}
+  if(f.vanish){
+   const field=fieldVisitor(mob)&&!safe(mob.homeX,mob.homeY);
+   if(field&&!f.fieldReturn){
+    f.fieldReturn=now+rnd(180000,300000);
+    f.vanish=Math.max(f.vanish,f.fieldReturn);
+   }
+   if(now>=f.vanish){
+    if(field&&!safe(worldX,worldY)&&dist(mob.homeX,mob.homeY,worldX,worldY)<=40){
+     const count=bots().filter(b=>fieldVisitor(b)&&!b.fp.hidden&&!b.fp.vanish&&dist(b.x,b.y,worldX,worldY)<=32).length;
+     if(now<fieldNext||count>=areaDemand(window.activeMapId||0,worldX,worldY,false)){
+      f.vanish=Math.max(now+10000,fieldNext);return;
+     }
+    }
+    const s=spotNear(mob.homeX,mob.homeY,2,8,f.red?false:null);if(s&&(!window.FakePlayerAutonomy||FakePlayerAutonomy.canReturn(mob,s,now))){
+     if(field&&dist(s[0],s[1],worldX,worldY)<=32)fieldNext=now+fieldDelay();
+     f.fieldReturn=0;f.vanish=0;f.hidden=false;f.pk=false;mob.hp=mob.spawn.npc.hp;
+     window.FakePlayerAutonomy?.onReturn(mob,now);place(mob,...s);
+    }else f.vanish=now+5000;
+   }
+   return;
+  }
   if(now<(mob.ready||0))return;
   if(f.red&&!f.pk&&!f.stall&&!f.social&&!f.partyOwner&&!f.retreatUntil)pk(mob,now,stepToward);
   if(!f.stall&&!f.pk&&!f.social&&!f.partyOwner&&window.FakePlayerAutonomy?.update(mob,now,stepToward,{say,face,shoot,loot,claimed}))return;
