@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const read=f=>fs.readFileSync(path.join(__dirname,'../data',f),'utf8');
 test('弓以目前視窗實際可見的精靈圖為界，換畫面後即時重算',()=>{
   let width=100;
-  const context=vm.createContext({window:{activeMapId:0},getRenderedSceneView:()=>({width,height:80,zoom:1,ox:0,oy:0}),project:(x,y)=>[x,y],movementTime:()=>50,characterRenderScale:()=>1});
+  const context=vm.createContext({document:{hidden:false},window:{activeMapId:0},getRenderedSceneView:()=>({width,height:80,zoom:1,ox:0,oy:0}),project:(x,y)=>[x,y],movementTime:()=>50,characterRenderScale:()=>1});
   const source=read('island-monsters.js');
   vm.runInContext(source.slice(source.indexOf('  function visibleInViewport('),source.indexOf('  function redrawSoon(')),context);
   const mob={x:104,y:40,hp:100,spawn:{mapId:0},lastDrawn:{fx:-7,fy:-20,sw:14,sh:20}};

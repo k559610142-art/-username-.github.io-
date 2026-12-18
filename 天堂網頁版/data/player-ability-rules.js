@@ -29,7 +29,7 @@ window.PlayerAbilityRules=(()=>{
   if(helmetSkills().includes(skill.id))cost=Math.floor(cost/2);
   return Math.max(1,cost-originalManaReduction(window.initialPlayerAttributes?.int??window.playerAttributes?.int));
  }
- function magicHitBonus(){const items=window.OwnedInventory?.items||[],soul=window.SoulRings?.bonuses()||{};return items.filter(e=>e.slot).reduce((n,e)=>n+(Number(e.item.sourceRules?.magic_hit_modifier)||0),0)+(window.PlayerClassStats?.read()?.equipmentSets?.magic_hit_modifier||0)+(soul.magicHit||0);}
+ function magicHitBonus(){const items=window.OwnedInventory?.items||[],soul=window.SoulRings?.bonuses()||{};return items.filter(e=>e.slot).reduce((n,e)=>n+(Number(e.item.sourceRules?.magic_hit_modifier)||0),0)+(window.PlayerClassStats?.read()?.equipmentSets?.magic_hit_modifier||0)+(soul.magicHit||0)+(window.activeTransformCard?.magicHitBonus||0);}
  function statusChance(skill,mob,{profile=PlayerClassStats.read()}={}){
   const n=window.ClassBuffs?.targetNpc?.(mob)||mob?.spawn?.npc||{},raw=n.raw||{},meta=PLAYER_ABILITY_DATA.skills[skill?.id]||{},level=Number(profile.level??window.activeCharacterLevel)||1,targetLevel=Number(n.level)||1;
   const kind=/石化|木乃伊/.test(skill?.name||'')?'stone':/冰|寒|凍/.test(skill?.name||'')?'freeze':/暈|昏|衝擊|擊暈/.test(skill?.name||'')?'stun':/睡|沉睡/.test(skill?.name||'')?'sleep':/束縛|定身|纏繞/.test(skill?.name||'')?'sustain':'blind';
@@ -59,6 +59,7 @@ window.PlayerAbilityRules=(()=>{
  function magicAmount(skill,mob,{healing=false,raw,rng=Math.random,profile=PlayerClassStats.read()}={}){
   if(!healing&&mob?.spawn?.npc&&rng()*100>=magicDamageChance(profile,mob))return {amount:0,critical:false,power:0,hit:false};
   let amount=raw;if(amount===undefined){amount=skill.damage?.[0]||0;for(let i=0;i<(skill.damage?.[2]||0);i++)amount+=1+Math.floor(rng()*Math.max(1,skill.damage[1]));}
+  if(!healing)amount+=window.activeTransformCard?.magicDamageBonus||0;
   const power=healing?intelligencePower(profile.attributes.wis):intelligencePower(profile.attributes.int)+(profile.sp||0);amount=Math.max(0,Math.floor(amount*Math.max(0,1+power*.05)));
   const critical=!healing&&rng()*100<magicCritical(profile.attributes.int,window.OwnedInventory?.items||[]);if(critical)amount=Math.floor(amount*1.5);
   if(!healing){
