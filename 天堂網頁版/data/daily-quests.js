@@ -14,7 +14,28 @@ const DailyQuests=(()=>{
   ['etcitem:'+TOKEN,5,'傭兵任務令牌'],
   ['etcitem:990105',2,'鑽石抽獎卷']
  ];
- const dayKey=()=>{const d=new Date(Date.now()-RESET_HOUR*3600e3);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
+ // Taiwan resets at 05:00, regardless of the device's time zone.
+ const dayOffset=(8-RESET_HOUR)*3600e3;
+ const dayKey=()=>{const d=new Date(Date.now()+dayOffset);return d.getUTCFullYear()+'-'+(d.getUTCMonth()+1)+'-'+d.getUTCDate();};
+ function currentDaily(value){
+  return value?.day===dayKey()&&Array.isArray(value.tasks)&&value.tasks.length>0&&
+   value.tasks.every(t=>t&&typeof t.type==='string'&&typeof t.label==='string'&&Number.isFinite(t.count)&&t.count>0&&Number.isFinite(t.progress))?value:null;
+ }
+ function mergeDaily(local,remote){
+  local=currentDaily(local);remote=currentDaily(remote);
+  if(!remote||!local)return remote||local;
+  // Keep the cloud draw. Only reconcile identical objectives, never add counters or replay rewards.
+  const remaining=local.tasks.slice();
+  const tasks=remote.tasks.map(t=>{
+   const same=p=>p.type===t.type&&p.count===t.count&&p.target===t.target&&p.zone===t.zone;
+   const prior=remaining.find(p=>p.id===t.id&&same(p))||remaining.find(same);
+   if(prior)remaining.splice(remaining.indexOf(prior),1);
+   if(!prior)return t;
+   return {...t,progress:Math.min(t.count,Math.max(t.progress,prior.progress)),done:!!(t.done||prior.done)};
+  });
+  return {...remote,tasks,chest:!!(remote.chest||local.chest),claimed:tasks.filter(t=>t.done).length};
+ }
+ function resetSession(){owner='';state=null;lastHunt=null;dollSec=0;pendingDiamonds=0;}
  const lv=()=>Number(window.activeCharacterLevel)||1;
  const playing=()=>window.gameFlowState==='playing'&&!!window.activeCharacterId&&window.OwnedInventory?.owner===window.activeCharacterId;
  let state=null,owner='',pendingDiamonds=0;
@@ -89,9 +110,8 @@ const DailyQuests=(()=>{
  }
  function offlineTraining(map,ms,start=Date.now()-ms){
   lastHunt=null;
-  const reset=new Date(Date.now()-RESET_HOUR*3600e3);
-  reset.setHours(RESET_HOUR,0,0,0);
-  train(map,(Math.min(start+ms,Date.now())-Math.max(start,reset.getTime()))/1000);
+  const reset=Math.floor((Date.now()+dayOffset)/86400000)*86400000-dayOffset;
+  train(map,(Math.min(start+ms,Date.now())-Math.max(start,reset))/1000);
  }
  function noteHunt(map){
   if(!trainingZone(map)||map!==window.activeMapId||!ensure())return;
@@ -246,6 +266,6 @@ const DailyQuests=(()=>{
   if(owner!==id||!state){const c=window.GameEntry?.characters.find(x=>x?.id===id);return c?.daily&&typeof c.daily==='object'?c.daily:undefined;}
   return state.day?JSON.parse(JSON.stringify(state)):undefined;
  }
- return {offlineTraining,recordHuntGold,get snapshot(){return snapshot();},takeDiamonds(){const n=pendingDiamonds;pendingDiamonds=0;return n;},
+ return {currentDaily,mergeDaily,resetSession,offlineTraining,recordHuntGold,get snapshot(){return snapshot();},takeDiamonds(){const n=pendingDiamonds;pendingDiamonds=0;return n;},
   list:()=>ensure()?state.tasks.map(t=>({...t})):[],get chest(){return !!state?.chest;},bump,countsAsKill};
 })();window.DailyQuests=DailyQuests;

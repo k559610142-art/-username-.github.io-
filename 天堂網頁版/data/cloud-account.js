@@ -150,6 +150,10 @@ const TmCloud=(()=>{
  const linkedSkills=new Set();
  function readAssets(row,account){
   const keys=assetKeys(row.id);
+  // Per-character extension in the existing versioned asset snapshot.
+  // Keep it separate from local TDJ data and account-wide collections.
+  const tdj=JSON.parse(localStorage.getItem(keys.tdj)||'null');
+  const dailyQuests=window.DailyQuests?.currentDaily(row.daily);
   const skills=row.skills;
   let syncSkills=false;
   if(Array.isArray(skills?.ids)){
@@ -162,7 +166,7 @@ const TmCloud=(()=>{
   return {
    inventory:row.inventory||[],diamonds:row.diamonds||0,collection:row.collection||[],
    cards:JSON.parse(localStorage.getItem(keys.cards)||'null'),
-   tdj:JSON.parse(localStorage.getItem(keys.tdj)||'null'),bossEnchant:row.bossEnchant||null,
+   tdj:dailyQuests?{...tdj,dailyQuests}:tdj,bossEnchant:row.bossEnchant||null,
    ...(syncSkills?{skills}:{}),
   };
  }
@@ -179,6 +183,13 @@ const TmCloud=(()=>{
   if(!Number.isSafeInteger(revision)||revision<1)return null;
   const saved=JSON.parse(assetBaseline).characters[character.id];
   const current=readAssets(character,key);
+  // Quest counters do not affect max HP/MP. Compare only gameplay assets.
+  for(const asset of [saved,current]){
+   if(asset?.tdj?.dailyQuests){
+    delete asset.tdj.dailyQuests;
+    if(!Object.keys(asset.tdj).length)asset.tdj=null;
+   }
+  }
   const fields=['inventory','collection','tdj'];
   if(!saved||fields.some(field=>JSON.stringify(saved[field])!==JSON.stringify(current[field])))return null;
   return {revision,stamp:JSON.stringify([key,character.id,revision,checkpoint,character.experience])};
@@ -236,23 +247,33 @@ const TmCloud=(()=>{
   if(restore){
    const remote=data.snapshot;
    if(data.conflict)localStorage.setItem('lineage-cloud-account-assets-backup:'+key,JSON.stringify(latest));
+   let dailyDirty=false;
    const saved=prevSave(key,rows.map(row=>{
     if(!row||!Object.hasOwn(remote.characters,row.id))return row;
     const asset=remote.characters[row.id];
-    return {...row,inventory:asset.inventory,diamonds:asset.diamonds,collection:asset.collection,bossEnchant:asset.bossEnchant,
+    const cloudDaily=asset.tdj?.dailyQuests;
+    const daily=window.DailyQuests?.mergeDaily(row.daily,cloudDaily)??row.daily;
+    if(daily&&JSON.stringify(daily)!==JSON.stringify(cloudDaily)&&window.DailyQuests?.currentDaily(daily))dailyDirty=true;
+    return {...row,daily,inventory:asset.inventory,diamonds:asset.diamonds,collection:asset.collection,bossEnchant:asset.bossEnchant,
      ...(asset.skills?{skills:asset.skills}:{})};
    }),remote.warehouse);
    for(const row of saved){
     if(!row||!Object.hasOwn(remote.characters,row.id))continue;
     const asset=remote.characters[row.id];
     for(const [field,storageKey] of Object.entries(assetKeys(row.id))){
+     if(field==='tdj'&&asset.tdj?.dailyQuests){
+      const {dailyQuests,...systems}=asset.tdj;
+      if(Object.keys(systems).length)localStorage.setItem(storageKey,JSON.stringify(systems));
+      else localStorage.removeItem(storageKey);
+      continue;
+     }
      if(asset[field]===null)localStorage.removeItem(storageKey);
      else localStorage.setItem(storageKey,JSON.stringify(asset[field]));
     }
     window.TransformCards?.invalidateSavedState(row.id);
     window.TdjSystems?.invalidateSavedState(row.id);
    }
-   assetBaseline=JSON.stringify(accountAssets(key,saved));
+   assetBaseline=dailyDirty?null:JSON.stringify(accountAssets(key,saved));
    const shared=window.AccountCollections.reconcile(saved,key);
    prevSave(key,shared,remote.warehouse);
    if(shared.some(Boolean))window.AccountCollections.finishRestore(key);
