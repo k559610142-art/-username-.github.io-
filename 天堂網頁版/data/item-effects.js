@@ -208,20 +208,35 @@ const ItemEffects=(()=>{
  }
  const say=t=>{document.querySelector('#log').textContent=t;return false;};
  function consume(e,effect={}){const next=OwnedInventory.snapshot,row=next.find(i=>i.uid===e.uid);if(!row||row.count<1)return false;row.count--;if(!row.count)next.splice(next.indexOf(row),1);return OwnedInventory.applyChange(next,effect);}
- function removeCurse(scroll,rule){
-  const blessed=(scroll.bless??rule.bless)===0;
+ function removeCurse(scroll){
   const next=OwnedInventory.snapshot;
-  const targets=next.filter(entry=>{
-   if(!/^(weapon|armor):/.test(entry.key)||!blessed&&!entry.slot)return false;
-   return (entry.bless??defs()[entry.key]?.bless)===2;
-  });
-  if(!targets.length)return say(blessed?'背包裡沒有受詛咒的裝備。':'身上沒有穿戴受詛咒的裝備。');
+  const cursed=e=>(e.bless??defs()[e.key]?.bless)===2;
+  const targets=next.filter(e=>/^(weapon|armor):/.test(e.key)&&cursed(e));
+  // Don't change a player's teleport stacks when removing equipment curses.
+  const teleport=!targets.length&&next.find(e=>e.key==='etcitem:240100'&&cursed(e));
+  if(!targets.length&&!teleport){
+   toast('身上及背包沒有受詛咒的武器、防具、飾品或瞬間移動卷軸。');
+   return false;
+  }
   const used=next.find(entry=>entry.uid===scroll.uid);
   if(!used||used.count<1)return false;
   if(--used.count===0)next.splice(next.indexOf(used),1);
-  for(const target of targets)target.bless=1;
-  if(!OwnedInventory.applyChange(next))return false;
-  toast('已解除 '+targets.length+' 件裝備的詛咒。');
+  for(const target of targets){
+   target.bless=1;
+   delete target.unid;
+  }
+  if(teleport){
+   teleport.key='etcitem:40100';
+   teleport.bless=1;
+   delete teleport.unid;
+   const stack=next.find(e=>e!==teleport&&e.key===teleport.key&&!e.unid&&!e.slot&&(e.bless??1)===1);
+   if(stack&&stack.count+teleport.count<=2147483647){
+    stack.count+=teleport.count;
+    next.splice(next.indexOf(teleport),1);
+   }
+  }
+  if(!OwnedInventory.applyChange(next,{skipAutoSell:true}))return false;
+  toast(teleport?'已解除 '+teleport.count+' 張瞬間移動卷軸的詛咒。':'已解除 '+targets.length+' 件裝備的詛咒。');
   return true;
  }
  function useExp(e,p){
@@ -252,7 +267,7 @@ const ItemEffects=(()=>{
  function use(uid){const e=OwnedInventory.items.find(i=>i.uid===uid);if(!e||e.slot)return null;const kind=elements[e.key]?'attribute':enchantKind(e.key);if(kind)return window.gameFlowState==='playing'&&!CharacterActions.dead&&openEnchant(e,kind);const p=parse(e);if(!p)return null;
   if(window.gameFlowState!=='playing'||CharacterActions.dead)return false;
   const rule=defs()[e.key]||{},lv=window.activeCharacterLevel||1;if(lv<(rule.minLevel||0)||rule.maxLevel&&lv>rule.maxLevel)return say('等級不符合道具限制。');
-  if(p.kind==='removeCurse')return removeCurse(e,rule);
+  if(p.kind==='removeCurse')return removeCurse(e);
   return p.kind==='exp'?useExp(e,p):useScroll(e,p);}
  const expRate=()=>Number(window.activePotionBuffs?.exp)>Date.now()?Number(window.activePotionBuffs.expRate)||1:1;
  return {use,parse,upgradeKind,upgradeError,upgradeLevel,applyEnchant,batchEnchant,maxEquipmentEnchant,equipmentEnchantLimit,expRate,elementInfo,elementalHit,isExp:e=>parse(e)?.kind==='exp'};
