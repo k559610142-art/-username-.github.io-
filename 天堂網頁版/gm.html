@@ -20,6 +20,10 @@
  #online-player-list{list-style:none;margin:.6rem 0 0;padding:0;max-height:18rem;overflow:auto}
  #online-player-list li{padding:.5rem 0;border-top:1px solid #39434e;overflow-wrap:anywhere}
  #online-player-list strong{color:#f2d186}
+ #funding fieldset,.funding-list{display:grid;gap:.6rem;min-width:0;border:none;padding:0}
+ .funding-list div{display:grid;grid-template-columns:1fr 35% auto;gap:.3rem}
+ #funding input,#funding textarea,#funding-form{min-width:0}
+ #funding output{color:#f2d186;font-weight:bold}
 </style>
 <h1>天堂 GM 管理</h1>
 <form id="sign-in">
@@ -31,6 +35,26 @@
 <main hidden>
  <button id="sign-out">登出</button>
  <div class="gm-drawers">
+  <details id="funding" class="gm-drawer" name="gm-tools">
+   <summary>遊戲公告管理｜奇岩村經費</summary>
+   <form id="funding-form">
+    <button id="funding-reload" type="button">重新讀取</button>
+    <p role="status" id="funding-status"></p>
+    <fieldset disabled>
+     <label>期初餘額（新臺幣）<input name="opening" type="number" required min="-999999999" max="999999999" value="0"></label>
+     <strong>贊助人｜公開暱稱、金額僅 GM 可見</strong>
+     已計入期初餘額者，金額請填 0，以免重複計入。
+     <div id="funding-income" class="funding-list"></div>
+     <button type="button" data-add="funding-income">＋ 新增贊助人</button>
+     <strong>開支｜公開項目及金額，每筆扣款一次</strong>
+     <div id="funding-cost" class="funding-list"></div>
+     <button type="button" data-add="funding-cost">＋ 新增開支</button>
+     <label>公告留言<textarea name="message" maxlength="300"></textarea></label>
+     <output></output>
+     <button type="submit">儲存並發布公告</button>
+    </fieldset>
+   </form>
+  </details>
   <details id="online-players" class="gm-drawer" name="gm-tools">
    <summary>連線玩家 <span id="online-player-count"></span></summary>
    <div class="gm-drawer-body">
@@ -86,5 +110,5 @@
 <script src="data/weapon-blessing.js?v=20261130a-soul-title1-scroll-bless1"></script>
 <script src="data/oil-parasol-rules.js?v=1-parasol-review1-no-level1-oil-books1-oil-ten1-oil-icons-dream-stats1-dex-melee1-oil-shield-recharge2-parasol-shield-gear2-shield-level-wis1"></script>
 <script src="data/monster-pet-collars.js?v=3-pet-growth1-pet-base1-pet-cooldown1-pet-team1-petbalance1-shopgrowth2"></script>
-<script src="data/gm-admin.js?v=character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1" defer></script>
+<script src="data/gm-admin.js?v=funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1" defer></script>
 </html>

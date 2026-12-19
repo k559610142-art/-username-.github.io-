@@ -66,7 +66,66 @@ setInterval(()=>{if(!document.hidden)refreshOnlinePlayers();},30000);
 function showError(error) {
  statusLine.textContent = error.message==='TM_GM_REQUIRED'?'此帳號沒有 GM 權限。':error.message;
 }
+const fundingDrawer=document.querySelector('#funding');
+const fundingForm=document.querySelector('#funding-form');
+const fundingStatus=document.querySelector('#funding-status');
+const fundingFields=fundingForm.querySelector('fieldset');
+const fundingReload=document.querySelector('#funding-reload');
+let fundingVersion=null,fundingRequest=0;
+const fundingMoney=n=>'NT$ '+n.toLocaleString('zh-TW');
+function fundingTotals(){
+ const sum=id=>Array.from(document.querySelectorAll('#'+id+' input[type=number]')).reduce((n,i)=>n+Number(i.value),0);
+ const income=sum('funding-income'),cost=sum('funding-cost');
+ fundingForm.querySelector('output').textContent='贊助 '+fundingMoney(income)+' ｜ 開支 '+fundingMoney(cost)+' ｜ 剩餘 '+fundingMoney(Number(fundingForm.elements.opening.value)+income-cost);
+}
+function fundingRow(id,item={name:'',amount:0}){
+ const list=document.getElementById(id);
+ if(list.children.length>=500){fundingStatus.textContent='每類最多 500 筆。';return;}
+ const row=document.createElement('div');
+ row.innerHTML='<input required maxlength="80"><input type="number" required min="0" max="999999999" aria-label="金額（新臺幣）"><button type="button">刪除</button>';
+ const [name,amount,remove]=row.children;
+ name.placeholder=id==='funding-income'?'公開暱稱':'開支項目';
+ name.value=item.name;amount.value=item.amount;
+ remove.onclick=()=>{row.remove();fundingTotals();};
+ list.append(row);
+}
+function resetFunding(){
+ fundingRequest++;fundingVersion=null;fundingFields.disabled=true;fundingReload.disabled=false;
+ fundingForm.reset();fundingStatus.textContent='';
+ for(const list of fundingForm.querySelectorAll('.funding-list'))list.replaceChildren();
+ fundingTotals();
+}
+async function fundingSync(save){
+ if(!token||fundingReload.disabled)return;
+ const rows=id=>Array.from(document.getElementById(id).children,r=>({name:r.children[0].value.trim(),amount:Number(r.children[1].value)}));
+ const data=save?{p_revision:fundingVersion,p_opening:Number(fundingForm.elements.opening.value),p_message:fundingForm.elements.message.value.trim(),
+ p_sponsors:rows('funding-income'),p_expenses:rows('funding-cost')}:{};
+ if(save&&(fundingVersion===null||[...data.p_sponsors,...data.p_expenses].some(r=>!r.name))){fundingStatus.textContent='請填寫暱稱與開支項目。';return;}
+ const requestId=++fundingRequest;
+ fundingFields.disabled=fundingReload.disabled=true;
+ fundingStatus.textContent=save?'儲存中…':'讀取中…';
+ try{
+  const f=await rpc(save?'tm_save_funding':'tm_gm_funding',data);
+  if(requestId!==fundingRequest)return;
+  fundingVersion=f.revision;
+  fundingForm.elements.opening.value=f.opening;
+  fundingForm.elements.message.value=f.message;
+  for(const list of fundingForm.querySelectorAll('.funding-list'))list.replaceChildren();
+  f.sponsors.forEach(i=>fundingRow('funding-income',i));
+  f.expenses.forEach(i=>fundingRow('funding-cost',i));
+  fundingTotals();
+  fundingStatus.textContent=(save?'已發布至奇岩村。':'')+(f.changed_at?'更新時間 '+new Date(f.changed_at).toLocaleString('zh-TW'):'尚未發布');
+ }catch(e){
+  if(requestId===fundingRequest)fundingStatus.textContent=e.message==='TM_FUNDING_CONFLICT'?'其他 GM 已更新，請先保留修改內容再重新讀取。':/tm_(gm|save)_funding/.test(e.message)?'公告資料庫尚未部署。':e.message;
+ }finally{if(requestId===fundingRequest){fundingReload.disabled=false;fundingFields.disabled=fundingVersion===null;}}
+}
+fundingForm.oninput=fundingTotals;
+fundingForm.onsubmit=e=>{e.preventDefault();fundingSync(true);};
+fundingDrawer.addEventListener('toggle',()=>{if(fundingDrawer.open&&fundingVersion===null)fundingSync(false);});
+fundingReload.onclick=()=>{if(fundingVersion===null||confirm('重新讀取會捨棄尚未儲存的修改，確定繼續？'))fundingSync(false);};
+for(const btn of fundingForm.querySelectorAll('[data-add]'))btn.onclick=()=>fundingRow(btn.dataset.add);
 function logout() {
+ resetFunding();
  token='';
  onlineRequest++;onlineRefresh.disabled=false;
  for(const drawer of panel.querySelectorAll('.gm-drawer[open]'))drawer.open=false;

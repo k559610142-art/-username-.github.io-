@@ -10,8 +10,10 @@ window.GiranNoticeBoard=(()=>{
  #giran-board:hover{filter:brightness(1.18)}
  #giran-funds{box-sizing:border-box;width:min(490px,94vw);max-height:90dvh;overflow:auto;margin:auto;padding:18px;border:2px solid #b78a48;border-radius:14px;background:linear-gradient(#2a2119,#17130f);color:#f6ebd5;font:17px/1.55 sans-serif;box-shadow:0 8px 40px #0009;overflow-wrap:anywhere}
  #giran-funds::backdrop{background:#08070599}
- #giran-funds header{display:flex;align-items:center;justify-content:space-between;color:#ffd47c;font-size:23px;font-weight:bold}
- #giran-funds button{background:#682718;border:1px solid #edc077;color:#ffe3a6;border-radius:50%;width:38px;height:38px;font:26px/1 sans-serif;cursor:pointer}
+ #giran-funds[open]{display:flex;flex-direction:column;overflow:hidden}
+ #giran-funds .funds-content{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+ #giran-funds .funds-title{display:flex;flex:none;gap:8px;align-items:center;justify-content:space-between;color:#ffd47c;font-size:23px;font-weight:bold}
+ #giran-funds button{background:#682718;border:1px solid #edc077;color:#ffe3a6;border-radius:10px;flex:none;min-width:82px;height:44px;padding:0 10px;font:bold 17px/1 sans-serif;cursor:pointer}
  #giran-funds article{display:grid;grid-template-columns:1fr 1.2fr;gap:12px;margin:16px 0}
  #giran-funds section{border:1px solid #614e35;border-radius:12px;padding:14px;background:#211c15;white-space:pre-line;user-select:text}
  #giran-funds section:first-child{grid-column:1/-1}
@@ -24,15 +26,14 @@ window.GiranNoticeBoard=(()=>{
  board.id='giran-board';board.type='button';board.hidden=true;
  board.innerHTML='<strong>遊戲告示牌</strong><span><i></i><i></i></span>';
  dialog.id='giran-funds';dialog.setAttribute('aria-label','遊戲告示牌');
- dialog.innerHTML='<header>📋 遊戲告示牌<button type="button" aria-label="關閉">×</button></header><article></article><footer></footer>';
+ dialog.innerHTML='<div class="funds-title">📋 遊戲告示牌<button type="button" aria-label="關閉">關閉 ×</button></div><div class="funds-content"><article></article><footer></footer></div>';
  document.querySelector('.game').append(board,dialog);
  for(const el of [board,dialog])for(const type of ['pointerdown','mousedown','touchstart','dblclick','wheel','keydown'])
   el.addEventListener(type,e=>e.stopPropagation());
  dialog.querySelector('button').onclick=()=>dialog.close();
  dialog.onclick=e=>e.stopPropagation();
- board.onclick=e=>{
-  e.stopPropagation();
-  const f=window.ServerFunding||{},cards=dialog.querySelector('article');
+ function render(f){
+  const cards=dialog.querySelector('article');
   cards.replaceChildren();
   function card(label,value){
    const section=document.createElement('section'),title=document.createElement('b');
@@ -44,7 +45,30 @@ window.GiranNoticeBoard=(()=>{
   card('💰 目前遊戲經費',f.balance);
   card('📜 開支',f.expenses?.join('\n'));
   dialog.querySelector('footer').textContent=[f.message,f.updatedAt&&'更新日期 '+f.updatedAt].filter(Boolean).join('\n');
+ }
+ let generation=0,timer;
+ const money=n=>'NT$ '+n.toLocaleString('zh-TW');
+ async function refresh(id){
+  if(id!==generation||!dialog.open||!window.TmCloud?.signedIn||window.TmCloud.offlineOnly)return;
+  try{
+   const f=await window.TmCloud.fundingNotice();
+   if(id!==generation||!dialog.open)return;
+   if(f)render({...f,balance:money(f.balance),expenses:f.expenses.map(r=>r.name+'　'+money(r.amount)),
+    updatedAt:new Date(f.updatedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})});
+   else render(window.ServerFunding);
+  }catch{
+   if(id!==generation||!dialog.open)return;
+   dialog.querySelector('footer').textContent='暫時無法同步，顯示內容可能不是最新資料。';
+  }
+  if(id===generation&&dialog.open)timer=setTimeout(()=>refresh(id),30000);
+ }
+ dialog.onclose=()=>{if(!dialog.open){generation++;clearTimeout(timer);}};
+ board.onclick=e=>{
+  e.stopPropagation();
+  clearTimeout(timer);
+  render(window.ServerFunding||{});
   dialog.showModal();
+  refresh(++generation);
  };
  let last='';
  function draw(view,playing){
