@@ -379,7 +379,8 @@ const ClassBuffs=(()=>{
    const stones=OwnedInventory.items.filter(item=>!item.slot&&item.key==='etcitem:'+skill.material).reduce((sum,item)=>sum+item.count,0);
    if(stones<skill.materialCount)return reject(skill.name+'需要屬性石 ×'+skill.materialCount+'，目前有 '+stones+' 個。');
   }
-  if(!(pay?pay():OwnedInventory.castCost(id===132?{...skill,arrows:3}:skill)))return reject('魔力、體力、箭矢或材料不足。');
+  const spentArrows=id===132?[]:null;
+  if(!(pay?pay():OwnedInventory.castCost(id===132?{...skill,arrows:3}:skill,undefined,spentArrows)))return reject('魔力、體力、箭矢或材料不足。');
   if(!CharacterActions.play('skill'))return false;
   const t=now(),dur=(skill.duration||0)*1000;cooldowns.set(id,t+(skill.reuse||0));
   if(skill.gfx)IslandMonsters.playEffect(skill.gfx,mob?mob.x:worldX,mob?mob.y:worldY,t);
@@ -392,7 +393,17 @@ const ClassBuffs=(()=>{
    if(e.barrier&&window.playerItemState&&!playerItemState.absoluteBarrier){playerItemState.absoluteBarrier=true;barrierSet=true;}
    if(e.gigantic||e.spirit)vitals();
   }
-  if(id===132){const p=PlayerClassStats.read(),max=Math.max(1,p.weapon?.damage[0]||2);for(let i=0;i<3;i++){if(PlayerRangedRules.hits(p,mob)){const hit=Math.max(0,1+Math.floor(Math.random()*max)+p.rangedBonus);IslandMonsters.damage(mob,window.TransformCombat?.physical(hit,mob,true).amount??hit);}else mob.rangedMissUntil=t+650;}window.CombatSound?.playerAttack?.({duration:500});}
+  if(id===132){
+   const p=PlayerClassStats.read(),max=Math.max(1,p.weapon?.damage[0]||2);
+   for(let i=0;i<3&&mob.hp>0;i++){
+    if(!PlayerRangedRules.hits(p,mob)){mob.rangedMissUntil=t+650;continue;}
+    const hit=Math.max(0,1+Math.floor(Math.random()*max)+p.rangedBonus);
+    const physical=window.TransformCombat?.physical(hit,mob,true).amount??hit;
+    const extra=spentArrows[i]?PlayerRangedRules.arrowBonus(spentArrows[i],mob,Math.random,physical):0;
+    IslandMonsters.damage(mob,physical+extra);
+   }
+   window.CombatSound?.playerAttack?.({duration:500});
+  }
   if(id===218){const missing=Math.max(0,maxHp-hp),damage=Math.floor(missing/5);if(damage>0)IslandMonsters.damage(mob,damage);}
   if(id===oil.step)IslandMonsters.playParasol('step',worldX,worldY,t,{follow:'player'});
   if(id===oil.slash||id===oil.counter){

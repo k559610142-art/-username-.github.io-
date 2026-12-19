@@ -267,7 +267,8 @@ const IslandCombat=(()=>{
       refreshCharacter();
     }
     if(!CharacterActions.play('attack',{interruptMovement:interrupt}))return false;
-    if(bow&&!OwnedInventory.consumeArrow()){stop();return false;}
+    const arrowKey=bow&&OwnedInventory.consumeArrow();
+    if(bow&&!arrowKey){stop();return false;}
     const profile=PlayerClassStats.read();
     const weaponMax=Math.max(1,OilParasolRules.isWeapon(profile.weapon)?OilParasolRules.baseDamage(profile.weapon,mob):(profile.weapon?.damage[0]||2));
     const kiringku=profile.weapon?.type==='kiringku';
@@ -287,7 +288,7 @@ const IslandCombat=(()=>{
       const physical=Math.max(1,Math.floor((1+Math.floor(Math.random()*offMax)+profile.meleeBonus+(window.ClassBuffs?.onHit(mob,false)||0))/2));
       offhand={weapon:off,physical,damage:physical+(window.ItemEffects?.elementalHit(off,mob)||0)};
     }
-    pending={mob,damage,landed,bow,offhand,weapon:equippedWeapon,profile,physicalDamage:strike?.amount,weaponStrike:strike?.weaponStrike,at:movementTime()+characterActionState.duration*.4};
+    pending={mob,damage,landed,bow,arrowKey,offhand,weapon:equippedWeapon,profile,physicalDamage:strike?.amount,weaponStrike:strike?.weaponStrike,at:movementTime()+characterActionState.duration*.4};
     return true;
   }
   function handleHuntReturn(point){
@@ -338,7 +339,9 @@ const IslandCombat=(()=>{
         const proc=beforeHp&&(!mob.spawn.resident||mob.spawn.npc.hp>0)
           ? window.TdjSystems?.rollEnchantProc(mob,damage) : null;
         const magic=window.WeaponMagic?.onHit(mob,weapon,physicalDamage,profile)||0;
-        IslandMonsters.damage(mob,damage+magic+(proc?.damage||0),{weaponStrike});
+        const baseDamage=damage+magic+(proc?.damage||0);
+        const arrowDamage=pending.arrowKey?PlayerRangedRules.arrowBonus(pending.arrowKey,mob,Math.random,baseDamage):0;
+        IslandMonsters.damage(mob,baseDamage+arrowDamage,{weaponStrike});
         if(mob.hp<beforeHp)window.ClassBuffs?.rechargeOilShield(weapon?.item,beforeHp-mob.hp);
         if(weaponStrike&&mob.hp<beforeHp){mob.weaponStrike=weaponStrike;mob.weaponStrikeUntil=movementTime()+650;}
         if(proc&&mob.hp<beforeHp)window.TdjSystems.applyEnchantProc(proc);

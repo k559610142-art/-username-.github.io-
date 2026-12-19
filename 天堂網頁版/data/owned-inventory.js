@@ -7,6 +7,7 @@ window.OwnedInventory=(()=>{
  for(const [key,rule] of Object.entries(rules.definitions))if(isEquipmentKey(key))rule.stackable=false;
  function splitLegacyEquipment(rows){
   if(!Array.isArray(rows))return rows;
+  if(INTERFACE_CATALOG.normalizeElementArrows)rows=INTERFACE_CATALOG.normalizeElementArrows(rows);
   const extra=rows.reduce((n,e)=>n+(isEquipmentKey(e?.key)&&Number.isSafeInteger(e.count)&&e.count>1?e.count-1:0),0);
   if(!extra)return rows;
   if(rows.length+extra>warehouseCapacity)return null;
@@ -144,7 +145,7 @@ window.OwnedInventory=(()=>{
   if(--next[index].count===0)next.splice(index,1);
   if(!transact(next,{arrowUid}))return false;
   window.OfflineIdle?.onSupply(key,1);
-  return true;
+  return key;
  }
  function activate(rows=[],storage=[],skills={ids:[],element:''},collected=[]){const error=validate(rows,job,level());if(error)throw Error(error);owner=window.activeCharacterId||'';entries=clone(normalizeEquipment(rows));collection=[...new Set((Array.isArray(collected)?collected:[]).filter(key=>['weapon','armor'].includes(catalog.get(key)?.kind)||window.MonsterPetCollars?.byKey.has(key)))];warehouse=clone(normalizeEquipment(storage));skillState=DBGameRules.automaticSkills(job,level(),clone(skills));cooldowns.clear();CharacterActions.reset(visualMode(entries));sync()}
  function learnSkill(uid,skill){
@@ -176,7 +177,7 @@ window.OwnedInventory=(()=>{
   const books=playerSkillData.books,elemental=new Set(Object.values(books).filter(b=>b.element).map(b=>b.skill));
   return transact(next,{skills:{...skillState,element:'',ids:skillState.ids.filter(id=>!elemental.has(id)),resets:(skillState.resets||0)+(useCandle?0:1)}});
  }
- function castCost(skill,nextHp){
+ function castCost(skill,nextHp,spentArrows){
   const next=clone(entries);
   if(skill.enchantUid){const row=next.find(e=>e.uid===skill.enchantUid&&e.slot==='weapon'&&e.key.startsWith('weapon:'));if(!row||(row.enchant||0)>=6)return false;row.enchant=(row.enchant||0)+1;}
   const arrows=[];
@@ -196,7 +197,10 @@ window.OwnedInventory=(()=>{
    if(remaining)return false;
   }
   if(!transact(next,{hp:nextHp??hp-skill.hp,mp:mp-mpCost}))return false;
-  for(const [key,count] of arrows)window.OfflineIdle?.onSupply(key,count);
+  for(const [key,count] of arrows){
+   window.OfflineIdle?.onSupply(key,count);
+   if(spentArrows)for(let i=0;i<count;i++)spentArrows.push(key);
+  }
   return true;
  }
  // unid：怪物掉落的祝福／詛咒物品先未鑑定（blessed-item-names.js 給 baseName；item-identify.js 鑑定）

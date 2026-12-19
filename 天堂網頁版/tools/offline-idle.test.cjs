@@ -243,3 +243,19 @@ test('同種寵物用個體編號各自計算冷卻，離線最多三隻且不�
  assert.deepEqual(earned,[[45034,120],[-145034,100],[-245034,80]]);
  assert.equal(f.granted.length,1);
 });
+
+test('離線沿用線上實績，換箭及自動補給只修正不死系傷害差額',async()=>{
+ for(const [start,stock,buy,expected] of [[0,40743,40743,10],[12.5,40746,40746,10],[0,40746,40746,15],[12.5,40743,40743,5],[0,40743,40746,12]]){
+  const f=fixture({mapId:0,ms:300000,kills:10,npcs:{45549:{count:10,exp:1,arrowHits:40,arrowMeanSum:start*40,arrowHp:1000,arrowKills:10}},supplies:{['etcitem:'+stock]:40},autoBuy:['etcitem:'+buy]},{offlineMinutes:5});
+  const c=f.c;
+  vm.runInContext(read('player-ranged-rules.js'),c);
+  for(const id of [40743,40746]){
+   c.INTERFACE_CATALOG.items.push({kind:'etcitem',id,type:'arrow'});
+   c.ITEM_USE_RULES.definitions['etcitem:'+id]={stackable:true};
+  }
+  c.OwnedInventory.items=[{uid:'arrows',key:'etcitem:'+stock,count:20},{uid:'gold',key:'etcitem:40308',count:100}];
+  c.AssistSystem={offlineRestock:()=>[{key:'etcitem:'+buy,name:'箭',count:20,cost:10}]};
+  await f.claim();
+  assert.equal(f.rolled.length,expected);
+ }
+});

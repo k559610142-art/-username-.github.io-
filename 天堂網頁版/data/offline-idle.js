@@ -32,9 +32,15 @@ const OfflineIdle=(()=>{
   const cutoff=now-QUALIFY_MS;
   while(current.events.length&&current.events[0].at<=cutoff)current.events.shift();
   const npcs={};
-  for(const {id,exp,level,daily} of current.events){
+  for(const {id,exp,level,daily,arrows} of current.events){
    const entry=npcs[id]??={count:0,exp,dailyCount:0};
    entry.count++;
+   if(arrows){
+    entry.arrowHits=(entry.arrowHits||0)+arrows.hits;
+    entry.arrowMeanSum=(entry.arrowMeanSum||0)+arrows.sum;
+    entry.arrowHp=(entry.arrowHp||0)+arrows.hp;
+    entry.arrowKills=(entry.arrowKills||0)+1;
+   }
    if(daily)entry.dailyCount++;
    if(current.mapId===303&&Number.isInteger(level)&&level>=6&&level<=70){
     entry.levels??={};
@@ -58,10 +64,23 @@ const OfflineIdle=(()=>{
   }
  }
  // 擊殺紀錄（player-progression.js award 成功後呼叫）
+ function onArrowHit(mob,mean,baseDamage){
+  if(!streak||!auto()||mapId()!==streak.mapId||!(mob.spawn.npc.hp>0))return;
+  const targets=streak.arrowTargets??=new WeakMap();
+  let stats=targets.get(mob);
+  if(!stats||mob.hp===mob.spawn.npc.hp){
+   stats={hits:0,sum:0,base:0,hp:mob.spawn.npc.hp};
+   targets.set(mob,stats);
+  }
+  stats.hits++;stats.sum+=mean;stats.base+=Math.max(1,baseDamage);
+  stats.hp=Math.max(stats.hp,stats.base+stats.sum);
+ }
  function onKill(mob){
   if(!streak||!auto()||mapId()!==streak.mapId)return;
   const {npcId:id,npc}=mob.spawn;
-  streak.events.push({at:performance.now(),id,exp:npc.exp||0,level:npc.level,daily:window.DailyQuests?.countsAsKill(mob.spawn)});
+  const arrows=streak.arrowTargets?.get(mob);
+  streak.arrowTargets?.delete(mob);
+  streak.events.push({at:performance.now(),id,arrows,exp:npc.exp||0,level:npc.level,daily:window.DailyQuests?.countsAsKill(mob.spawn)});
  }
  async function beat(force=false){
   if(pending||beating||!streak||(!cloud()&&!streak.qualified))return;
@@ -138,7 +157,7 @@ const OfflineIdle=(()=>{
  function dailySampleCount(record){
   let count=0;
   for(const [id,entry] of Object.entries(record.npcs||{})){
-   if(Number.isInteger(entry.dailyCount)&&entry.dailyCount>=0&&entry.dailyCount<=entry.count){
+   if(Number.isFinite(entry.dailyCount)&&entry.dailyCount>=0&&entry.dailyCount<=entry.count){
     count+=entry.dailyCount;
     continue;
    }
@@ -208,12 +227,20 @@ const OfflineIdle=(()=>{
   const shortage=huntingMs===ms?'':huntingMs<stockedMs?'天幣不足以購買補給':
    required.filter(({count,available,offer})=>!offer&&Math.floor(available*duration/count)===stockedMs)
     .map(({name})=>name).join('、')+'不足';
-  for(const {inventory,count,available} of supplies.values()){
-   let remaining=Math.min(available,Math.floor(count*huntingMs/duration+1e-8));
+  let arrowCount=0,arrowSum=0;
+  function addArrows(key,n){
+   arrowCount+=n;
+   arrowSum+=n*(window.PlayerRangedRules?.arrowMean(key)||0);
+  }
+  for(const [group,{inventory,count,available,offer}] of supplies){
+   const used=Math.floor(count*huntingMs/duration+1e-8);
+   if(group==='arrow'&&offer&&used>available)addArrows(offer.key,used-available);
+   let remaining=Math.min(available,used);
    for(const row of inventory){
     if(!remaining)break;
     if(!row.available)continue;
     const amount=Math.min(remaining,row.available);use(row,amount);remaining-=amount;
+    if(group==='arrow')addArrows(row.key,amount);
    }
   }
   const left=Math.min(MAX_MS,Math.max(0,Number(record.potion?.left)||0));
@@ -234,12 +261,31 @@ const OfflineIdle=(()=>{
    expRate:latest.potion.rate,expIcon:latest.row.item?.icon||''}:undefined;
   const consume=[...spent].map(([uid,count])=>({uid,count}));
   const names=consume.map(({uid,count})=>({name:rows.find(row=>row.uid===uid).item?.name||uid,count}));
-  return {huntingMs,segments,consume,names,potionBuffs,restock,shortage};
+  return {huntingMs,segments,consume,names,potionBuffs,restock,shortage,arrowMean:arrowCount?arrowSum/arrowCount:null};
+ }
+ // The sample already includes online arrow damage. Only model the difference
+ // when arrows consumed from the bag or restock have a different average bonus.
+ function adjustArrowSample(record,mean){
+  if(mean==null)return record;
+  const npcs={...record.npcs};
+  let kills=record.kills;
+  for(const [id,n] of Object.entries(npcs)){
+   if(!(n.arrowHp>0&&n.arrowKills>0&&n.arrowKills<=n.count&&n.arrowHits>=n.arrowKills))continue;
+   const delta=(mean*n.arrowHits-n.arrowMeanSum)/n.arrowHp;
+   if(!Number.isFinite(delta)||!delta)continue;
+   // A hit cannot kill more than one target. Leave unrelated kills unchanged.
+   const changed=Math.min(n.arrowHits,n.arrowKills*Math.max(0,1+delta));
+   const count=n.count-n.arrowKills+changed;
+   npcs[id]={...n,count,dailyCount:n.dailyCount*count/n.count};
+   kills+=count-n.count;
+  }
+  return {...record,kills,npcs};
  }
  function simulate(record,ms){
   const duration=sampleDuration(record);
   const supplies=duration>0?suppliesFor(record,ms,duration):{huntingMs:0,segments:[],consume:[],names:[]};
   const {huntingMs,segments}=supplies;
+  record=adjustArrowSample(record,supplies.arrowMean);
   const kills=duration>0?Math.floor(record.kills*huntingMs/duration):0;
   const dailyKills=duration>0?Math.min(kills,Math.floor(dailySampleCount(record)*huntingMs/duration)):0;
   const pool=Object.entries(record.npcs||{}).filter(([,n])=>n.count>0).map(([id,n])=>({count:n.count,mob:offlineMonster(record,+id,n)})),total=pool.reduce((s,n)=>s+n.count,0);
@@ -405,7 +451,7 @@ const OfflineIdle=(()=>{
  setInterval(tick,1000);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)beat(true);else if(window.gameFlowState==='playing'&&streak?.qualified)claim(window.activeCharacterId,true)});
  window.addEventListener('pagehide',()=>beat(true));
- return {onKill,onSupply,serverTime,get grantingReceipt(){return grantingReceipt;},get record(){return load()},get streak(){
+ return {onKill,onArrowHit,onSupply,serverTime,get grantingReceipt(){return grantingReceipt;},get record(){return load()},get streak(){
   return streak&&{...sample(streak),mapId:streak.mapId,name:streak.name,qualified:streak.qualified,elapsed:performance.now()-streak.start};
  }};
 })();window.OfflineIdle=OfflineIdle;

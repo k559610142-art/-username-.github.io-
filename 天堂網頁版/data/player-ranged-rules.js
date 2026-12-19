@@ -17,5 +17,18 @@ window.PlayerRangedRules=(()=>{
  function meleeHits(profile,mob,rng=Math.random){return Math.floor(rng()*20)+1>20-meleeChance(profile,mob)/5;}
  function chance(profile,mob){const n=window.ClassBuffs?.targetNpc?.(mob)||mob?.spawn?.npc||{};return clamp((Number(profile.level)+Number(profile.rangedHitBonus||0)+10+Number(n.ac||0)-avoidance(n.er??n.raw?.er,'ignoreEr'))*5+(window.activeTransformCard?.specialBonuses?.accuracy||0),5,95);}
  function hits(profile,mob,rng=Math.random){return Math.floor(rng()*20)+1>20-chance(profile,mob)/5;}
- return {dexBonus,hitBonus,chance,hits,meleeHitBonus,meleeChance,meleeHits};
+ const arrowMin=new Map([[40744,1],[40746,5],[40747,5],[40748,10],[84077,5],[84078,5],[84079,5],[84080,5]]
+  .map(([id,min])=>['etcitem:'+id,min]));
+ function arrowMean(key){
+  const min=arrowMin.get(key);
+  return min?(min+20)/2:0;
+ }
+ function arrowBonus(key,mob,rng=Math.random,baseDamage=0){
+  const spawn=mob?.spawn,npc=spawn?.npc;
+  if(!key||!mob.hp||spawn?.bot||spawn?.resident||![1,3].includes(npc?.raw?.undead??npc?.undead))return 0;
+  const min=arrowMin.get(key);
+  window.OfflineIdle?.onArrowHit?.(mob,arrowMean(key),baseDamage);
+  return min?min+Math.floor(rng()*(21-min)):0;
+ }
+ return {arrowBonus,arrowMean,dexBonus,hitBonus,chance,hits,meleeHitBonus,meleeChance,meleeHits};
 })();
