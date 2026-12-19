@@ -139,3 +139,6 @@
 @media (orientation:portrait) and (max-width:600px), (orientation:landscape) and (max-height:500px){
  .character-choice img.entry-selection-art{object-fit:cover}
 }
+
+#selection-screen .selected-attributes{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px}
+#entry-elixirs{margin-left:auto;white-space:nowrap;color:#f5dfa3;font-variant-numeric:tabular-nums}
