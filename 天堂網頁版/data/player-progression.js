@@ -56,6 +56,7 @@ const PlayerProgression = (() => {
   function dropGroups(mob){
     const native=drops[mob.spawn.npcId]||[];
     const regional=DBGameRules.extraDrops(mob);
+    if(mob.spawn.adenPair)return AdenCastleBosses.drops(mob.spawn,native,regional);
     const map=mob.spawn.mapId??window.activeMapId??0;
     // Dream Island's regional gold is a fallback for monsters without a native gold drop.
     const hasNativeGold=map===303&&native.some(drop=>drop.id===40308&&drop.chance>0&&Math.max(drop.min,drop.max)>0);

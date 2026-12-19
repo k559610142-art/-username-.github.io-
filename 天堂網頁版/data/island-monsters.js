@@ -108,14 +108,16 @@ const IslandMonsters = (() => {
       rest:500+random()*2200,phase:random()*1800,step:null,pack};
     mob.lastRegen=movementTime();mobs.push(mob);
     IslandNpcAi.reset(mob);
-    if(spawn.boss){const left=bossTimer(spawn)-Date.now();if(left>0){mob.hp=0;mob.respawnAt=movementTime()+left;mob.death=null;}}
+    if(spawn.adenPair)AdenCastleBosses.restore(mob,bossTimer(spawn),Date.now(),movementTime());
+    else if(spawn.boss){const left=bossTimer(spawn)-Date.now();if(left>0){mob.hp=0;mob.respawnAt=movementTime()+left;mob.death=null;}}
     return mob;
   }
   // 2026-11-22 BOSS（spawnlist_boss，spawn.boss）：死亡時間存 localStorage，重新整理或重進遊戲不會提早重生。
   const BOSS_KEY='lineage-web-boss-respawn-v1';
   function bossTimers(){try{return JSON.parse(localStorage.getItem(BOSS_KEY)||'{}')||{};}catch{return {};}}
-  function bossTimer(spawn){return Number(bossTimers()[(spawn.mapId||0)+':'+spawn.spawnId])||0;}
-  function saveBossTimer(spawn,until){try{const all=bossTimers(),now=Date.now();for(const k of Object.keys(all))if(all[k]<=now)delete all[k];all[(spawn.mapId||0)+':'+spawn.spawnId]=until;localStorage.setItem(BOSS_KEY,JSON.stringify(all));}catch{}}
+  function timerKey(spawn){return (spawn.mapId||0)+':'+(spawn.adenPair||spawn.spawnId);}
+  function bossTimer(spawn){return bossTimers()[timerKey(spawn)]||0;}
+  function saveBossTimer(spawn,until){try{const all=bossTimers(),now=Date.now();for(const k of Object.keys(all))if(all[k]<=now)delete all[k];all[timerKey(spawn)]=until;localStorage.setItem(BOSS_KEY,JSON.stringify(all));}catch{}}
   // Temporary BOSS reinforcements never respawn, grant loot or leave usable corpses.
   const minionLooks={105037:1321,45199:1039,99083:2972,200165:146,56305:1762,107037:2975,45290:3415};
   function summonMinions(parent,k,now){
@@ -337,10 +339,15 @@ const IslandMonsters = (() => {
     candList=mobs.filter(m=>(m.spawn.mapId||0)===map&&(m.spawn.bot&&m.fp?.hidden||near(m.x,m.y)||near(m.homeX,m.homeY)||m.step&&near(m.step.x,m.step.y)));
     return candList;
   }
+  function respawnMob(mob){
+    mob.hp=mob.spawn.npc.hp;mob.x=mob.homeX;mob.y=mob.homeY;
+    IslandNpcAi.reset(mob);mob.reward=null;mob.death=null;
+  }
   function draw(view,now){
     ensurePopulation();pruneMinions(now);
     const playing=window.gameFlowState==='playing'&&sceneStarted;
     surface.hidden=!playing;
+    window.GiranNoticeBoard?.draw(view,playing);
     hitboxes=[];
     stallMarkers=[];
     IslandNpcAi.playerActive();
@@ -363,8 +370,8 @@ const IslandMonsters = (() => {
           if(mob.death&&now<mob.death.until){const [px,py]=project(mob.death.x,mob.death.y);visible.push([mob,px*view.zoom+view.ox,py*view.zoom+view.oy,0]);}
           continue;
         }
-        mob.hp=mob.spawn.npc.hp;mob.x=mob.homeX;mob.y=mob.homeY;
-        IslandNpcAi.reset(mob);mob.reward=null;mob.death=null;
+        if(mob.spawn.adenPair)AdenCastleBosses.revive(mobs,respawnMob);
+        else respawnMob(mob);
       }
       const nearby=Math.max(Math.abs(worldX-mob.x),Math.abs(worldY-mob.y))<=22;
       if(nearby)advance(mob,now);
@@ -635,7 +642,8 @@ const IslandMonsters = (() => {
     const minimum=monsterRespawnMinimum(mob.spawn.mapId)*1000;
     mob.respawnAt=Math.max(respawnAt??at+1000*(Math.min(min,max)+Math.random()*Math.abs(max-min)),at+minimum,at+duration+1500);
     mob.death=frames?{start:at,end:at+duration,until:Math.min(mob.respawnAt,at+duration+12000),x,y}:null;
-    if(mob.spawn.boss)saveBossTimer(mob.spawn,Date.now()+(mob.respawnAt-at));
+    if(mob.spawn.adenPair)saveBossTimer(mob.spawn,AdenCastleBosses.defeated(mob,mobs,Date.now(),at));
+    else if(mob.spawn.boss)saveBossTimer(mob.spawn,Date.now()+(mob.respawnAt-at));
     if(frames)for(const frame of frames)loadSheet(frame[0]);
     mob.hp=0;mob.step=null;mob.action=null;mob.windup=null;if(selected===mob)selected=null;
   }
@@ -667,7 +675,7 @@ const IslandMonsters = (() => {
     IslandNpcAi.playerActive();
     for(const mob of mobs){
       if((mob.spawn.mapId||0)!==(window.activeMapId||0))continue;
-      if(!mob.hp){if(mob.spawn.ally||now<mob.respawnAt)continue;mob.spawn=rollDreamIslandLevel(mob.spawn);mob.hp=mob.spawn.npc.hp;mob.x=mob.homeX;mob.y=mob.homeY;IslandNpcAi.reset(mob);mob.reward=null;mob.death=null;}
+      if(!mob.hp){if(mob.spawn.ally||now<mob.respawnAt)continue;if(mob.spawn.adenPair)AdenCastleBosses.revive(mobs,respawnMob);else{mob.spawn=rollDreamIslandLevel(mob.spawn);respawnMob(mob);}}
       if(Math.max(Math.abs(worldX-mob.x),Math.abs(worldY-mob.y))<=Math.max(22,window.IslandCombat?.autoRange||22))advance(mob,now);
     }
     BossNotices.update(mobs,now,true);
