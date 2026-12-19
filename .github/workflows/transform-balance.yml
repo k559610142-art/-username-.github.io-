@@ -1,0 +1,26 @@
+name: Transform balance
+on:
+  push:
+    paths:
+      - '天堂網頁版/data/**'
+      - '天堂網頁版/index.html'
+      - '天堂網頁版/tools/transform*.test.cjs'
+      - '.github/workflows/transform-balance.yml'
+  pull_request:
+    paths:
+      - '天堂網頁版/**'
+      - '.github/workflows/transform-balance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check transform tiers and combat bonuses
+        working-directory: 天堂網頁版
+        run: node --test tools/transform-rarity.test.cjs tools/transform-tier-bonuses.test.cjs

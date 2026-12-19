@@ -212,7 +212,7 @@ const DBGameRules = (() => {
   }
   function xpMultiplier(level){
     const row=rows('mapids_exp').find(r=>r.mapid===(window.activeMapId||0)&&level>=r.min&&level<=r.max);
-    const poly=rows('system_poly_orginal').find(r=>r.gfxId===window.activeTransformCard?.p?.gfx);
+    const poly=window.activeTransformCard?.combatBonuses??rows('system_poly_orginal').find(r=>r.gfxId===window.activeTransformCard?.p?.gfx);
     const gear=(window.OwnedInventory?.items||[]).filter(i=>i.slot).reduce((n,i)=>n+(+i.item.sourceRules?.exp_point||0),0);
     return (row?.exp||1)*(1+(+poly?.addExp||0)/100+gear/100);
   }
@@ -381,7 +381,7 @@ const DBGameRules = (() => {
       const matchingWeapon=e.slot==='weapon'&&ranged===['bow','singlebow'].includes(e.item.type);
       return sum+modifiers.damage+(matchingWeapon?(e.enchant||0):0);
     },0);
-    const poly=rows('system_poly_orginal').find(r=>r.gfxId===window.activeTransformCard?.p?.gfx);
+    const poly=window.activeTransformCard?.combatBonuses??rows('system_poly_orginal').find(r=>r.gfxId===window.activeTransformCard?.p?.gfx);
     return extra+(window.SoulRings?.bonuses()[ranged?'ranged':'melee']||0)+(ranged?set.bow_modifier_dmg||0:set.modifier_dmg||0)+(ranged?poly?.addBowDmg||0:poly?.addDmg||0)+(window.ClassBuffs?.damageBonus(ranged)||0);
   }
   function weaponSkillChance(skill,enchant=0){
@@ -412,7 +412,7 @@ const DBGameRules = (() => {
   function syncVitals(){
     if(OwnedInventory.owner!==window.activeCharacterId||!window.activeVitalGrowth)return;
     const equipped=OwnedInventory.items.filter(e=>e.slot),sets=EquipmentSets.read(equipped);
-    const poly=rows('system_poly_orginal').find(r=>r.gfxId===window.activeTransformCard?.p?.gfx);
+    const poly=window.activeTransformCard?.combatBonuses??rows('system_poly_orginal').find(r=>r.gfxId===window.activeTransformCard?.p?.gfx);
     maxHp=Math.max(1,(window.SoulRings?.bonuses().hp||0)+activeVitalGrowth.maxHp+(sets.hp||0)+equipped.reduce((s,e)=>s+(e.item.bonuses.hp||0),0)+(poly?.addMaxHP||0)+(window.ClassBuffs?.maxHp()||0));
     maxMp=Math.max(0,(window.SoulRings?.bonuses().mp||0)+activeVitalGrowth.maxMp+(sets.mp||0)+equipped.reduce((s,e)=>s+(e.item.bonuses.mp||0),0)+(poly?.addMaxMP||0)+(window.ClassBuffs?.maxMp()||0));
     hp=Math.min(hp,maxHp);mp=Math.min(mp,maxMp);

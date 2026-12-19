@@ -392,7 +392,7 @@ const ClassBuffs=(()=>{
    if(e.barrier&&window.playerItemState&&!playerItemState.absoluteBarrier){playerItemState.absoluteBarrier=true;barrierSet=true;}
    if(e.gigantic||e.spirit)vitals();
   }
-  if(id===132){const p=PlayerClassStats.read(),max=Math.max(1,p.weapon?.damage[0]||2);for(let i=0;i<3;i++){if(PlayerRangedRules.hits(p,mob))IslandMonsters.damage(mob,Math.max(0,1+Math.floor(Math.random()*max)+p.rangedBonus));else mob.rangedMissUntil=t+650;}window.CombatSound?.playerAttack?.({duration:500});}
+  if(id===132){const p=PlayerClassStats.read(),max=Math.max(1,p.weapon?.damage[0]||2);for(let i=0;i<3;i++){if(PlayerRangedRules.hits(p,mob)){const hit=Math.max(0,1+Math.floor(Math.random()*max)+p.rangedBonus);IslandMonsters.damage(mob,window.TransformCombat?.physical(hit,mob,true).amount??hit);}else mob.rangedMissUntil=t+650;}window.CombatSound?.playerAttack?.({duration:500});}
   if(id===218){const missing=Math.max(0,maxHp-hp),damage=Math.floor(missing/5);if(damage>0)IslandMonsters.damage(mob,damage);}
   if(id===oil.step)IslandMonsters.playParasol('step',worldX,worldY,t,{follow:'player'});
   if(id===oil.slash||id===oil.counter){
@@ -539,7 +539,7 @@ const ClassBuffs=(()=>{
     const result=PlayerAbilityRules.magicAmount({...sk(c.id),id:c.id,attr:c.id===210?1:2},m,{raw:c.dmg});if(!result.hit)m.rangedMissUntil=t+650;if(result.critical)m.magicCriticalUntil=t+650;if(result.amount>0)IslandMonsters.damage(m,result.amount);}}
 
   cubes=cubes.filter(c=>t<c.until);
-  for(const h of dots)if(t>=h.next&&t<h.until&&h.mob.hp){h.next+=h.every;IslandMonsters.damage(h.mob,h.dmg);}
+  for(const h of dots)if(t>=h.next&&t<h.until&&h.mob.hp){h.next+=h.every;IslandMonsters.damage(h.mob,window.TransformCombat?.statusDamage(h.dmg)??h.dmg);}
   dots=dots.filter(h=>t<h.until&&h.mob.hp);
   const ids=[...buffs.keys()].filter(on);const key=ids.join(',');
   if(key!==barKey){barKey=key;bar.replaceChildren(...ids.map(id=>{const img=document.createElement('img');img.alt=img.title=sk(id).name;img.dataset.buffDescription=detailDescription(id);img.src=interfaceCatalog.skills.find(s=>s.id===id)?.icon||'';return img;}));}

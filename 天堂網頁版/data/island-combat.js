@@ -246,7 +246,9 @@ const IslandCombat=(()=>{
     const boostedPhysical=(meleeElf&&buffs?.active?.(171))||(job==='黑妖'&&!bow&&buffs?.active?.(102));
     if(boostedPhysical&&Math.random()<.33)amount=Math.floor(amount*1.5);
     if(job==='黑妖'&&!bow&&buffs?.active?.(105)&&Math.random()<.2)amount*=2;
-    return {amount,weaponStrike:proc?(type==='claw'?'爆擊':'雙擊'):null};
+    const hit=window.TransformCombat?.physical(amount,mob,bow);
+    if(hit?.critical)return {amount:hit.amount,weaponStrike:'爆擊'};
+    return {amount:hit?.amount??amount,weaponStrike:proc?(type==='claw'?'爆擊':'雙擊'):null};
   }
   function hit(mob,interrupt=false){
     if(mob?.spawn.bot&&!window.FakePlayers?.canAttack(mob)){stop();return false;}

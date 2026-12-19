@@ -439,8 +439,9 @@ const FakePlayers=(()=>{
    if(reach>1)shoot(mob,{x:worldX,y:worldY},now+dur*.45,f.look.weapon);
    const attackMap=window.activeMapId||0,attackOwner=window.activeCharacterId;
    setTimeout(()=>{if(!f.pk||f.retreatUntil||CharacterActions.dead||!canFight(mob)||(window.activeMapId||0)!==attackMap||window.activeCharacterId!==attackOwner||dist(mob.x,mob.y,worldX,worldY)>reach||!IslandCombat.clearShot(mob.x,mob.y,worldX,worldY))return;
-    const ac=typeof previewArmorClass==='function'?Number(previewArmorClass())||10:10,plv=window.activeCharacterLevel||1;
-    if(Math.random()<clamp(.6+(lv-plv)*.02+(ac-10)*.025,.1,.95)){const n=window.ClassBuffs?.targetNpc?.(mob)||mob.spawn.npc,delta=(n.dmgup||0)-(mob.spawn.npc.dmgup||0)+Math.floor(((n.str||0)-(mob.spawn.npc.str||0))/2),raw=Math.max(0,ri(3,9)+Math.floor(lv*.6)+4+delta),dealt=window.ClassBuffs?.onHurt?.(mob,raw,null)??raw;if(dealt>0){
+    const bonuses=window.activeTransformCard?.specialBonuses;
+    const ac=(typeof previewArmorClass==='function'?Number(previewArmorClass())||10:10)-(bonuses?.pkAc||0),plv=window.activeCharacterLevel||1;
+    if(Math.random()<clamp(.6+(lv-plv)*.02+(ac-10)*.025,.1,.95)){const n=window.ClassBuffs?.targetNpc?.(mob)||mob.spawn.npc,delta=(n.dmgup||0)-(mob.spawn.npc.dmgup||0)+Math.floor(((n.str||0)-(mob.spawn.npc.str||0))/2),raw=Math.max(0,ri(3,9)+Math.floor(lv*.6)+4+delta-(bonuses?.pkReduction||0)-(bonuses?.reduction_dmg||0)),dealt=window.ClassBuffs?.onHurt?.(mob,raw,null)??raw;if(dealt>0){
       CharacterActions.damage(dealt,{animate:!movementAnimating()&&!navigationPath.length});
       IslandCombat.retaliateAgainst(mob);
      }
