@@ -126,7 +126,7 @@ async function build() {
     const lineageOut = path.join(OUT, '天堂網頁版');
     const lineageHtml = read('天堂網頁版/index.html');
     const lineageGmHtml = read('天堂網頁版/gm.html');
-    copyStatic(lineageSrc, lineageOut, ['gm.html', 'manifest.webmanifest', 'mobile.css', 'rpg-hud.css', 'asset-storage-sw.js'], ['downloads']);
+    copyStatic(lineageSrc, lineageOut, ['gm.html', 'manifest.webmanifest', 'mobile.css', 'rpg-hud.css', 'asset-storage-sw.js', 'asset-versions.js'], ['downloads']);
     fs.writeFileSync(path.join(lineageOut, 'index.html'), read('天堂網頁版/asset-storage-entry.html'));
     fs.writeFileSync(path.join(lineageOut, 'game.html'), lineageHtml);
 

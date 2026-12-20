@@ -15,7 +15,11 @@ function objectKey(pathname){
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 
-importScripts('./asset-versions.js');
+// Keep login available while a Pages rollout is propagating.
+self.TM_ASSET_VERSIONS={};
+try{importScripts('./asset-versions.js');}catch(error){
+ console.warn('素材版本清單暫時無法載入，改用短效快取。',error.message);
+}
 
 const prefix='tm-public:'+assetRoot.pathname+':';
 const pending=new Map(), reports=new Map();
