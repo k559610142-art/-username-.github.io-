@@ -85,6 +85,13 @@ const Mercenary=(()=>{
   }
   render();
  }
+ function registrationHint(parent,button){
+  const error=R.registrationError(window.activeCharacterLevel,window.OwnedInventory?.items);
+  button.disabled=busy||!!error;
+  parent.append(el('p','merc-meta','須達 40 等並裝備主手武器。每天台灣時間 05:00 登記到期，須重新登記。已成立的合約不受影響。'));
+  if(error)parent.append(el('p','merc-meta',error));
+  parent.append(button);
+ }
  function captureSnapshot(){
   const {level,meleeBonus,meleeHitBonus,rangedBonus,rangedHitBonus}=PlayerClassStats.read();
   const equipment=OwnedInventory.snapshot.filter(row=>row.slot).map(
@@ -191,9 +198,7 @@ const Mercenary=(()=>{
    }
    const save=button(cloudBoard.mine?'更新登記資料':'登記目前角色',()=>cloudAction(
     ()=>window.TmCloud.registerMerc(captureSnapshot),'已儲存登記當下的角色資料。'));
-   save.disabled=busy||(window.activeCharacterLevel||1)<R.registrationLevel;
-   if(!cloudBoard.mine)body.append(el('p','merc-meta','30 等以上可登記傭兵'));
-   body.append(save);
+   registrationHint(body,save);
    return;
   }
   const card=el('article','dc-product merc-card'),hours=el('select','merc-select'),cost=el('p','merc-cost');
@@ -401,7 +406,7 @@ const Mercenary=(()=>{
    const combat={ac:NativeCombatRules.armorClass(),meleeBonus,meleeHitBonus,rangedBonus,rangedHitBonus};
    run('/api/merc/register',{price:p,combat},'已上傳目前角色資料到傭兵公告板。',true);
   });
-  up.disabled=busy||(window.activeCharacterLevel||1)<R.registrationLevel;box.append(el('p','merc-meta','30 等以上可登記傭兵'),up);
+  registrationHint(box,up);
   if(mine){const off=button('撤下傭兵',()=>run('/api/merc/withdraw',{},'已從公告板撤下。',true));off.disabled=busy||!!mine.busyUntil;box.append(off);}
   body.append(box);
  }

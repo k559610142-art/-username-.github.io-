@@ -16,8 +16,19 @@ test('傭兵登記、雇用付費、公會抽成、點數發放、合約與點�
   const merc=await user('merc',40,0),boss=await user('boss',20,50);
   const combat={ac:-24,meleeBonus:17,meleeHitBonus:12,rangedBonus:3,rangedHitBonus:2};
   const sword={uid:'sword',key:'weapon:1',slot:'weapon',count:1,enchant:4,weaponBlessing:'blessed'};
-  patch(merc,c=>{c.inventory=[sword];c.maxHp=321;c.maxMp=87;});
+  const register=()=>api('/api/merc/register',{characterId:'merc',price:10,combat},merc.cookie);
+  for(const [level,item] of [[39,sword],[40,{...sword,slot:null}],[40,{...sword,weaponBlessing:'damaged'}]]){
+   patch(merc,c=>{c.level=level;c.inventory=[item];});
+   assert.equal((await register()).status,403);
+  }
+  patch(merc,c=>{c.level=40;c.inventory=[sword];c.maxHp=321;c.maxMp=87;});
   let r=await api('/api/merc/register',{characterId:'merc',price:10,combat},merc.cookie);assert.equal(r.status,200);
+  db.prepare('UPDATE mercenaries SET updated=? WHERE character_id=?').run(Date.now()-86400000,'merc');
+  assert.equal((await api('/api/merc/board',{characterId:'merc'},merc.cookie)).data.mine,null);
+  assert.equal((await api('/api/merc/board',{characterId:'boss'},boss.cookie)).data.board.length,0);
+  assert.equal((await api('/api/merc/hire',{characterId:'boss',mercId:'merc',hours:1,mode:'follow'},boss.cookie)).status,409);
+  assert.equal(char(boss).diamonds,50);
+  assert.equal((await register()).status,200);
   patch(merc,c=>{c.inventory=[];c.maxHp=400;c.maxMp=100;c.level=41;});
   r=await api('/api/merc/board',{characterId:'boss'},boss.cookie);assert.equal(r.data.board.length,1);assert.equal(r.data.board[0].name,'merc');assert.equal(r.data.board[0].level,40);
   r=await api('/api/merc/board',{characterId:'merc'},merc.cookie);assert.equal(r.data.board.length,0,'自己的傭兵不出現在公告板');assert.equal(r.data.mine.price,10);
@@ -94,4 +105,9 @@ test('免費接取以臺灣時間清晨五點分日',()=>{
  const date=offset=>Date.parse('2026-12-07T'+offset+'+08:00');
  assert.equal(MERC.missionDay(date('04:59:59')),'2026-12-06');
  assert.equal(MERC.missionDay(date('05:00:00')),'2026-12-07');
+});
+
+test('台灣時間 05:00 起重新登記',()=>{
+ assert.equal(MERC.missionDay(Date.parse('2026-12-20T04:59:59+08:00')),'2026-12-19');
+ assert.equal(MERC.missionDay(Date.parse('2026-12-20T05:00:00+08:00')),'2026-12-20');
 });

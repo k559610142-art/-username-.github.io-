@@ -963,6 +963,8 @@ const TmCloud=(()=>{
  }
  function getMyMercRegistration(){return cloudMercRpc('tm_get_my_merc_registration');}
  async function registerMerc(captureSnapshot){
+  const error=window.MERCENARY_RULES.registrationError(window.activeCharacterLevel,window.OwnedInventory?.items);
+  if(error)throw Error(error);
   const account=accountKey(),id=window.activeCharacterId;
   linkedSkills.add(account+':'+id);
   if(!saveActiveCharacter())throw Error('請先同步角色與裝備。');
@@ -971,7 +973,7 @@ const TmCloud=(()=>{
   try{
    await cloudMercRpc('tm_register_paid_merc',{p_hourly_price:1,p_snapshot:captureSnapshot()});
   }catch(error){
-   const messages={TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_MERC_LEVEL:'角色須達 30 等才能登記傭兵。',
+   const messages={TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_MERC_LEVEL:'角色須達 40 等才能登記傭兵。',TM_MERC_WEAPON:'請先在主手裝備武器再登記傭兵。',
     TM_MERC_SYNC:'雲端角色資料尚未同步，請稍後重試。',
     TM_MERC_INVALID_EQUIPMENT:'裝備與雲端存檔不符，或武器、防具強化值超過 +15。',
     TM_MERC_INVALID_CHARACTER:'角色等級、素質或 HP／MP 未通過驗證，無法登記傭兵。'};

@@ -425,12 +425,28 @@ function createGameServer(options={}){
      if(route.startsWith('/api/merc/')){
       const now=Date.now(),mercView=row=>({id:row.character_id,owner:row.user_id,price:row.price,hires:row.hires,updated:row.updated,busyUntil:row.busy_until>now?row.busy_until:0,...JSON.parse(row.snapshot)});
       if(c.mercContract&&c.mercContract.until<=now&&c.mercContract.mode==='follow')c.mercContract=null;
+      const currentListing=row=>{
+       if(!row||MERC.missionDay(row.updated)!==MERC.missionDay(now))return false;
+       const snapshot=JSON.parse(row.snapshot);
+       return !MERC.registrationError(snapshot.level,snapshot.equipment);
+      };
+      const listings=(order,limit)=>{
+       const start=Date.parse(MERC.missionDay(now)+'T05:00:00+08:00');
+       const rows=db.prepare('SELECT * FROM mercenaries WHERE user_id<>? AND busy_until<=? AND updated>=? ORDER BY '+order);
+       const result=[];
+       for(const row of rows.iterate(user.id,now,start)){
+        if(currentListing(row))result.push(row);
+        if(result.length===limit)break;
+       }
+       return result;
+      };
       if(route==='/api/merc/board'){
        const mine=db.prepare('SELECT * FROM mercenaries WHERE character_id=?').get(c.id);
-       return {board:db.prepare('SELECT * FROM mercenaries WHERE user_id<>? AND busy_until<=? ORDER BY updated DESC LIMIT 100').all(user.id,now).map(mercView),mine:mine?mercView(mine):null};
+       return {board:listings('updated DESC',100).map(mercView),mine:currentListing(mine)?mercView(mine):null};
       }
       if(route==='/api/merc/register'){
-       if((c.level||1)<MERC.registrationLevel)fail(403,'30 等以上才可登記傭兵。');
+       const error=MERC.registrationError(c.level,c.inventory);
+       if(error)fail(403,error);
        const price=int(input.price,MERC.priceMin,MERC.priceMax);
        const equipment=(c.inventory||[]).filter(e=>e.slot).map(
         ({key,slot,enchant,weaponBlessing,attributeScroll,attributeRank})=>({key,slot,enchant,weaponBlessing,attributeScroll,attributeRank}));
@@ -452,9 +468,9 @@ function createGameServer(options={}){
        if(!mission&&!MERC.hours.includes(hours))fail(400,'雇用時數不正確。');
        if(c.mercContract&&(c.mercContract.mode==='follow'?c.mercContract.until>now:!c.mercContract.claimed))fail(409,'你已經雇用了一名傭兵，請等合約結束或解約。');
        const row=mission
-        ?db.prepare('SELECT * FROM mercenaries WHERE user_id<>? AND busy_until<=? ORDER BY price, character_id LIMIT 1').get(user.id,now)
+        ?listings('price, character_id',1)[0]
         :db.prepare('SELECT * FROM mercenaries WHERE character_id=?').get(text(input.mercId,80));
-       if(!row)fail(409,mission?'目前沒有可派遣的傭兵。':'這名傭兵已經撤下。');
+       if(!currentListing(row))fail(409,mission?'目前沒有可派遣的傭兵。':'這名傭兵登記已到期或已撤下。');
        if(row.user_id===user.id)fail(409,'不能雇用自己的角色。');if(row.busy_until>now)fail(409,'這名傭兵已被其他玩家雇用，請選別的傭兵。');
        const owner=snapshot(row.user_id),oc=owner.characters.find(p=>p?.id===row.character_id);if(!oc){db.prepare('DELETE FROM mercenaries WHERE character_id=?').run(row.character_id);fail(409,'傭兵角色已不存在。');}
        const used=MERC.freeMissionsUsed(c.mercMissionDaily,now),payWithToken=!!mission&&used>=MERC.freeMissions;

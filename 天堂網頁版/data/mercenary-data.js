@@ -5,7 +5,13 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.MERCENARY_RULES=api;})(typeof window!=='undefined'?window:globalThis,()=>{
  const rules={
   feeRate:.2,
-  registrationLevel:30,
+  registrationLevel:40,
+  registrationError(level,equipment){
+   if(!(level>=this.registrationLevel))return '角色須達 40 等才能登記傭兵。';
+   if(!equipment?.some(e=>e.slot==='weapon'&&/^weapon:[0-9]+$/.test(e.key)&&e.weaponBlessing!=='damaged'))
+    return '請先在主手裝備武器再登記傭兵。';
+   return '';
+  },
   recruitGoldPerHour:100000,
   followLimit:3,
   freeMissions:10,
