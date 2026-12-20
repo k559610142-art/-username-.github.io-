@@ -27,7 +27,8 @@ test('素材：請求合併、跨頁快取、獨立版本、影片分段、回�
    res.setHeader('Content-Type','text/html');return res.end('<script src="/data/asset-storage.js"></script>');
   }
   res.setHeader('Content-Type','text/javascript');
-  if(url.pathname==='/asset-storage-sw.js')return res.end(read('asset-storage-sw.js').replace(/const storageRoot=.*;/,"const storageRoot='"+origin+"/cloud/';"));
+  if(url.pathname==='/asset-storage-sw.js')return res.end(`let shift=0,pressure=false;const realNow=Date.now;Date.now=()=>realNow()+shift;
+  self.addEventListener('message',e=>{shift=e.data.days*86400000;pressure=e.data.pressure;nextCheck=0;e.ports[0].postMessage(true)});`+read('asset-storage-sw.js').replace('await navigator.storage?.estimate?.()','pressure?{usage:600e6,quota:1e10}:null').replace(/const storageRoot=.*;/,"const storageRoot='"+origin+"/cloud/';"));
   if(url.pathname==='/asset-versions.js')return res.end("self.TM_ASSET_VERSIONS={'assets/icon.png':'"+version+"'};");
   if(url.pathname==='/data/asset-storage.js')return res.end(read('data/asset-storage.js'));
   res.end('');
@@ -86,5 +87,25 @@ test('素材：請求合併、跨頁快取、獨立版本、影片分段、回�
   const warm=await stress();
   console.log({cold,warm,originLoads:calls.length-6});
   assert.equal(calls.length,78);
+  const advance=(days,pressure=false)=>page.evaluate(({days,pressure})=>new Promise(resolve=>{
+   const channel=new MessageChannel();channel.port1.onmessage=()=>resolve(true);
+   navigator.serviceWorker.controller.postMessage({days,pressure},[channel.port2]);
+  }),{days,pressure});
+  await advance(364);
+  await get('page_0.webp');
+  await get('icon.png?v=redundant');
+  await get('page_0.webp?v=old-release');
+  assert.equal(calls.length,78);
+  await advance(366);
+  await get('page_0.webp');
+  assert.equal(calls.length,79);
+  await page.waitForTimeout(900);
+  await advance(367,true);
+  await get('page_0.webp');
+  await page.waitForFunction(async()=>!await caches.match(location.origin+'/cloud/assets/page_71.webp'));
+  await get('page_0.webp');
+  assert.equal(calls.length,79);
+  await get('page_71.webp');
+  assert.equal(calls.length,80);
  }finally{await browser?.close();server.closeAllConnections();server.close();}
 });

@@ -6,9 +6,13 @@ const {writeFileSync,appendFileSync,readdirSync} = require('node:fs');
 const path = require('node:path');
 const {createHash}=require('node:crypto');
 const versionFile=path.resolve(__dirname,'../asset-versions.js');
-function saveVersions(changes){
+function readVersions(){
  const old=require('node:fs').readFileSync(versionFile,'utf8');
  const versions=JSON.parse(old.slice(old.indexOf('self.TM_ASSET_VERSIONS=')+'self.TM_ASSET_VERSIONS='.length).trim().replace(/;$/,''));
+ return {old,versions};
+}
+function saveVersions(changes){
+ const {old,versions}=readVersions();
  Object.assign(versions,changes);
  writeFileSync(versionFile,old.slice(0,old.indexOf('self.TM_ASSET_VERSIONS='))+'self.TM_ASSET_VERSIONS='+JSON.stringify(versions,null,1)+';\n');
 }
@@ -59,6 +63,7 @@ async function main(){
  if(origin.protocol!=='https:'||!bucket||!/^[-a-z0-9]+$/.test(bucket)||mode==='upload'&&!key)
   throw Error('Set the HTTPS project URL, destination bucket and server key in the local environment.');
  const changes={};
+ const known={...require('./asset-baseline.json'),...readVersions().versions};
  let cursor=0,checked=0,failures=0,skipped=0,stop=false;
  const report=mode==='verify'?process.env.TIANMO_STORAGE_VERIFY_REPORT:null;
  const workers=mode==='verify'?Math.min(64,Math.max(1,parseInt(process.env.TIANMO_STORAGE_VERIFY_WORKERS,10)||8)):8;
@@ -84,13 +89,16 @@ async function main(){
    try{
     const object=storageObjectKey(file);
     const publicUrl=new URL('/storage/v1/object/public/'+bucket+'/'+object,origin);
-    const expected=(await stat(path.join(root,file))).size;
+    const payload=await readFile(path.join(root,file));
+    const expected=payload.length;
+    const digest=createHash('sha256').update(payload).digest('hex').slice(0,24);
+    const changed=known[object]!==digest;
     // Explicitly selected uploads can replace updated content of the same size.
-    if(!(mode==='upload'&&selected.length)&&await isAccessible(publicUrl,expected)){
+    if(!changed&&!(mode==='upload'&&selected.length)&&await isAccessible(publicUrl,expected)){
      skipped++;
     }else if(mode==='upload'){
      const target=new URL('/storage/v1/object/'+bucket+'/'+object,origin);
-     const payload=await readFile(path.join(root,file));
+
      const headers={apikey:key,'Content-Type':types[path.extname(file).toLowerCase()],
       'Cache-Control':'max-age=3600','x-upsert':'true'};
      if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
@@ -106,12 +114,14 @@ async function main(){
       throw Error('upload HTTP '+upload.status+(/^[A-Za-z0-9 _-]{1,60}$/.test(code||'')?' ('+code+')':''));
      }
      await upload.body?.cancel();
-     const digest=createHash('sha256').update(payload).digest('hex').slice(0,24);
+
      publicUrl.searchParams.set('tmv',digest);
-     if(!await isAccessible(publicUrl,expected))throw Error('public size verification failed');
+     const check=await fetch(publicUrl,{redirect:'error',signal:AbortSignal.timeout(60000)});
+     if(!check.ok||createHash('sha256').update(new Uint8Array(await check.arrayBuffer())).digest('hex').slice(0,24)!==digest)
+      throw Error('public content verification failed');
      changes[object]=digest;
     }else{
-     throw Error('missing public object or byte count mismatch');
+     throw Error(changed?'local version differs from published index':'missing public object or byte count mismatch');
     }
     checked++;
    }catch(error){
@@ -144,4 +154,4 @@ async function pirateAssets(){
  return files.concat([...sprites].map(name=>'assets/native-monsters/'+name));
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={storageObjectKey};
+module.exports={storageObjectKey,readVersions};

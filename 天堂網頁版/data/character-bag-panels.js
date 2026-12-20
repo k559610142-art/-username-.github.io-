@@ -18,6 +18,8 @@
   background:linear-gradient(#2a2b2e,#1e1f22)!important;color:#9d9583!important;border:1px solid #3c3a35!important;border-radius:2px!important}
  .qy-tabs button[aria-selected=true]{background:linear-gradient(#5e4c2a,#3b2f1b)!important;color:#ffe2a0!important;border-color:#a3864d!important}
  .qy-tabs sup{font-size:9px;color:#d9c48f;margin-left:2px}
+ .qy-char .qy-body[data-ability="true"]{overflow-anchor:none;overscroll-behavior:contain;scroll-behavior:auto}
+ .qy-char [data-qy-vital]{white-space:nowrap;font-variant-numeric:tabular-nums}
  .qy-body{flex:1;min-height:0;overflow:auto;margin-top:6px;scrollbar-width:thin;scrollbar-color:#7a6740 #121416}
  .qy-box{background:#0d0f11;border:1px solid #2e2c28;border-radius:2px;padding:4px 6px;margin-bottom:5px}
  .qy-stats{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px}
@@ -161,12 +163,13 @@
   const body=el('div','qy-body'),fill=()=>{body.dataset.ability=String(charTab==='ability');body.replaceChildren(charTab==='equip'?equipView():charTab==='ability'?abilityTab():el('div','qy-empty',SOCIAL[charTab][1]));};
   pane.append(tabs([['equip','裝備'],['ability','能力'],['party','隊伍'],['clan','血盟'],['friend','好友']],charTab,k=>{charTab=k;fill()}),body);fill();return pane}
  renderStatusPane=characterPane;
- setInterval(()=>{const body=document.querySelector('.qy-char .qy-body[data-ability="true"]');if(!body||window.gameFlowState!=='playing')return;const p=PlayerClassStats.read(),d=NativeCombatRules.defense(),key=JSON.stringify([window.activeCharacterExperience,window.activeCharacterLawful,maxHp,maxMp,weightPct(),window.Satiety?.value(),p.level,PlayerGrowth.available(),p.attributes,p.sp,p.meleeBonus,p.meleeHitBonus,PlayerAbilityRules.magicAccuracy(p),p.rangedBonus,p.rangedHitBonus,p.hpRecoveryText,p.mpRecoveryText,d,PlayerAbilityRules.magicCritical(p.attributes.int,OwnedInventory.items),hp,mp]);if(body.abilitySignature===key)return;body.abilitySignature=key;
-  const next=abilityTab(),oldRows=body.querySelectorAll('*'),newRows=next.querySelectorAll('*');
+ setInterval(()=>{const body=document.querySelector('.qy-char .qy-body[data-ability="true"]');if(!body||window.gameFlowState!=='playing')return;const p=PlayerClassStats.read(),d=NativeCombatRules.defense(),key=JSON.stringify([window.activeCharacterExperience,window.activeCharacterLawful,maxHp,maxMp,weightPct(),window.Satiety?.value(),p.level,PlayerGrowth.available(),p.attributes,p.sp,p.meleeBonus,p.meleeHitBonus,PlayerAbilityRules.magicAccuracy(p),p.rangedBonus,p.rangedHitBonus,p.hpRecoveryText,p.mpRecoveryText,d,PlayerAbilityRules.magicCritical(p.attributes.int,OwnedInventory.items)]);if(body.abilitySignature===key)return;body.abilitySignature=key;
+  const scroll=body.scrollTop,next=abilityTab(),oldRows=body.querySelectorAll('*'),newRows=next.querySelectorAll('*');
   // Update values in place so touch scrolling survives HP and experience ticks.
   if(oldRows.length===newRows.length&&Array.from(oldRows).every((n,i)=>n.tagName===newRows[i].tagName&&n.className===newRows[i].className&&n.dataset.statPoint===newRows[i].dataset.statPoint)){
    oldRows.forEach((n,i)=>{const src=newRows[i];if(n.tagName==='BUTTON')n.disabled=src.disabled;if(!n.children.length&&n.textContent!==src.textContent)n.textContent=src.textContent;if(n.style.width!==src.style.width)n.style.width=src.style.width;});
-  }else{const scroll=body.scrollTop;body.replaceChildren(next);body.scrollTop=scroll;}},500);
+  }else body.replaceChildren(next);
+  if(body.scrollTop!==scroll)body.scrollTop=scroll;},500);
 
  // ---------- 背包（bag）＋裝備欄 ----------
 
@@ -262,7 +265,11 @@
 
  // HP／MP 變動時更新已開啟的視窗
  const baseStats=stats;stats=function(...args){const out=baseStats.apply(this,args);
-  for(const [key,v,m]of [['hp',hp,maxHp],['mp',mp,maxMp]]){for(const b of document.querySelectorAll('[data-qy-vital="'+key+'"]'))b.textContent=v+' / '+m;
+  for(const [key,v,m]of [['hp',hp,maxHp],['mp',mp,maxMp]]){for(const b of document.querySelectorAll('[data-qy-vital="'+key+'"]')){
+    const value=v+' / '+m;
+    if(b.firstChild?.nodeType===3){if(b.firstChild.data!==value)b.firstChild.data=value;}
+    else b.textContent=value;
+   }
    for(const s of document.querySelectorAll('[data-qy-bar="'+key+'"]')){s.textContent=key.toUpperCase()+' '+v+' / '+m;s.previousSibling.style.width=(m?Math.max(0,Math.min(100,v/m*100)):0)+'%'}}return out};
 
  // 天地劫天堂原版介面圖（563c 人物狀態＋裝備、538c 背包）的樣式

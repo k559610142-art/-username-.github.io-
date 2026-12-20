@@ -17,35 +17,96 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 
 // Keep login available while a Pages rollout is propagating.
 self.TM_ASSET_VERSIONS={};
-try{importScripts('./asset-versions.js');}catch(error){
+let manifestReady=false;
+try{importScripts('./asset-versions.js');manifestReady=true;}catch(error){
  console.warn('素材版本清單暫時無法載入，改用短效快取。',error.message);
 }
 
 const prefix='tm-public:'+assetRoot.pathname+':';
 const pending=new Map(), reports=new Map();
 const day=86400000;
-let stores, nextCheck=0, checks=0, rotating=false;
+let stores, nextCheck=0, checks=0;
 async function openStores(){
  const names=(await caches.keys()).filter(n=>n.startsWith(prefix)).sort().reverse();
  if(!names.length)names.push(prefix+Date.now());
  return Promise.all(names.map(async name=>({name,cache:await caches.open(name)})));
 }
-// Rotate only our own cache, outside the rendering and request paths.
-async function maintain(list,full=false){
- if(rotating||(!full&&++checks<128&&Date.now()<nextCheck))return;
- rotating=true;checks=0;nextCheck=Date.now()+300000;
- try{
-  const estimate=await navigator.storage?.estimate?.();
-  const tight=full||estimate?.usage>estimate?.quota*.8;
-  if(tight||estimate?.usage>512*1024*1024){
-   const size=(await list[0].cache.keys()).length;
-   if(tight||size>=512){
-    const name=prefix+Date.now();
-    list.unshift({name,cache:await caches.open(name)});
+// Last-use metadata is batched in the worker; never scan the cache on a frame.
+const touches=new Map();
+let dbPromise,flushJob,urgent=false;
+function accessDB(){
+ if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+  const open=indexedDB.open(prefix+'access',1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('entries',{keyPath:'id'}).createIndex('used','used');
+  open.onerror=()=>reject(open.error);
+  open.onsuccess=()=>resolve(open.result);
+ });
+ return dbPromise;
+}
+function updateAccess(db,rows,remove=false){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('entries','readwrite'),table=tx.objectStore('entries');
+  tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+  for(const row of rows)if(remove)table.delete(row.id);else table.put(row);
+ });
+}
+function oldest(db){
+ return new Promise((resolve,reject)=>{
+  const r=db.transaction('entries').objectStore('entries').index('used').getAll(null,128);
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+ });
+}
+async function maintain(list,db,full){
+ const now=Date.now();
+ if(!full&&now<nextCheck&&checks<256)return;
+ checks=0;nextCheck=now+300000;
+ const space=await navigator.storage?.estimate?.();
+ const tight=full||space?.usage>space?.quota*.8;
+ if(!tight&&!(space?.usage>512*1024*1024))return;
+ const removed=[];
+ // Include entries inherited from the old rotating caches without opening their bodies.
+ for(const store of list){
+  if(store.indexed)continue;
+  const keys=await store.cache.keys();
+  for(let i=0;i<keys.length;i+=128){
+   const tx=db.transaction('entries','readwrite'),table=tx.objectStore('entries');
+   const done=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)});
+   for(const {url:key} of keys.slice(i,i+128)){
+    const id=store.name+'|'+key;
+    const req=table.getKey(id);
+    req.onsuccess=()=>{if(req.result===undefined)table.put({id,key,name:store.name,used:0})};
    }
+   await done;
   }
-  while(list.length>(tight?1:2))await caches.delete(list.pop().name);
- }finally{rotating=false;}
+  store.indexed=true;
+ }
+ let freed=0;
+ for(const row of await oldest(db)){
+  if(touches.has(row.id)||now-row.used<(tight?60000:7*day))continue;
+  const store=list.find(s=>s.name===row.name);
+  if(store&&await store.cache.delete(row.key))freed+=row.size||0;
+  removed.push(row);
+  if(freed>=16*1024*1024)break;
+ }
+ if(removed.length)await updateAccess(db,removed,true);
+}
+function remember(list,store,key,size,full=false){
+ if(full)urgent=true;
+ else{
+  const id=store.name+'|'+key;
+  touches.set(id,{id,key,name:store.name,used:Date.now(),size});
+ }
+ if(!flushJob)flushJob=(async()=>{
+  do{
+   await new Promise(resolve=>setTimeout(resolve,350));
+   const batch=[...touches.values()],full=urgent;
+   touches.clear();urgent=false;checks+=batch.length;
+   const db=await accessDB();
+   if(batch.length)await updateAccess(db,batch);
+   await maintain(list,db,full);
+  }while(touches.size||urgent);
+ })().catch(()=>{dbPromise=null;touches.clear()}).finally(()=>{flushJob=null});
+ return flushJob;
 }
 
 function report(clientId,type,size){
@@ -88,46 +149,53 @@ self.addEventListener('fetch',event=>{
  let object;
  try{object=objectKey(sourcePath);}catch{return;}
  const version=self.TM_ASSET_VERSIONS[object];
+ // The baseline uses the original path. Only verified overrides need a digest.
+ // Reuse v3 entries without confusing two different published digests.
  if(version)url.searchParams.set('tmv',version);
+ const legacy=storageRoot+object+url.search;
+ if(manifestReady)url.searchParams.delete('v');
  const storageUrl=storageRoot+object+url.search;
  const work=[];
- const task=serve(request,storageUrl,version,event.clientId,work);
+ const task=serve(request,storageUrl,legacy,event.clientId,work);
  event.respondWith(task);
  event.waitUntil(task.catch(()=>{}).then(()=>Promise.allSettled(work)));
 });
 
-async function serve(request,key,version,client,work){
+async function serve(request,key,legacy,client,work){
  const range=request.headers.get('Range');
  const eligible=request.method==='GET'&&request.cache!=='no-store'&&
-  /\.(?:webp|png|gif|jpg|jpeg|mp4|mp3|m4a|wav|svg|json|bin)$/i.test(new URL(request.url).pathname);
- const bypass=request.cache==='reload'||request.cache==='no-cache';
+  /\.(?:js|webp|png|gif|jpg|jpeg|mp4|mp3|m4a|wav|svg|json|bin)$/i.test(new URL(request.url).pathname);
+ const bypass=request.cache==='reload';
  let list,response,type='loads';
  if(eligible){
   try{
    list=await (stores??=openStores());
    if(!bypass)for(const store of list){
-    const cached=await store.cache.match(key);
-    if(cached&&Date.now()-Number(cached.headers.get('X-Tm-Time'))<(version?365:1)*day){
-     response=cached;type='hits';break;
+    let lookup=key,cached=await store.cache.match(key);
+    if(!cached&&legacy&&legacy!==key){lookup=legacy;cached=await store.cache.match(legacy);}
+    if(cached&&Date.now()-Number(cached.headers.get('X-Tm-Time'))<(manifestReady?365:1)*day){
+     response=cached;type='hits';
+     work.push(remember(list,store,lookup,Number(cached.headers.get('Content-Length'))));break;
     }
    }
   }catch{stores=null;list=null;}
  }
- if(!response&&eligible&&(!range||range==='bytes=0-')){
+ if(!response&&eligible&&(!range||range==='bytes=0-'||pending.has(key+(bypass?'#reload':'')))){
   const id=key+(bypass?'#reload':'');
   let flight=pending.get(id);
   if(flight)type='joined';
   else{
-   let writing;
+   let writing,maintenance;
    flight=fetchAsset(request,key,true).then(result=>{
     const headers=new Headers(result.headers);
     const size=Number(headers.get('Content-Length'));
+    // Responses with unknown length (e.g. compressed JSON) can still be streamed to Cache Storage.
     if(list&&result.status===200&&headers.has('X-Tianmo-Asset-Source')&&
-      !/no-store|private/i.test(headers.get('Cache-Control')||'')&&size>0&&size<=32*1024*1024){
+      !/no-store|private/i.test(headers.get('Cache-Control')||'')&&result.body&&size>=0){
      headers.set('X-Tm-Time',String(Date.now()));
      const stored=new Response(result.clone().body,{headers});
-     writing=list[0].cache.put(key,stored).then(()=>maintain(list),e=>{
-      if(e.name==='QuotaExceededError')return maintain(list,true);
+     writing=list[0].cache.put(key,stored).then(()=>{maintenance=remember(list,list[0],key,size);},e=>{
+      if(e.name==='QuotaExceededError')maintenance=remember(list,list[0],key,size,true);
      }).catch(()=>{});
     }
     return result;
@@ -140,6 +208,7 @@ async function serve(request,key,version,client,work){
     cleanup();
     await Promise.resolve(); // let queued readers clone before releasing the unused branch
     result.body?.cancel().catch(()=>{});
+    await maintenance;
    },cleanup));
   }
   const original=await flight;
