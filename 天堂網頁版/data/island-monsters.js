@@ -33,13 +33,33 @@ const IslandMonsters = (() => {
   const within=(area,x,y)=>x>=area[0]&&x<=area[2]&&y>=area[1]&&y<=area[3];
   const town=gfx=>gfx===945||gfx===1094;
   const effects=[];
+  // Only retire cold decoded sprites. Active frames and in-flight loads stay resident.
+  const lastUse=new WeakMap();
+  let nextTrim=0;
+  function touch(image){lastUse.set(image,performance.now());return image}
+  function trimSheets(now){
+    if(now<nextTrim)return;
+    nextTrim=now+10000;
+    let bytes=0;
+    const cold=[];
+    for(const [key,img] of sheets){
+      const size=img.naturalWidth*img.naturalHeight*4;
+      bytes+=size;
+      if(img.complete&&now-(lastUse.get(img)??now)>90000)cold.push([key,size,lastUse.get(img)]);
+    }
+    cold.sort((a,b)=>a[2]-b[2]);
+    for(const [key,size] of cold){
+      if(bytes<=96*1024*1024&&sheets.size<=192)break;
+      sheets.delete(key);bytes-=size;
+    }
+  }
   function loadSheet(file){
-    if(sheets.has(file))return sheets.get(file);
+    if(sheets.has(file))return touch(sheets.get(file));
     const image=new Image();
     image.decoding='async';
     const ready=()=>decodedSheets.add(image);
     image.onload=()=>{if(image.decode)image.decode().then(ready,ready);else ready();};
-    sheets.set(file,image);
+    sheets.set(file,touch(image));
     const src=(typeof nativeMonsterFiles!=='undefined'&&nativeMonsterFiles.has(file)?'assets/native-monsters/':'assets/island-monsters-v2/')+file+(/^monster-(layer|death)-1820-/.test(file)?'?v=screen-body2':/^dungeon-mob-(?:1321|1571)-\d+\.png$/.test(file)?'?v=ivory-alpha1':/^dungeon-mob-2975-\d+\.png$/.test(file)?'?v=dream-ghost-body1':/^dungeon-mob-(?:2727|2752|297[2-5])-\d+\.png$/.test(file)?'?v=dream-glow1':'');
     if(file!=='island-mob-1820-0.webp'&&!/^dungeon-mob-(?:1791|2738|2741|2747|2749|4017|4024|4025|4028|4029|4030)-\d+\.png$/.test(file)){
       image.src=src;
@@ -132,16 +152,17 @@ const IslandMonsters = (() => {
       const x=parent.x+r*dx,y=parent.y+r*dy;
       if(!left||x===worldX&&y===worldY||!usable(spawn,x,y)||!IslandCombat.clearShot(parent.x,parent.y,x,y)||IslandMonsters.occupied(x,y))continue;
       const child=addMob(spawn,parent.region,x,y,Math.random);
-      child.master=parent;child.expires=now+60000;child.alert=true;
+      activeMinions.add(child);child.master=parent;child.expires=now+60000;child.alert=true;
       occupancyTick=-1;left--;
     }
   }
+  const activeMinions=new Set();
   function pruneMinions(now){
-    for(let i=mobs.length-1;i>=0;i--){
-      const m=mobs[i];
-      if(!m.master||m.hp&&m.master.hp&&now<m.expires)continue;
+    for(const m of activeMinions){
+      if(m.hp&&m.master.hp&&now<m.expires)continue;
       if(selected===m)selected=null;
-      m.hp=0;mobs.splice(i,1);occupancyTick=-1;
+      activeMinions.delete(m);
+      const i=mobs.indexOf(m);m.hp=0;if(i>=0)mobs.splice(i,1);occupancyTick=-1;
     }
   }
   function spawnPack(spawn, region, x, y, random, index=0) {
@@ -212,7 +233,7 @@ const IslandMonsters = (() => {
     }
   }
   }
-  function ensurePopulation(){const id=window.activeMapId||0;if(id===populationMap)return;if(populationMap!==null)populations.set(populationMap,mobs.splice(0).filter(m=>!m.spawn.ally));populationMap=id;occupancyTick=-1;taken.clear();selected=null;support=null;const previous=populations.get(id);if(previous)mobs.push(...previous);else seedPopulation();const incoming=incomingBots.get(id);if(incoming){for(const mob of incoming)if(!mobs.includes(mob))mobs.push(mob);incomingBots.delete(id);}}
+  function ensurePopulation(){const id=window.activeMapId||0;if(id===populationMap)return;if(populationMap!==null)populations.set(populationMap,mobs.splice(0).filter(m=>!m.spawn.ally));populationMap=id;occupancyTick=-1;taken.clear();selected=null;support=null;const previous=populations.get(id);activeMinions.clear();if(previous){mobs.push(...previous);for(const m of previous)if(m.master)activeMinions.add(m);}else seedPopulation();const incoming=incomingBots.get(id);if(incoming){for(const mob of incoming)if(!mobs.includes(mob))mobs.push(mob);incomingBots.delete(id);}}
   function transferBot(mob,mapId,x,y){
     if(!mob?.spawn.bot)return false;ensurePopulation();
     for(const list of [mobs,...populations.values(),...incomingBots.values()]){const index=list.indexOf(mob);if(index>=0)list.splice(index,1);}
@@ -343,7 +364,12 @@ const IslandMonsters = (() => {
     mob.hp=mob.spawn.npc.hp;mob.x=mob.homeX;mob.y=mob.homeY;
     IslandNpcAi.reset(mob);mob.reward=null;mob.death=null;
   }
+  // A scheduled scene repaint and the idle animation loop can share one display frame.
+  let paintedAt,paintedView;
   function draw(view,now){
+    const stamp=globalThis.document?.timeline?.currentTime;
+    if(stamp!=null&&paintedAt===stamp&&paintedView===view)return;
+    paintedAt=stamp;paintedView=view;
     ensurePopulation();pruneMinions(now);
     const playing=window.gameFlowState==='playing'&&sceneStarted;
     surface.hidden=!playing;
@@ -513,7 +539,7 @@ const IslandMonsters = (() => {
       const [file,fx,fy,sw,sh,,sx,sy]=frame;
       if(!file||!sw||!sh)continue;
       if(!sheets.has(file)){const img=new Image();img.decoding='async';img.onload=()=>{const ready=()=>decodedSheets.add(img);if(img.decode)img.decode().then(ready,ready);else ready()};img.src=(typeof nativeMonsterFiles!=='undefined'&&nativeMonsterFiles.has(file)?'assets/native-monsters/':'assets/island-monsters-v2/')+file;sheets.set(file,img);}
-      const image=sheets.get(file);
+      const image=touch(sheets.get(file));
       if(image.complete&&image.naturalWidth&&decodedSheets.has(image)){pen.save();pen.globalCompositeOperation=effect.attribute===8?'screen':effect.attribute===128?'multiply':'source-over';pen.drawImage(image,sx||0,sy||0,sw,sh,px*view.zoom+view.ox+fx*scale,py*view.zoom+view.oy+fy*scale,sw*scale,sh*scale);pen.restore();}
     }
     // 傷害數字：怪物用這一幀畫的頭頂位置；玩家用目前位置往上約一個身高
@@ -678,6 +704,7 @@ const IslandMonsters = (() => {
       if(!mob.hp){if(mob.spawn.ally||now<mob.respawnAt)continue;if(mob.spawn.adenPair)AdenCastleBosses.revive(mobs,respawnMob);else{mob.spawn=rollDreamIslandLevel(mob.spawn);respawnMob(mob);}}
       if(Math.max(Math.abs(worldX-mob.x),Math.abs(worldY-mob.y))<=Math.max(22,window.IslandCombat?.autoRange||22))advance(mob,now);
     }
+    trimSheets(performance.now());
     BossNotices.update(mobs,now,true);
   }
   // 等級任務（data/level-quests.js）：目前地圖加入／移除任務怪

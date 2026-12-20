@@ -25,6 +25,13 @@ const IslandCombat=(()=>{
   function trackTarget(now){
     emptyAt=null;
     if(watch?.mob!==target)watch={mob:target,x:worldX,y:worldY,moved:now,attack:now,chasing:false};
+    // Swinging resets the chase timer even if the target never loses health.
+    if(watch.firstSwing!=null){
+      if(target.hp<watch.lowHp){watch.lowHp=target.hp;watch.firstSwing=now;}
+      else if(now-watch.firstSwing>=30000&&!target.spawn?.boss&&!target.spawn?.bot&&!/BOSS/i.test(target.spawn?.npc?.name||'')){
+        abandon(now);return;
+      }
+    }
     if(worldX!==watch.x||worldY!==watch.y){
       // 正常長途追怪仍沿著路徑前進，不要在第十秒突然取消並折返。
       if(navigationPath.length&&navigationPath.length<watch.remaining)watch.attack=now;
@@ -36,6 +43,7 @@ const IslandCombat=(()=>{
   function recordAttack(mob){
     if(watch?.mob!==mob)return;
     watch.attack=watch.moved=movementTime();watch.chasing=false;autoState='戰鬥中';
+    if(watch.firstSwing==null){watch.firstSwing=watch.attack;watch.lowHp=mob.hp;}
   }
   function restartIdle(){
     if(emptyAt!==null)emptyAt=movementTime();

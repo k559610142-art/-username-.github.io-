@@ -161,7 +161,12 @@
   const body=el('div','qy-body'),fill=()=>{body.dataset.ability=String(charTab==='ability');body.replaceChildren(charTab==='equip'?equipView():charTab==='ability'?abilityTab():el('div','qy-empty',SOCIAL[charTab][1]));};
   pane.append(tabs([['equip','裝備'],['ability','能力'],['party','隊伍'],['clan','血盟'],['friend','好友']],charTab,k=>{charTab=k;fill()}),body);fill();return pane}
  renderStatusPane=characterPane;
- setInterval(()=>{const body=document.querySelector('.qy-char .qy-body[data-ability="true"]');if(!body||window.gameFlowState!=='playing')return;const p=PlayerClassStats.read(),d=NativeCombatRules.defense(),key=JSON.stringify([p.level,PlayerGrowth.available(),p.attributes,p.sp,p.meleeBonus,p.meleeHitBonus,PlayerAbilityRules.magicAccuracy(p),p.rangedBonus,p.rangedHitBonus,p.hpRecoveryText,p.mpRecoveryText,d,PlayerAbilityRules.magicCritical(p.attributes.int,OwnedInventory.items),hp,mp]);if(body.abilitySignature===key)return;body.abilitySignature=key;const scroll=body.scrollTop;body.replaceChildren(abilityTab());body.scrollTop=scroll;},500);
+ setInterval(()=>{const body=document.querySelector('.qy-char .qy-body[data-ability="true"]');if(!body||window.gameFlowState!=='playing')return;const p=PlayerClassStats.read(),d=NativeCombatRules.defense(),key=JSON.stringify([window.activeCharacterExperience,window.activeCharacterLawful,maxHp,maxMp,weightPct(),window.Satiety?.value(),p.level,PlayerGrowth.available(),p.attributes,p.sp,p.meleeBonus,p.meleeHitBonus,PlayerAbilityRules.magicAccuracy(p),p.rangedBonus,p.rangedHitBonus,p.hpRecoveryText,p.mpRecoveryText,d,PlayerAbilityRules.magicCritical(p.attributes.int,OwnedInventory.items),hp,mp]);if(body.abilitySignature===key)return;body.abilitySignature=key;
+  const next=abilityTab(),oldRows=body.querySelectorAll('*'),newRows=next.querySelectorAll('*');
+  // Update values in place so touch scrolling survives HP and experience ticks.
+  if(oldRows.length===newRows.length&&Array.from(oldRows).every((n,i)=>n.tagName===newRows[i].tagName&&n.className===newRows[i].className&&n.dataset.statPoint===newRows[i].dataset.statPoint)){
+   oldRows.forEach((n,i)=>{const src=newRows[i];if(n.tagName==='BUTTON')n.disabled=src.disabled;if(!n.children.length&&n.textContent!==src.textContent)n.textContent=src.textContent;if(n.style.width!==src.style.width)n.style.width=src.style.width;});
+  }else{const scroll=body.scrollTop;body.replaceChildren(next);body.scrollTop=scroll;}},500);
 
  // ---------- 背包（bag）＋裝備欄 ----------
 

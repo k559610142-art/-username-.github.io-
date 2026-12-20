@@ -23,6 +23,9 @@ const FloatingWindows=(()=>{
  }
  function render(rec){
   if(rec.dragging){rec.pendingRefresh=true;return;}
+  // Inventory changes also refresh status. Keep the live ability scroller mounted.
+  const ability=rec.type==='status'&&rec.frame.querySelector('.qy-body[data-ability="true"]');
+  if(ability){ability.abilitySignature=null;return;}
   const old=rec.frame.querySelector('.classic-window,.floating-window-content'),scroll=old?.scrollTop||0,gridScroll=rec.frame.querySelector('.classic-grid-scroll')?.scrollTop||0,focused=rec.frame.contains(document.activeElement)?document.activeElement:null,focusLabel=focused?.getAttribute('aria-label'),selection=focused?.selectionStart;
   let node;
   if(rec.type==='settings'){

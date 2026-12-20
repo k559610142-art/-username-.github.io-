@@ -88,3 +88,12 @@ test('弓手追畫面外的怪不能當成沒怪，攻擊會重設計時',()=>{
  for(let i=0;i<14;i++){c.worldX++;if(i===7)c.combat.recordAttack(a);assert.equal(step(1000),'追怪中')}
  assert.equal(c.OwnedInventory.items[0].count,6);
 });
+
+test('普攻未壓低一般怪物血量 30 秒重新索敵，進度與首領受保護',()=>{
+ for(const kind of ['stuck','boss','damage']){
+  const {start,c,step,a,b}=setup();a.hp=50;if(kind==='boss')a.spawn.boss=true;
+  start();
+  for(let i=0;i<30;i++){if(i===20&&kind==='damage')a.hp--;c.combat.recordAttack(a);step(1000)}
+  assert.equal(c.selected,kind==='stuck'?b:a);
+ }
+});

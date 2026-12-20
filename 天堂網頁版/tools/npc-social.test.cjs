@@ -122,7 +122,7 @@ test('忙於戰鬥時不主動邀組，也不因交易密語立刻丟下戰鬥',
 });
 test('實際地圖人口管理轉移同一人物，首次進圖仍生成原有怪物，不留下分身',()=>{
  const source=fs.readFileSync(require('node:path').join(__dirname,'../data/island-monsters.js'),'utf8');
- const b={spawn:{bot:true,mapId:0},fp:{},x:1,y:1},monster={spawn:{mapId:0}},c={window:{activeMapId:0},populationMap:0,mobs:[b,monster],populations:new Map(),incomingBots:new Map(),taken:new Set(),selected:b,occupancyTick:0};
+ const b={spawn:{bot:true,mapId:0},fp:{},x:1,y:1},monster={spawn:{mapId:0}},c={window:{activeMapId:0},populationMap:0,activeMinions:new Set(),mobs:[b,monster],populations:new Map(),incomingBots:new Map(),taken:new Set(),selected:b,occupancyTick:0};
  c.seedPopulation=()=>c.mobs.push({spawn:{mapId:c.window.activeMapId},seeded:true});vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('  function ensurePopulation('),source.indexOf('  function startStep(')),c);
  c.transferBot(b,4,33080,33395);assert.equal(c.mobs.includes(b),false);assert.equal(c.incomingBots.get(4)[0],b);
@@ -133,6 +133,7 @@ test('實際地圖人口管理轉移同一人物，首次進圖仍生成原有�
 test('隊友擊殺走正式獎勵流程；存檔失敗不擊殺，也不重複發獎',()=>{
  const source=fs.readFileSync(require('node:path').join(__dirname,'../data/island-monsters.js'),'utf8');let awards=0,save=true;
  const c={PlayerProgression:{award:()=>{awards++;return save;}},CombatSound:{monsterHit(){}},movementTime:()=>1000,Math,selected:null,islandMonsterFrames:{},loadSheet(){}};vm.createContext(c);
+ vm.runInContext(source.match(/const monsterRespawnMinimum=[^;]+;/)[0],c);
  vm.runInContext(source.slice(source.indexOf("  function markDead("),source.indexOf("  function damage(")),c);
  const body=source.slice(source.indexOf('    botHit(mob,amount,options={})'),source.indexOf('    transferBot,get botList'));
  vm.runInContext('globalThis.api={'+body+'};',c);

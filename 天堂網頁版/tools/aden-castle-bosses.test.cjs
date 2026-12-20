@@ -20,6 +20,7 @@ const map=c.MAINLAND_MAP,bytes=Buffer.from(map.tiles,'base64');
 c.tile=(x,y)=>bytes[(y-map.startY)*map.width+x-map.startX];
 const spawns=vm.runInContext('islandMonsterSpawns.filter(s=>s.adenPair)',c);
 const src=read('island-monsters');
+c.performance=performance;
 vm.runInContext(src.slice(0,src.indexOf('  return {summonMinions'))+
  '  return {mobs,markDead,seedSpawn,updateBackground,restoreMap(){populationMap=4;taken.clear();mobs.length=0;}};})();this.sim=IslandMonsters;',c);
 function load(){
