@@ -52,9 +52,11 @@ const OfflineIdle=(()=>{
   for(const {key,count} of current.supplies)supplies[key]=(supplies[key]||0)+count;
   const buffs=window.activePotionBuffs;
   const potion={left:Math.max(0,(Number(buffs?.exp)||0)-Date.now()),rate:Number(buffs?.expRate)||1};
-  const autoBuy=[...new Set([...(window.AssistSystem?.offlineRestock?.()||[]),...(window.AutoPotion?.offlineRestock?.()||[])].map(offer=>offer.key))];
+  // 保存兩個補血欄位實際開啟的商品。空陣列代表已關閉，不能用登入裝置的設定覆蓋。
+  const healingKeys=[...new Set((window.AutoPotion?.offlineRestock?.()||[]).map(offer=>offer.key))];
+  const autoBuy=[...new Set([...(window.AssistSystem?.offlineRestock?.()||[]).map(offer=>offer.key),...healingKeys])];
   const pet=window.AssistSystem?.offlinePet?.();
-  return {...window.PartySupport?.sample(now),...pet,kills:current.events.length,npcs,sampleWindow:true,supplies,potion,autoBuy,autoExp:!!window.AssistSystem?.snapshot?.expAuto};
+  return {...window.PartySupport?.sample(now),...pet,kills:current.events.length,npcs,sampleWindow:true,supplies,potion,autoBuy,healingKeys,autoExp:!!window.AssistSystem?.snapshot?.expAuto};
  }
  function onSupply(key,count){
   if(streak&&auto()&&streak.mapId===mapId()&&Number.isSafeInteger(count)&&count>0){
@@ -180,8 +182,17 @@ const OfflineIdle=(()=>{
   const enabled=new Set(Array.isArray(record.autoBuy)?record.autoBuy:[]);
   const offers=new Map(assistOffers.filter(offer=>enabled.has(offer.key))
    .map(offer=>[offer.key,offer]));
-  // 舊的離線紀錄未列入自動補血，沿用此角色已啟用的補血設定。
-  const healingOffers=new Map((window.AutoPotion?.offlineRestock?.()||[]).map(offer=>[healingName(offer.key),offer]));
+  // 只用遊戲商店現價。舊版把補血與其他補給合併記錄，更早的版本只存角色設定。
+  const liveHealing=window.AutoPotion?.offlineRestock?.()||[];
+  const shopHealing=window.AssistSystem?.healingOffers?.()||[];
+  const savedHealing=Array.isArray(record.healingKeys)?record.healingKeys:[...enabled].filter(healingName);
+  const chosen=new Set(Array.isArray(record.healingKeys)||savedHealing.length?savedHealing:liveHealing.map(o=>o.key));
+  const healingOffers=new Map();
+  for(const offer of [...shopHealing,...liveHealing]){
+   const name=healingName(offer.key);
+   if(!name||!chosen.has(offer.key)||healingOffers.has(name))continue;
+   healingOffers.set(name,{...offer,name});
+  }
   const arrowOffer=assistOffers.find(offer=>isArrow(offer.key));
   const supplies=new Map();
   for(const [key,count] of Object.entries(record.supplies||{})){
@@ -191,6 +202,7 @@ const OfflineIdle=(()=>{
    if(!supplies.has(group)){
     const inventory=rows.filter(row=>row.key===key||(arrow&&isArrow(row.key))||(healing&&healingName(row.key)===healing));
     supplies.set(group,{name:arrow?'箭矢':items.get(key)?.name||key,count:0,inventory,
+     reason:healing&&!healingOffers.has(healing)?(shopHealing.some(o=>healingName(o.key)===healing)?'未啟用自動補貨':'商店無此藥水'):'',
      available:inventory.reduce((sum,row)=>sum+row.available,0),offer:arrow?arrowOffer:healing?healingOffers.get(healing):offers.get(key),
      essential:arrow||!!healing});
    }
@@ -226,7 +238,7 @@ const OfflineIdle=(()=>{
   const huntingMs=low,restock=purchasePlan(huntingMs,true);
   const shortage=huntingMs===ms?'':huntingMs<stockedMs?'天幣不足以購買補給':
    required.filter(({count,available,offer})=>!offer&&Math.floor(available*duration/count)===stockedMs)
-    .map(({name})=>name).join('、')+'不足';
+    .map(({name,reason})=>name+'不足'+(reason?'（'+reason+'）':'')).join('、');
   let arrowCount=0,arrowSum=0;
   function addArrows(key,n){
    arrowCount+=n;

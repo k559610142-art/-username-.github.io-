@@ -259,3 +259,41 @@ test('離線沿用線上實績，換箭及自動補給只修正不死系傷害�
   assert.equal(f.rolled.length,expected);
  }
 });
+
+function lakeTrial({gold=3591978,selected,live=[],legacy=false}={}){
+ const {c}=fixture(null);
+ const strong='etcitem:40011',ultimate='etcitem:40012',arrow='etcitem:40746';
+ const doses=[{key:strong,name:'強力治癒藥水',count:100,cost:18500},{key:ultimate,name:'終極治癒藥水',count:100,cost:41600}];
+ c.INTERFACE_CATALOG.items=doses.map(({key,name})=>({kind:'etcitem',id:+key.split(':')[1],name,type:'potion'}));
+ c.INTERFACE_CATALOG.items.push({kind:'etcitem',id:40746,type:'arrow',name:'米索莉箭'});
+ for(const key of [strong,ultimate,arrow])c.ITEM_USE_RULES.definitions[key]={stackable:true};
+ c.NativePotions={isHealing:key=>key===strong||key===ultimate};
+ c.AssistSystem={healingOffers:()=>doses,offlineRestock:()=>[{key:arrow,name:'米索莉箭',count:2000,cost:8000}]};
+ c.AutoPotion={offlineRestock:()=>doses.filter((_,i)=>live.includes(i))};
+ c.OwnedInventory.items=[{uid:'s',key:strong,count:95},{uid:'u',key:ultimate,count:90},{uid:'g',key:'etcitem:40308',count:gold}];
+ const source=read('offline-idle.js');
+ vm.runInContext(source.slice(source.indexOf(' function suppliesFor('),source.indexOf(' function adjustArrowSample(')),c);
+ c.MAX_MS=12*3600000;
+ const record={autoBuy:[arrow,...(selected||[])],supplies:{[strong]:63,[ultimate]:60,[arrow]:92}};
+ if(!legacy)record.healingKeys=selected??[strong,ultimate];
+ return c.suppliesFor(record,502*60000,300000);
+}
+test('地底湖離線 502 分鐘，登入裝置缺少補血設定仍依兩欄記錄補貨，扣款不超過本金',()=>{
+ const r=lakeTrial();
+ assert.equal(Math.floor(r.huntingMs/60000),490);
+ assert.equal(r.restock.cost,3581300);
+ assert.match(r.shortage,/天幣不足/);
+ assert(r.restock.cost<=3591978);
+ assert.deepEqual(Array.from(r.restock.orders,o=>o.name),['強力治癒藥水','終極治癒藥水','米索莉箭']);
+ const full=lakeTrial({gold:5000000});
+ assert.equal(full.huntingMs,502*60000);
+ assert.equal(full.restock.cost,6300*185+6000*416+10000*4);
+ assert.equal(lakeTrial({legacy:true,selected:['etcitem:40011','etcitem:40012']}).huntingMs,r.huntingMs);
+ assert.equal(lakeTrial({legacy:true,live:[0,1]}).huntingMs,r.huntingMs);
+});
+test('下線時關閉補貨的藥水不扣款，登入裝置的設定不覆蓋',()=>{
+ const r=lakeTrial({selected:['etcitem:40011'],live:[0,1]});
+ assert.equal(r.huntingMs,450000);
+ assert.match(r.shortage,/終極治癒藥水不足.*未啟用/);
+ assert(!r.restock.orders.some(o=>o.name==='終極治癒藥水'));
+});
