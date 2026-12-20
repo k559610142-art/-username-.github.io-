@@ -13,14 +13,17 @@ test('交易所 30 等限制、鑽石收付、失敗回滾、舊天幣商品與�
   const seller=await user('seller',30,5),buyer=await user('buyer',29,100);
   let r=await api('/api/auction/list',{characterId:'buyer',itemUid:'potion',count:1,price:30},buyer.cookie);assert.equal(r.status,403);assert.equal(state(buyer).characters[0].inventory[0].count,10);
   r=await api('/api/auction/list',{characterId:'seller',itemUid:'potion',count:2,price:30},seller.cookie);assert.equal(r.status,200);const auction=db.prepare('SELECT * FROM auctions').get();assert.equal(auction.currency,'diamond');
+  assert.equal((await api('/api/auction/list',{characterId:'seller',itemUid:'potion',count:1,price:1},seller.cookie)).status,409);
   r=await api('/api/auction/buy',{characterId:'buyer',auctionId:auction.id},buyer.cookie);assert.equal(r.status,403);
+  assert.equal(state(seller).characters[0].diamonds,0);
   function setBuyer(level,diamonds){const s=state(buyer);s.characters[0].level=level;s.characters[0].diamonds=diamonds;db.prepare('UPDATE states SET payload=? WHERE user_id=?').run(JSON.stringify(s),buyer.id);}
   setBuyer(30,20);r=await api('/api/auction/buy',{characterId:'buyer',auctionId:auction.id},buyer.cookie);assert.equal(r.status,400);assert.equal(state(buyer).characters[0].diamonds,20);assert.equal(db.prepare('SELECT status FROM auctions').get().status,'open');
-  setBuyer(30,100);r=await api('/api/auction/buy',{characterId:'buyer',auctionId:auction.id},buyer.cookie);assert.equal(r.status,200);assert.equal(state(buyer).characters[0].diamonds,70);assert.equal(state(seller).characters[0].diamonds,35);assert.equal(state(buyer).characters[0].inventory[0].count,12);assert.equal(state(buyer).characters[0].inventory[1].count,10000);
+  setBuyer(30,100);r=await api('/api/auction/buy',{characterId:'buyer',auctionId:auction.id},buyer.cookie);assert.equal(r.status,200);assert.equal(state(buyer).characters[0].diamonds,70);assert.equal(state(seller).characters[0].diamonds,29);assert.equal(state(buyer).characters[0].inventory[0].count,12);assert.equal(state(buyer).characters[0].inventory[1].count,10000);
   r=await api('/api/auction/buy',{characterId:'buyer',auctionId:auction.id},buyer.cookie);assert.equal(r.status,409);assert.equal(state(buyer).characters[0].diamonds,70);
   const legacy=db.prepare("INSERT INTO auctions(seller,character_id,item,price,expires) VALUES(?,?,?,?,?)").run(seller.id,'seller',JSON.stringify({key:'etcitem:40010',count:1}),10,Date.now()+86400000);
   r=await api('/api/auction/buy',{characterId:'buyer',auctionId:Number(legacy.lastInsertRowid)},buyer.cookie);assert.equal(r.status,409);assert.equal(state(buyer).characters[0].diamonds,70);
   const current=await api('/api/state',null,buyer.cookie,'GET');current.data.state.characters[0].diamonds=999999;r=await api('/api/state',current.data.state,buyer.cookie,'PUT');assert.equal(r.status,200);assert.equal(state(buyer).characters[0].diamonds,70);
+  // Existing wallet after tax
   const sellerState=state(seller);
   sellerState.characters[0].mercPoints=300;
   db.prepare('UPDATE states SET payload=? WHERE user_id=?').run(JSON.stringify(sellerState),seller.id);
@@ -36,6 +39,14 @@ test('交易所 30 等限制、鑽石收付、失敗回滾、舊天幣商品與�
   r=await api('/api/auction/buy',{characterId:'buyer',auctionId:listed.id},buyer.cookie);
   assert.equal(r.status,200);
   assert.equal(state(buyer).characters[0].diamonds,55);
+  const item=JSON.stringify({key:'etcitem:40010',count:1});
+  for(let i=0;i<12;i++)db.prepare("INSERT INTO auctions(seller,character_id,item,price,expires,currency) VALUES(?,?,?,?,0,'diamond')").run(100+i,'npc'+i,item,i+1);
+  const board=async()=> (await api('/api/social?characterId=buyer',null,buyer.cookie,'GET')).data.auctions;
+  assert.deepEqual((await board()).map(a=>a.price),[1,2,3,4,5,6,7,8,9,10]);
+  db.prepare("UPDATE auctions SET expires=? WHERE seller=100").run(Date.now()-3600000);
+  const promoted=await board();
+  assert.equal(promoted.length,10);assert.equal(promoted.at(-1).price,11);
+  assert.ok(Math.abs(promoted.at(-1).expires-Date.now()-7200000)<10000);
   assert.equal(state(buyer).characters[0].inventory.find(item=>item.key===raffleKey).count,1);
  }finally{db.close();await new Promise(r=>server.close(r));for(const name of fs.readdirSync(dir))fs.unlinkSync(path.join(dir,name));fs.rmdirSync(dir);}
 });

@@ -101,6 +101,7 @@ function buyDiamondProduct(itemId){
   throw Error('背包空間不足或無法存檔，未扣鑽石。');
 }
 function spendDiamonds(cost,commit){
+ if(window.TmCloud?.gmMailClaiming)throw Error('正在同步背包與鑽石，請稍後再試。');
  if(window.gameFlowState!=='playing'||window.LocalServerClient?.online)throw Error('請使用目前登入的角色購買。');
  const index=entryCharacters.findIndex(character=>character?.id===window.activeCharacterId);
  const character=entryCharacters[index];

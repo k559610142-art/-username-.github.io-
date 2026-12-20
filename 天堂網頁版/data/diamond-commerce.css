@@ -56,3 +56,15 @@
 
 .dc-raffle-count{color:#f3d894;white-space:nowrap}
 @media(max-width:700px){.dc-heading{position:relative;flex-wrap:wrap;padding-right:48px}.dc-heading .dc-close{position:absolute;right:0;top:0}}
+
+.dc-exchange-columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px}
+.dc-exchange-columns>section{min-width:0}
+.dc-exchange-columns h3{margin:0 0 10px;color:#f2d38a}
+.dc-exchange-columns .dc-list-form{padding:10px;gap:10px;border:1px solid #68522e;border-radius:5px;margin-bottom:12px}
+.dc-exchange-columns .dc-list-form>*{min-width:0;max-width:100%;box-sizing:border-box}
+.dc-exchange-columns .dc-list-form select{width:100%}
+.dc-market-products{display:grid;gap:7px}
+.dc-market-products .dc-product{min-height:0;padding:10px;display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;text-align:left;overflow-wrap:anywhere}
+.dc-market-products .dc-product h3{flex:1 1 45%;margin:0}
+.dc-market-products .dc-button{margin:auto 0 auto auto}
+@media(max-width:560px){.dc-exchange-columns{gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}.dc-exchange-columns .dc-list-form input{width:100%;box-sizing:border-box}}

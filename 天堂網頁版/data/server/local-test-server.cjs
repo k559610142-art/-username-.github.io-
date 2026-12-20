@@ -51,6 +51,25 @@ function createGameServer(options={}){
  const int=(value,min=1,max=2147483647)=>{if(!Number.isSafeInteger(value)||value<min||value>max)fail(400,'數量或金額不正確。');return value;};
  const text=(value,max)=>{if(typeof value!=='string'||!value.trim()||value.length>max)fail(400,'文字長度不正確。');return value.trim();};
  const tokenHash=token=>crypto.createHash('sha256').update(token).digest('hex');
+ function advanceMarket(now=Date.now()){
+  const pending=db.prepare("SELECT id,expires FROM auctions WHERE status='open' AND currency='diamond' ORDER BY id").all();
+  const waiting=pending.filter(a=>!a.expires),live=pending.filter(a=>a.expires);
+  const promote=start=>{
+   const row=waiting.shift();
+   if(!row)return;
+   row.expires=start+10800000;
+   db.prepare('UPDATE auctions SET expires=? WHERE id=?').run(row.expires,row.id);
+   live.push(row);
+  };
+  while(live.length){
+   live.sort((a,b)=>a.expires-b.expires||a.id-b.id);
+   if(live[0].expires>now)break;
+   const ended=live.shift();
+   db.prepare("UPDATE auctions SET status='expired' WHERE id=?").run(ended.id);
+   promote(ended.expires);
+  }
+  while(waiting.length&&live.length<10)promote(now);
+ }
  function transaction(action){db.exec('BEGIN IMMEDIATE');try{const result=action();db.exec('COMMIT');notify();return result;}catch(e){db.exec('ROLLBACK');throw e;}}
  function notify(){for(const response of events)response.write('event: changed\ndata: {}\n\n');}
  function snapshot(id){
@@ -212,12 +231,13 @@ function createGameServer(options={}){
      return json(res,200,{party:partyRoster(user,c.id),players:[...presence].filter(([id,p])=>id!==user.id&&Date.now()-p.at<12000).map(([,p])=>p)});
     }
     if(route==='/api/social'&&req.method==='GET'){
+     advanceMarket();
      const cid=url.searchParams.get('characterId'),viewer=actor(user,cid).character;
      const groups=db.prepare('SELECT groups.* FROM groups JOIN members ON members.group_id=groups.id WHERE members.user_id=? AND members.character_id=?').all(user.id,cid);
      for(const group of groups){group.storage=JSON.parse(group.storage);group.members=db.prepare('SELECT character_id FROM members WHERE group_id=?').all(group.id).map(m=>({id:m.character_id,...findCharacter(m.character_id)}));}
      return json(res,200,{groups,invites:db.prepare('SELECT invites.id,groups.name,groups.kind FROM invites JOIN groups ON groups.id=invites.group_id WHERE invites.user_id=? AND invites.character_id=?').all(user.id,cid),
       mail:db.prepare('SELECT id,subject,body,claimed,created,attachment FROM mail WHERE recipient=? ORDER BY id DESC LIMIT 100').all(user.id).map(m=>({...m,attachment:JSON.parse(m.attachment)})),
-      auctions:(viewer.level||1)<30?[]:db.prepare("SELECT id,seller,character_id,item,price,expires,currency FROM auctions WHERE status='open' ORDER BY id DESC LIMIT 100").all().map(a=>({...a,item:JSON.parse(a.item)})),
+      auctions:(viewer.level||1)<30?[]:db.prepare("SELECT id,seller,character_id,item,price,expires,currency,(SELECT count(*) FROM auctions q WHERE q.status='open' AND q.expires=0 AND q.id<=a.id) AS position FROM auctions a WHERE (seller=? AND status IN ('open','expired')) OR (status='open' AND currency='diamond' AND expires>?) ORDER BY id").all(user.id,Date.now()).map(a=>({...a,own:a.seller===user.id,queue:a.expires?0:a.position,expired:!!a.expires&&a.expires<=Date.now(),item:JSON.parse(a.item)})),
       trades:db.prepare("SELECT * FROM trades WHERE status='open' AND (a=? OR b=?)").all(user.id,user.id).map(t=>({...t,ao:JSON.parse(t.ao),bo:JSON.parse(t.bo)})),
       friends:db.prepare('SELECT target_id FROM friends WHERE user_id=? AND character_id=?').all(user.id,cid).map(f=>({id:f.target_id,...findCharacter(f.target_id)})),
       chat:db.prepare("SELECT chat.*,users.name FROM chat JOIN users ON users.id=chat.user_id WHERE channel='world' ORDER BY id DESC LIMIT 50").all().reverse()});
@@ -329,10 +349,18 @@ function createGameServer(options={}){
       for(const item of JSON.parse(mail.attachment))give(c,item);
       db.prepare('UPDATE mail SET claimed=1 WHERE id=?').run(mail.id);save(user.id,state);return {};
      }
+     if(route.startsWith('/api/auction/'))advanceMarket();
      if(route.startsWith('/api/auction/')&&route!=='/api/auction/cancel'&&(c.level||1)<30)fail(403,'交易所需角色 30 等開放。');
      if(route==='/api/auction/list'){
+      if(db.prepare("SELECT 1 FROM auctions WHERE seller=? AND currency='diamond' AND status='open' ").get(user.id))
+       fail(409,'每個帳號同時只能寄賣一筆商品。');
+      const source=c.inventory.find(e=>e.uid===input.itemUid);
+      if(!source||source.key==='etcitem:40308'||!settings.items[source.key]?.trade)fail(400,'這項道具不能交易。');
       const item=removeItem(c,input.itemUid,int(input.count));
-      db.prepare("INSERT INTO auctions(seller,character_id,item,price,expires,currency) VALUES(?,?,?,?,?,'diamond')").run(user.id,c.id,JSON.stringify(item),int(input.price),Date.now()+86400000);save(user.id,state);return {};
+      const funds=int(c.diamonds||0,0);
+      if(funds<5)fail(400,"上架需要 5 鑽石。");
+      c.diamonds=funds-5;
+      db.prepare("INSERT INTO auctions(seller,character_id,item,price,expires,currency) VALUES(?,?,?,?,?,'diamond')").run(user.id,c.id,JSON.stringify(item),int(input.price),0);advanceMarket();save(user.id,state);return {};
      }
      if(route==='/api/auction/buy'){
       const auction=db.prepare("SELECT * FROM auctions WHERE id=? AND status='open' AND expires>?").get(int(input.auctionId),Date.now());
@@ -341,14 +369,14 @@ function createGameServer(options={}){
       if(!sc)fail(409,'賣家角色不存在。');
       if(auction.currency!=='diamond')fail(409,'舊版天幣商品請由賣家下架後重新上架。');
       const balance=int(c.diamonds||0,0),sellerBalance=int(sc.diamonds||0,0);if(balance<auction.price)fail(400,'鑽石不足。');
-      int(sellerBalance+auction.price,0);c.diamonds=balance-auction.price;give(c,JSON.parse(auction.item));sc.diamonds=sellerBalance+auction.price;
-      save(user.id,state);save(auction.seller,seller);db.prepare("UPDATE auctions SET status='sold' WHERE id=?").run(auction.id);return {};
+      const proceeds=auction.price-Math.floor(auction.price/20);int(sellerBalance+proceeds,0);c.diamonds=balance-auction.price;give(c,JSON.parse(auction.item));sc.diamonds=sellerBalance+proceeds;
+      save(user.id,state);save(auction.seller,seller);db.prepare("UPDATE auctions SET status='sold' WHERE id=?").run(auction.id);advanceMarket();return {};
      }
      if(route==='/api/auction/cancel'){
-      const auction=db.prepare("SELECT * FROM auctions WHERE id=? AND seller=? AND status='open'").get(int(input.auctionId),user.id);
+      const auction=db.prepare("SELECT * FROM auctions WHERE id=? AND seller=? AND status IN ('open','expired')").get(int(input.auctionId),user.id);
       if(!auction)fail(409,'商品已成交或不存在。');
       deliver(null,user.id,'拍賣退回','退回未成交商品。',[JSON.parse(auction.item)]);
-      db.prepare("UPDATE auctions SET status='cancelled' WHERE id=?").run(auction.id);return {};
+      db.prepare("UPDATE auctions SET status='cancelled' WHERE id=?").run(auction.id);advanceMarket();return {};
      }
      if(route==='/api/trade/start'){
       const other=target(text(input.to,12));if(other.userId===user.id)fail(400,'請選擇另一個帳號的角色。');

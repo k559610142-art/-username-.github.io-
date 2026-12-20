@@ -783,17 +783,19 @@ const TmCloud=(()=>{
    const run=async()=>{
     const result=await receive({p_character_id:character,p_assets_revision:Number(localStorage.getItem(revisionKey))||null});
     if(result.alreadyClaimed||result.granted===false||!current())return result;
+    if(Array.isArray(result.inventory)&&!OwnedInventory.applyChange(result.inventory,{skipAutoSell:true,gmMailClaim:true}))
+     throw Error('背包已在雲端更新，請重新進入角色同步。');
     if(Number.isSafeInteger(result.diamonds)){
      const entries=CharacterStore.load(account).map(row=>row?.id===character?{...row,diamonds:result.diamonds}:row);
      const saved=prevSave(account,entries);
      if(entryAccount===account)entryCharacters=saved;
-    }else if(!Array.isArray(result.inventory)||!OwnedInventory.applyChange(result.inventory,{skipAutoSell:true,gmMailClaim:true}))
+    }else if(!Array.isArray(result.inventory))
      throw Error('道具已存入雲端背包，請重新進入角色同步。');
     localStorage.setItem(revisionKey,String(result.assetsRevision));
     if(assetBaseline){
      const acknowledged=JSON.parse(assetBaseline);
      if(Number.isSafeInteger(result.diamonds))acknowledged.characters[character].diamonds=result.diamonds;
-     else acknowledged.characters[character].inventory=result.inventory;
+     if(Array.isArray(result.inventory))acknowledged.characters[character].inventory=result.inventory;
      assetBaseline=JSON.stringify(acknowledged);
     }
     if(Number.isSafeInteger(result.diamonds))notifyDiamondWalletChanged(character);
@@ -802,6 +804,20 @@ const TmCloud=(()=>{
    assetFlight=run();
    try{return await assetFlight;}finally{assetFlight=null;}
   }finally{gmMailClaimOwner=null;}
+ }
+ async function exchange(action,data={}){
+  if(!assetsEnabled||!signedInCharacter()||offlineOnly)throw Error('請登入可交易的雲端角色。');
+  const send=args=>rpc('tm_exchange',{...args,p_action:action,p_data:data});
+  try{
+   if(action==='board')return await send({p_character_id:window.activeCharacterId});
+   return await applyCloudBagReward(send);
+  }catch(e){
+   const errors={TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_EXCHANGE_LEVEL:'交易所須達 30 等。',
+    TM_EXCHANGE_LIMIT:'每個帳號同時只能寄賣一筆商品。',TM_EXCHANGE_GONE:'商品已成交、到期或無法交易。',
+    TM_EXCHANGE_SYNC:'背包已變更，請重新同步後再試。',TM_EXCHANGE_ITEM:'商品已變更或不可交易。',
+    TM_EXCHANGE_BALANCE:'鑽石餘額將超過上限，款項仍保留。',TM_EXCHANGE_FULL:'背包空間不足，請先整理背包。',TM_NO_DIAMONDS:'鑽石不足。',TM_FORMAT:'請確認數量及售價。'};
+   throw Error(errors[e.message]||(e.code==='PGRST202'?'雲端交易所尚未部署。':e.message));
+  }
  }
  async function claimGMInboxMessage(id){
   try{
@@ -1272,7 +1288,7 @@ const TmCloud=(()=>{
   },
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
-  absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
+  absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
   getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

@@ -32,7 +32,7 @@ const DiamondCommerce=(()=>{
   const label=win.querySelector('.dc-merc-points');
   if(label)label.textContent=mercPointsLabel();
  }
- function close(){generation++;win?.remove();win=null;}
+ function close(){clearTimeout(marketTimer);generation++;win?.remove();win=null;}
  function icon(file,cls=''){const img=el('img',cls);img.src='assets/interface/reference-skin/'+file+'.png';img.alt='';return img;}
  function render(){
   if(!win)return;win.replaceChildren();const head=el('div','dc-heading');head.append(el('strong','',names[mode]),el('span','dc-wallet','💎 鑽石 '+(balance()?.toLocaleString()??'—')),el('span','dc-wallet dc-merc-points',mercPointsLabel()));
@@ -259,33 +259,160 @@ const DiamondCommerce=(()=>{
   if(tab===3){gachaView(body,'pet');return;}
   gachaView(body,'style');
  }
+ function exchangeLabel(item){
+  const base=INTERFACE_CATALOG.items.find(i=>i.kind+':'+i.id===item.key);
+  const name=base?.name||item.key;
+  const bless=item.weaponBlessing==='blessed'?'祝福 ':item.weaponBlessing==='damaged'?'毀損 ':'';
+  const rank=item.attributeRank?' · '+(INTERFACE_CATALOG.items.find(i=>'etcitem:'+i.id===item.attributeScroll)?.name||'屬性')+' '+item.attributeRank+'階':'';
+  return (item.unid?'未鑑定 ':'')+bless+(item.enchant>0?'+'+item.enchant+' ':item.enchant?item.enchant+' ':'')+name+rank;
+ }
  function exchange(body){
-  if(window.TmCloud?.offlineOnly){body.append(el('p','dc-empty',window.TmCloud.tradeRestrictionMessage));return;}
-  if(window.TmCloud?.signedIn){
-   const message=cloudTradeAccess===null?'確認交易權限中…':cloudTradeAccess===false?
-    window.TmCloud.tradeRestrictionMessage:cloudTradeAccess==='error'?'暫時無法確認交易權限。':'雲端鑽石交易所尚未開放。';
+  const cloud=!!window.TmCloud?.signedIn;
+  if(window.TmCloud?.offlineOnly||cloud&&cloudTradeAccess!==true){
+   const message=window.TmCloud?.offlineOnly||cloudTradeAccess===false?TmCloud.tradeRestrictionMessage:
+    cloudTradeAccess==='error'?'暫時無法確認交易權限。':'確認交易權限中…';
    body.append(el('p','dc-empty',message));return;
   }
-  if(usesCloudWallet()){body.append(el('p','dc-empty','雲端鑽石交易所尚未開放。'));return;}
   if(level()<30){body.append(el('div','dc-empty','🔒 鑽石交易所於 30 等開放｜目前 '+level()+' 等'));return;}
-  body.append(el('p','dc-muted','使用鑽石交易 · 商品上架 24 小時'));
-  if(!window.LocalServerClient?.online){body.append(el('div','dc-empty','請登入本機多人伺服器使用鑽石交易所。'));return;}
-  const tabs=el('nav','dc-tabs');for(const [i,label]of ['購買商品','我的上架','上架商品'].entries()){const b=button(label,()=>{tab=i;notice='';render();});b.classList.toggle('selected',tab===i);tabs.append(b);}body.append(tabs);
-  if(tab===2){
-   const form=el('form','dc-list-form'),select=el('select');select.setAttribute('aria-label','上架道具');for(const item of OwnedInventory.items.filter(e=>!e.slot&&e.key!=='etcitem:40308'&&OwnedInventory.canDiscard(e.uid))){const o=el('option','',item.item.name+' × '+item.count);o.value=item.uid;select.append(o);}const qty=el('input'),price=el('input');for(const [input,label]of [[qty,'上架數量'],[price,'總售價（鑽石）']]){input.type='number';input.min='1';input.max='2147483647';input.step='1';input.value='1';input.setAttribute('aria-label',label);const wrap=el('label','',label);wrap.append(input);form.append(wrap);}form.prepend(select);const submit=button(busy?'處理中…':'確認上架',()=>{});submit.type='submit';submit.disabled=busy||!select.options.length;form.append(submit);form.onsubmit=e=>{e.preventDefault();const count=Number(qty.value),amount=Number(price.value);if(!Number.isSafeInteger(count)||count<1||!Number.isSafeInteger(amount)||amount<1){notice='請輸入正整數數量與鑽石售價。';render();return;}if(confirm('上架 '+count+' 個道具，總售價 '+amount+' 鑽石？'))act('/api/auction/list',{itemUid:select.value,count,price:amount});};body.append(form);return;
+  if(!cloud&&!window.LocalServerClient?.online){body.append(el('div','dc-empty','請登入伺服器使用鑽石交易所。'));return;}
+  const taxFor=price=>Math.floor(price/20);
+  const estimate=price=>{
+   const tax=taxFor(price);
+   return '登記收 5 鑽（取消或到期不退）｜成交稅 5%（捨去小數） '+tax+' 鑽｜成交可領 '+(price-tax)+' 鑽｜淨收入 '+(price-tax-5)+' 鑽';
+  };
+  const auctions=market?.auctions||[];
+  const active=a=>!a.sold&&!a.expired&&a.expires>Date.now()&&a.currency==='diamond';
+  const listed=auctions.some(a=>a.own&&(active(a)||a.queue));
+  const tabs=el('nav','dc-tabs');
+  const refresh=button('重新整理',()=>{notice='';load();});
+  refresh.disabled=busy;
+  tabs.append(refresh);body.append(tabs);
+  if(!market){body.append(el('p','dc-muted',notice||'讀取商品中…'));return;}
+  tabs.append(el('span','dc-muted','上架 3 小時｜滿 10 筆依登記順序遞補｜登記收 5 鑽，成交稅 5%'));
+  const columns=el('div','dc-exchange-columns'),left=el('section'),right=el('section');
+  body.append(columns);columns.append(left,right);
+  const live=auctions.filter(active).slice(0,10);
+  left.append(el('h3','','寄賣道具　'+(listed?1:0)+' / 1'));
+  right.append(el('h3','','待售道具　'+live.length+' / 10'));
+  function listingForm(){
+   if(listed)return;
+   const form=el('form','dc-list-form'),select=el('select'),qty=el('input'),price=el('input');
+   const choices=OwnedInventory.items.filter(e=>!e.slot&&window.ExchangeItems.has(e.key)&&OwnedInventory.canDiscard(e.uid));
+   select.setAttribute('aria-label','選擇裝備或道具');
+   for(const item of choices){
+    const o=el('option','',exchangeLabel(item)+' × '+item.count);o.value=item.uid;select.append(o);
+   }
+   if(!choices.length){left.append(el('p','dc-empty','背包沒有可寄賣的裝備或道具。已穿戴的裝備請先卸下。'));return;}
+   form.append(select);
+   for(const [input,label]of [[qty,'上架數量'],[price,'整筆總價（鑽石）']]){
+    input.type='number';input.required=true;input.min='1';input.max='2147483647';input.step='1';input.value='1';
+    const wrap=el('label','',label);wrap.append(input);form.append(wrap);
+   }
+   select.onchange=()=>{qty.max=String(choices[select.selectedIndex].count);qty.value='1';};
+   select.onchange();
+   const preview=el('p','dc-muted');
+   preview.setAttribute('aria-live','polite');
+   price.oninput=()=>{
+    const n=Number(price.value);
+    preview.textContent=Number.isSafeInteger(n)&&n>0&&n<=2147483647?estimate(n):'請輸入有效總價。';
+   };
+   price.oninput();form.append(preview);
+   const submit=button(busy?'處理中…':'確認登記',()=>{});submit.type='submit';submit.disabled=busy;form.append(submit);
+   form.onsubmit=e=>{
+    e.preventDefault();
+    const count=Number(qty.value),amount=Number(price.value),item=choices[select.selectedIndex];
+    if(!Number.isSafeInteger(count)||count<1||count>item.count||!Number.isSafeInteger(amount)||amount<1||amount>2147483647){
+     notice='請確認數量及售價。';render();return;
+    }
+    if(balance()<5){notice='上架需要 5 鑽石。';render();return;}
+    if(confirm('寄賣 '+exchangeLabel(item)+' × '+count+'，整筆售價 '+amount+' 鑽石？\n'+estimate(amount)))
+     act('list',{itemUid:item.uid,key:item.key,count,price:amount,requestId:crypto.randomUUID()});
+   };
+   left.append(form);
   }
-  const grid=el('div','dc-products dc-market-products');const rows=(market?.auctions||[]).filter(a=>tab===1?a.character_id===window.activeCharacterId:a.currency==='diamond'&&a.expires>Date.now());
-  if(!market){body.append(el('p','','讀取商品中…'));return;}if(!rows.length)grid.append(el('div','dc-empty','目前沒有上架商品。'));
-  for(const a of rows){const item=INTERFACE_CATALOG.items.find(i=>i.kind+':'+i.id===a.item.key),card=el('article','dc-product');card.append(icon('bag'),el('h3','',(item?.name||a.item.key)+' × '+a.item.count),el('span','dc-price',a.currency==='diamond'?'💎 '+a.price.toLocaleString():'舊版天幣商品｜請下架重售'));const own=a.character_id===window.activeCharacterId,b=button(own?'下架':busy?'處理中…':'購買',()=>{if(confirm(own?'下架並由郵件取回商品？':'花費 '+a.price+' 鑽石購買此商品？'))act(own?'/api/auction/cancel':'/api/auction/buy',{auctionId:a.id});});b.disabled=busy||!own&&a.price>balance();card.append(b);grid.append(card);}body.append(grid);
+  listingForm();
+  function cards(panel,rows,mine){
+  const grid=el('div','dc-market-products');
+  if(!mine&&!rows.length)grid.append(el('div','dc-empty','目前沒有上架商品。'));
+  for(const a of rows){
+   const label=exchangeLabel(a.item)+' × '+a.item.count;
+   const card=el('article','dc-product');
+   card.append(el('h3','',label),el('span','dc-price',a.currency==='diamond'?'💎 '+a.price.toLocaleString():'舊版天幣商品'),
+    el('span','dc-muted',a.sold?'已成交':a.queue?'排隊第 '+a.queue+' 位（尚未計時）':active(a)?'剩餘 '+Math.ceil((a.expires-Date.now())/60000)+' 分鐘':'待取回'));
+   if(!mine&&a.own){card.append(el('span','dc-muted','我的商品'));grid.append(card);continue;}
+   const tax=a.tax??taxFor(a.price);
+   if(a.own&&a.currency==='diamond')card.append(el('span','dc-muted',a.sold?'已扣稅 '+tax+' 鑽，可領 '+(a.price-tax)+' 鑽':active(a)||a.queue?'成交後可領 '+(a.price-tax)+' 鑽':'上架費不退'));
+   const b=button(a.sold?'領取鑽石':a.own?a.queue?'取消排隊':active(a)?'下架':'取回':'購買',()=>{
+    const question=a.sold?'將 '+(a.price-tax)+' 鑽石領到目前角色？':a.own?'取回 '+label+' 至'+(cloud?'目前角色背包':'信箱')+'？':'花費 '+a.price+' 鑽石購買 '+label+'？';
+    if(confirm(question))act(a.sold?'claim':a.own?'cancel':'buy',{auctionId:a.id,price:a.price});
+   });
+   b.disabled=busy||!a.own&&(balance()==null||a.price>balance());
+   card.append(b);grid.append(card);
+  }
+  panel.append(grid);
+  }
+  cards(left,auctions.filter(a=>a.own),true);
+  cards(right,live,false);
  }
- async function load(){if(window.TmCloud?.offlineOnly)return;const token=generation;try{const result=await LocalServerClient.market();if(win&&token===generation){market=result;render();}}catch(e){if(win&&token===generation){notice=e.message;market={auctions:[]};render();}}}
- async function act(route,data){if(busy||level()<30||window.TmCloud?.signedIn||window.TmCloud?.offlineOnly)return;busy=true;render();try{await LocalServerClient.act(route,data);notice='操作完成。';await load();}catch(e){notice=e.message;}finally{busy=false;render();}}
+ let marketRequest=0,marketTimer;
+ function scheduleMarketRefresh(){
+  clearTimeout(marketTimer);
+  const remaining=(market?.auctions||[]).filter(a=>!a.sold&&!a.expired&&!a.queue&&a.expires>Date.now()).map(a=>a.expires-Date.now());
+  marketTimer=setTimeout(()=>{
+   if(!win||mode!=='exchange'||busy)return;
+   if(document.hidden){scheduleMarketRefresh();return;}
+   load();
+  },Math.min(60000,...remaining)+150);
+ }
+ async function load(){
+  if(window.TmCloud?.offlineOnly||level()<30)return;
+  const token=generation,request=++marketRequest,owner=window.activeCharacterId;
+  const current=()=>win&&token===generation&&request===marketRequest&&owner===window.activeCharacterId;
+  try{
+   const cloud=window.TmCloud?.signedIn;
+   if(cloud&&cloudTradeAccess!==true)return;
+   const result=cloud?await TmCloud.exchange('board'):await LocalServerClient.market();
+   if(current()){
+    const old=win.querySelector('form.dc-list-form');
+    const draft=old&&Array.from(old.elements,e=>e.value);
+    const scroll=win.querySelector('.dc-body')?.scrollTop;
+    market=result;render();
+    const form=win.querySelector('form.dc-list-form');
+    if(form&&draft&&Array.from(form.elements[0].options).some(o=>o.value===draft[0])){
+     const [select,qty,price]=form.elements;
+     select.value=draft[0];select.onchange();qty.value=draft[1];price.value=draft[2];price.oninput();
+    }
+    if(scroll)win.querySelector('.dc-body').scrollTop=scroll;
+    scheduleMarketRefresh();
+    if(cloud&&usesCloudWallet())await loadCloudGacha();
+   }
+  }catch(e){if(current()){notice=e.message;market=null;render();}}
+ }
+ async function act(action,data){
+  if(busy||level()<30||window.TmCloud?.offlineOnly)return;
+  const token=generation,cloud=window.TmCloud?.signedIn;
+  if(cloud&&cloudTradeAccess!==true)return;
+  busy=true;notice='';marketRequest++;render();
+  try{
+   if(cloud)await TmCloud.exchange(action,data);
+   else await LocalServerClient.act('/api/auction/'+action,data);
+   if(token===generation){
+    tab=action==='list'?1:tab;
+    notice=action==='claim'?'成交鑽石已入帳。':action==='list'?'已登記，已扣 5 鑽石。':action==='buy'?'購買成功，商品已放入背包。':cloud?'商品已退回背包。':'商品已退回信箱。';
+   }
+  }catch(e){if(token===generation)notice=e.message;}
+  finally{
+   busy=false;
+   if(win&&mode==='exchange'){market=null;render();await load();}
+   else if(win)render();
+  }
+ }
  async function loadTradeAccess(token){
   let allowed;
   try{allowed=await window.TmCloud.myTradeAccess();}catch{allowed='error';}
-  if(win&&generation===token){cloudTradeAccess=allowed;render();}
+  if(win&&generation===token){cloudTradeAccess=allowed;render();if(allowed===true)await load();}
  }
- function open(type='mall'){if(window.gameFlowState!=='playing')return;mode=Object.hasOwn(names,type)?type:'mall';tab=0;notice='';generation++;if(!win){win=el('section','diamond-commerce');win.setAttribute('role','dialog');win.setAttribute('aria-label',names[mode]);document.querySelector('.game').append(win);}win.setAttribute('aria-label',names[mode]);cloudEconomy=null;cloudTradeAccess=null;cloudMercPoints=null;render();if(mode==='exchange'&&window.TmCloud?.signedIn)loadTradeAccess(generation);else if(usesCloudWallet())loadCloudGacha();else if(mode==='exchange'&&level()>=30&&window.LocalServerClient?.online){market=null;render();load();}loadMercPoints(generation);win.querySelector('.dc-close').focus();}
+ function open(type='mall'){clearTimeout(marketTimer);if(window.gameFlowState!=='playing')return;mode=Object.hasOwn(names,type)?type:'mall';tab=0;notice='';generation++;if(!win){win=el('section','diamond-commerce');win.setAttribute('role','dialog');win.setAttribute('aria-label',names[mode]);document.querySelector('.game').append(win);}win.setAttribute('aria-label',names[mode]);cloudEconomy=null;market=null;cloudTradeAccess=null;cloudMercPoints=null;render();if(mode==='exchange'&&window.TmCloud?.signedIn)loadTradeAccess(generation);else if(usesCloudWallet())loadCloudGacha();else if(mode==='exchange'&&level()>=30&&window.LocalServerClient?.online){market=null;render();load();}loadMercPoints(generation);win.querySelector('.dc-close').focus();}
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&win){e.preventDefault();close();}});
  window.addEventListener('tianmo-wallet-changed',()=>{
   if(win&&usesCloudWallet()&&!busy)loadCloudGacha();
