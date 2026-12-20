@@ -18,7 +18,7 @@
   background:linear-gradient(#2a2b2e,#1e1f22)!important;color:#9d9583!important;border:1px solid #3c3a35!important;border-radius:2px!important}
  .qy-tabs button[aria-selected=true]{background:linear-gradient(#5e4c2a,#3b2f1b)!important;color:#ffe2a0!important;border-color:#a3864d!important}
  .qy-tabs sup{font-size:9px;color:#d9c48f;margin-left:2px}
- .qy-char .qy-body[data-ability="true"]{overflow-anchor:none;overscroll-behavior:contain;scroll-behavior:auto}
+ .qy-char .qy-body,.qy-char .qy-equip{overflow-anchor:none;overscroll-behavior:contain;scroll-behavior:auto}
  .qy-char [data-qy-vital]{white-space:nowrap;font-variant-numeric:tabular-nums}
  .qy-body{flex:1;min-height:0;overflow:auto;margin-top:6px;scrollbar-width:thin;scrollbar-color:#7a6740 #121416}
  .qy-box{background:#0d0f11;border:1px solid #2e2c28;border-radius:2px;padding:4px 6px;margin-bottom:5px}
@@ -161,6 +161,16 @@
  const SOCIAL={party:['隊伍','目前沒有隊伍。'],clan:['血盟','尚未加入血盟。'],friend:['好友','好友名單是空的。']};
  function characterPane(){const pane=makeClassicWindow('角色');pane.classList.add('qy-win','qy-char','status-window');
   const body=el('div','qy-body'),fill=()=>{body.dataset.ability=String(charTab==='ability');body.replaceChildren(charTab==='equip'?equipView():charTab==='ability'?abilityTab():el('div','qy-empty',SOCIAL[charTab][1]));};
+  // Keep both scroll containers mounted when damage or auto-potions refresh inventory.
+  body.refreshEquipment=()=>{
+   const box=body.querySelector('.qy-equip');
+   if(!box)return false;
+   const next=equipView(),top=body.scrollTop,inner=box.scrollTop;
+   box.replaceChildren(...next.childNodes);
+   if(box.scrollTop!==inner)box.scrollTop=inner;
+   if(body.scrollTop!==top)body.scrollTop=top;
+   return true;
+  };
   pane.append(tabs([['equip','裝備'],['ability','能力'],['party','隊伍'],['clan','血盟'],['friend','好友']],charTab,k=>{charTab=k;fill()}),body);fill();return pane}
  renderStatusPane=characterPane;
  setInterval(()=>{const body=document.querySelector('.qy-char .qy-body[data-ability="true"]');if(!body||window.gameFlowState!=='playing')return;const p=PlayerClassStats.read(),d=NativeCombatRules.defense(),key=JSON.stringify([window.activeCharacterExperience,window.activeCharacterLawful,maxHp,maxMp,weightPct(),window.Satiety?.value(),p.level,PlayerGrowth.available(),p.attributes,p.sp,p.meleeBonus,p.meleeHitBonus,PlayerAbilityRules.magicAccuracy(p),p.rangedBonus,p.rangedHitBonus,p.hpRecoveryText,p.mpRecoveryText,d,PlayerAbilityRules.magicCritical(p.attributes.int,OwnedInventory.items)]);if(body.abilitySignature===key)return;body.abilitySignature=key;
@@ -266,7 +276,7 @@
  // HP／MP 變動時更新已開啟的視窗
  const baseStats=stats;stats=function(...args){const out=baseStats.apply(this,args);
   for(const [key,v,m]of [['hp',hp,maxHp],['mp',mp,maxMp]]){for(const b of document.querySelectorAll('[data-qy-vital="'+key+'"]')){
-    const value=v+' / '+m;
+    const value=v+(b.classList.contains('qy-f')?'/':' / ')+m;
     if(b.firstChild?.nodeType===3){if(b.firstChild.data!==value)b.firstChild.data=value;}
     else b.textContent=value;
    }

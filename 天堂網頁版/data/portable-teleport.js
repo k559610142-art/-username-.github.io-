@@ -39,8 +39,73 @@ window.PortableTeleport=(()=>{
    return {x,y};
   }return null;
  }
- function routeDrops(route){return [...new Set([...(window.DBGameRules?.supplementalDropNames(route.mapId,route.x,route.y)||[]),...route.drops])];}
- function matches(route,text){const q=text.trim().toLowerCase();return !q||[route.name,...route.monsters,...routeDrops(route)].some(s=>s.toLowerCase().includes(q));}
+ const normalize=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[\s·()【】\[\]－_-]/g,'').replace(/臺/g,'台').replace(/的/g,'').replace(/進衛兵/g,'近衛兵').replace(/(\d+)f/g,'$1樓');
+ let liveIndex=null,building=false;
+ function* buildIndex(){
+  const index=new Map(),byMap=new Map(),sources=new Map(),loot=new Map();
+  for(const r of routes){
+   if(!byMap.has(r.mapId))byMap.set(r.mapId,[]);
+   byMap.get(r.mapId).push(r);
+   index.set(r,{monsters:new Set(),drops:new Set(),ids:new Map()});
+  }
+  for(const spawn of islandMonsterSpawns){
+   const map=spawn.mapId||0,npc=spawn.npc||(typeof islandMonsterTemplates!=='undefined'?islandMonsterTemplates[spawn.npcId]:null);
+   if(spawn.resident||spawn.ally||spawn.bot||spawn.decoration||npc?.kind!=='L1Monster'||!npc.name||!WorldMaps.has(map))continue;
+   const point=spawn.point,targets=(byMap.get(map)||[]).filter(r=>map!==0&&map!==4||point&&Math.max(Math.abs(point[0]-r.x),Math.abs(point[1]-r.y))<=55);
+   const key=[map,spawn.npcId,npc.name,!!spawn.boss,!!spawn.adenPair,!!spawn.quest].join('|');
+   // Mainland drops can depend on the spawn coordinates.
+   const lootKey=map===4?key+'|'+point:key;
+   if(!loot.has(lootKey)){
+    const drops=PlayerProgression.dropInfo({spawn:{...spawn,mapId:map,npc},x:point?.[0],y:point?.[1]});
+    loot.set(lootKey,drops.filter(d=>d.chance>0&&d.max>0&&d.name));
+   }
+   if(!targets.length){
+    const sourceKey=key+'|'+loot.get(lootKey).map(d=>d.id).join(',');
+    if(!sources.has(sourceKey))sources.set(sourceKey,{map,point,name:npc.name,id:spawn.npcId,drops:loot.get(lootKey)});
+   }
+   for(const r of targets){
+    const data=index.get(r);
+    data.monsters.add(npc.name);data.ids.set(String(spawn.npcId),npc.name);
+    for(const d of loot.get(lootKey)){
+     data.drops.add(d.name);data.ids.set(String(d.id),d.name);
+    }
+   }
+   yield;
+  }
+  for(const [route,data] of index){
+   data.monsters=[...data.monsters];data.drops=[...data.drops];
+   data.tokens=[route.name,route.group,WorldMaps.name(route.mapId),...data.monsters,...data.drops].map(normalize);yield;
+  }
+  index.sources=[];
+  for(const s of sources.values()){
+   index.sources.push({...s,tokens:[s.name,WorldMaps.name(s.map),...s.drops.map(d=>d.name)].map(normalize)});
+   yield;
+  }
+  return index;
+ }
+ function prepareIndex(){
+  if(building||liveIndex||typeof islandMonsterSpawns==='undefined'||!window.PlayerProgression?.dropInfo)return;
+  building=true;
+  const work=buildIndex();
+  function step(){
+   const until=performance.now()+4;
+   do{
+    const result=work.next();
+    if(result.done){
+     liveIndex=result.value;building=false;
+     if(win&&(selected||query.trim())){const top=body.scrollTop;render();body.scrollTop=top}
+     return;
+    }
+   }while(performance.now()<until);
+   setTimeout(step,16);
+  }
+  setTimeout(step,0);
+ }
+ function routeDrops(route){return liveIndex?.get(route)?.drops??[...new Set([...(window.DBGameRules?.supplementalDropNames(route.mapId,route.x,route.y)||[]),...route.drops])];}
+ function matches(route,text){
+  const q=normalize(text),data=liveIndex?.get(route);
+  return !q||data?.ids.has(q)||(data?.tokens||[route.name,route.group,...route.monsters,...routeDrops(route)].map(normalize)).some(s=>s.includes(q));
+ }
  let oilBookLocations;
  function showOilBookResults(text){
   const q=text.trim().normalize('NFKC').toLowerCase().replace(/[()\s]/g,'');
@@ -119,11 +184,15 @@ window.PortableTeleport=(()=>{
    if(route.minLevel>1||route.maxLevel<100)body.append(el('p','', '進入等級 Lv.'+route.minLevel+'～'+route.maxLevel));
    if(route.requiredItem)body.append(el('p','', '傳送成功時消耗 '+route.requiredItem.name+' ×1'+(missingKey(route)?'（背包未持有）':'')));
    const go=button(busy?'讀取目的地中…':route.price?'傳送 · '+route.price.toLocaleString()+' 天幣':'傳送',async()=>{const result=await travel(route.id);if(win&&!result.ok)render(result.message);},'pt-button pt-go');go.disabled=busy||!!blocked()||!!missingKey(route)||gold()<route.price;body.append(go);
-   if(route.category==='island'&&route.monsterDetails?.length){body.append(el('h4','',dreamLevels?'怪物配置':'原始怪物配置'));for(const m of route.monsterDetails){const levels=IslandMonsters.dreamIslandLevelRange(route.mapId,m.name.startsWith('[BOSS]'));const randomLevel=levels&&levels[0]!==levels[1];const level=randomLevel?levels.join('～'):levels?.[0]??m.level;const hp=randomLevel?levels.map(value=>IslandMonsters.dreamIslandHpAtLevel(m.hp,value).toLocaleString()).join('～'):m.hp.toLocaleString();body.append(el('p','pt-monster',m.name+' · Lv.'+level+' · HP '+hp+' · '+m.count+' 隻 · 重生 '+[...new Set(m.respawn.map(seconds=>Math.max(monsterRespawnMinimum(route.mapId),seconds)))].join('～')+' 秒'));}}else body.append(el('p','pt-muted',route.monsters.length?'怪物：'+route.monsters.slice(0,12).join('、'):'村莊／傳送據點'));
-   body.append(el('h4','','掉落物'));const drops=el('div','pt-drops'),q=query.trim().toLowerCase(),available=routeDrops(route),filtered=available.filter(n=>n.toLowerCase().includes(q)),shown=(q&&filtered.length?filtered:available).slice(0,40);for(const name of shown)drops.append(el('span','',name));if(!shown.length)drops.append(el('p','pt-muted','此據點附近沒有已登錄的怪物掉落。'));body.append(drops);return;
+   const monsters=liveIndex?.get(route)?.monsters??route.monsters;
+   if(route.category==='island'&&route.monsterDetails?.length){body.append(el('h4','',dreamLevels?'怪物配置':'原始怪物配置'));for(const m of route.monsterDetails){const levels=IslandMonsters.dreamIslandLevelRange(route.mapId,m.name.startsWith('[BOSS]'));const randomLevel=levels&&levels[0]!==levels[1];const level=randomLevel?levels.join('～'):levels?.[0]??m.level;const hp=randomLevel?levels.map(value=>IslandMonsters.dreamIslandHpAtLevel(m.hp,value).toLocaleString()).join('～'):m.hp.toLocaleString();body.append(el('p','pt-monster',m.name+' · Lv.'+level+' · HP '+hp+' · '+m.count+' 隻 · 重生 '+[...new Set(m.respawn.map(seconds=>Math.max(monsterRespawnMinimum(route.mapId),seconds)))].join('～')+' 秒'));}}
+   body.append(el('p','pt-muted',monsters.length?'怪物：'+monsters.join('、'):'村莊／傳送據點'));
+   body.append(el('h4','','掉落物'));const drops=el('div','pt-drops'),q=normalize(query),available=routeDrops(route),filtered=available.filter(n=>normalize(n).includes(q)||liveIndex?.get(route)?.ids.get(q)===n),shown=q&&filtered.length?filtered:available;for(const name of shown)drops.append(el('span','',name));if(!shown.length)drops.append(el('p','pt-muted','此據點附近沒有已登錄的怪物掉落。'));body.append(drops);return;
   }
   const foundBooks=showOilBookResults(query);
-  const visible=routes.filter(r=>r.category===tab&&matches(r,query)&&(!group||r.group===group));
+  const q=normalize(query);
+  const visible=routes.filter(r=>q?matches(r,query):r.category===tab&&(!group||r.group===group));
+  if(q)body.append(el('p','pt-muted',building?'正在核對怪物與掉落資料…':'全部分類 · '+visible.length+' 個傳送點'));
   if(group&&!query.trim()){body.append(button('‹ 返回'+(categories.find(c=>c[0]===tab)?.[1]||'')+'列表',()=>{group=null;render();}));body.append(el('h3','pt-group-title',group));}
   else if(!query.trim()){
    const groups=new Map();for(const r of visible){const k=r.group||'#'+r.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
@@ -137,15 +206,30 @@ window.PortableTeleport=(()=>{
     if(!visible.length)body.append(el('p','pt-empty','此分類沒有符合條件的地點。'));return;
    }
   }
-  for(const route of visible){const row=button('',()=>{selected=route;render();},'pt-route'),left=el('span','pt-destination');left.append(el('strong','',route.name),el('small','',route.levels?'Lv.'+route.levels.join('～'):route.category==='village'?'村莊／據點':'傳送據點'));row.append(left,el('span','pt-cost','◆ '+route.price.toLocaleString()),el('span','pt-arrow','›'));row.disabled=busy;body.append(row);}
-  if(!visible.length&&!foundBooks)body.append(el('p','pt-empty','此分類沒有符合條件的地點。'));
+  for(const route of visible){const row=button('',()=>{selected=route;render();},'pt-route'),left=el('span','pt-destination');left.append(el('strong','',route.name),el('small','',route.levels?'Lv.'+route.levels.join('～'):route.category==='village'?'村莊／據點':'傳送據點'));
+   if(q&&liveIndex){
+    const data=liveIndex.get(route);
+    const hit=data.ids.get(q)||[...data.monsters,...data.drops].find(name=>normalize(name).includes(q));
+    if(hit)left.append(el('small','',hit));
+   }
+   row.append(left,el('span','pt-cost','◆ '+route.price.toLocaleString()),el('span','pt-arrow','›'));row.disabled=busy;body.append(row);}
+  const distant=q&&liveIndex?liveIndex.sources.filter(s=>String(s.id)===q||s.drops.some(d=>String(d.id)===q)||s.tokens.some(t=>t.includes(q))):[];
+  if(distant.length){
+   body.append(el('h4','','其他怪物位置（無附近傳送點）'));
+   for(const s of distant){
+    const items=s.drops.filter(d=>normalize(d.name).includes(q)||String(d.id)===q).map(d=>d.name);
+    body.append(el('p','pt-monster',WorldMaps.name(s.map)+' · '+s.name+(s.point?'（'+s.point.join(', ')+'）':'')+(items.length?' · '+items.join('、'):' ')));
+   }
+  }
+  if(!visible.length&&!foundBooks&&!distant.length&&!building)body.append(el('p','pt-empty','查無符合條件的地點。'));
  }
  function close(){session++;win?.remove();win=body=notice=null;}
  function open(){
   if(window.gameFlowState!=='playing')return;session++;if(win){render();return;}win=el('section','portable-teleport');win.setAttribute('role','dialog');win.setAttribute('aria-label','隨身傳送');
+  prepareIndex();
   const head=el('div','pt-head');head.append(el('h2','','狩獵場'),button('✕',close,'pt-close'));head.lastChild.setAttribute('aria-label','關閉隨身傳送');
-  const search=el('input','pt-search');search.type='search';search.placeholder='搜尋掉落物、怪物、地點';search.setAttribute('aria-label',search.placeholder);search.value=query;search.oninput=()=>{query=search.value;selected=null;if(query.trim())group=null;render();};
-  const tabs=el('div','pt-tabs');tabs.setAttribute('role','tablist');for(const [key,label]of categories){const b=button(label,()=>{tab=key;selected=null;group=null;render();});b.dataset.category=key;b.setAttribute('role','tab');tabs.append(b);}
+  const search=el('input','pt-search');search.type='search';search.placeholder='搜尋掉落物、怪物、地點或編號';search.setAttribute('aria-label',search.placeholder);search.value=query;search.oninput=()=>{query=search.value;selected=null;if(query.trim())group=null;render();};
+  const tabs=el('div','pt-tabs');tabs.setAttribute('role','tablist');for(const [key,label]of categories){const b=button(label,()=>{tab=key;selected=null;group=null;query=search.value='';render();});b.dataset.category=key;b.setAttribute('role','tab');tabs.append(b);}
   body=el('div','pt-body');notice=el('p','pt-notice');notice.setAttribute('role','status');win.append(head,search,tabs,body,el('div','pt-wallet'),notice);document.querySelector('.game').append(win);selected=null;render();head.lastChild.focus();
  }
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&win){e.preventDefault();close();}});

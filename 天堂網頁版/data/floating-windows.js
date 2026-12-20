@@ -21,11 +21,13 @@ const FloatingWindows=(()=>{
   finally{content.replaceChildren(fragment);for(const a of [...root.attributes])root.removeAttribute(a.name);for(const [k,v]of saved.attributes)root.setAttribute(k,v);document.querySelector('#close').hidden=saved.closeHidden;root.scrollTop=saved.scroll;previous=saved.previous;queueMicrotask(()=>suppressRoot--);}
   const body=uiElement('div','floating-window-content');body.append(...nodes);body.querySelector('h2')?.remove();if(body.firstElementChild?.tagName==='SMALL')body.firstElementChild.remove();return body;
  }
- function render(rec){
+ function render(rec,reopen=false){
   if(rec.dragging){rec.pendingRefresh=true;return;}
-  // Inventory changes also refresh status. Keep the live ability scroller mounted.
-  const ability=rec.type==='status'&&rec.frame.querySelector('.qy-body[data-ability="true"]');
-  if(ability){ability.abilitySignature=null;return;}
+  // Both HUD shortcuts use the equipment window. Preserve its mounted tab
+  // on inventory refresh, but let explicit opens switch to the requested tab.
+  const body=!reopen&&rec.frame.querySelector('.qy-char .qy-body');
+  if(body?.dataset?.ability==='true'){body.abilitySignature=null;return;}
+  if(body?.refreshEquipment?.())return;
   const old=rec.frame.querySelector('.classic-window,.floating-window-content'),scroll=old?.scrollTop||0,gridScroll=rec.frame.querySelector('.classic-grid-scroll')?.scrollTop||0,focused=rec.frame.contains(document.activeElement)?document.activeElement:null,focusLabel=focused?.getAttribute('aria-label'),selection=focused?.selectionStart;
   let node;
   if(rec.type==='settings'){
@@ -48,7 +50,7 @@ const FloatingWindows=(()=>{
   if(owner!==window.activeCharacterId){closeAll();owner=window.activeCharacterId;}
   cancelPointerGesture({preserveNavigation:true});
   if(!root.hidden&&content.querySelector('.reference-menu-grid'))originalClose();
-  let rec=windows.get(type);if(!rec){const frame=uiElement('section','floating-game-window'+(type==='settings'?' floating-settings':''));frame.dataset.windowType=type;frame.setAttribute('role','dialog');frame.setAttribute('aria-modal','false');frame.setAttribute('aria-label',titles[type]);frame.tabIndex=-1;rec={type,frame,x:0,y:0};windows.set(type,rec);game.append(frame);geometry(rec,true);render(rec);}else render(rec);
+  let rec=windows.get(type);if(!rec){const frame=uiElement('section','floating-game-window'+(type==='settings'?' floating-settings':''));frame.dataset.windowType=type;frame.setAttribute('role','dialog');frame.setAttribute('aria-modal','false');frame.setAttribute('aria-label',titles[type]);frame.tabIndex=-1;rec={type,frame,x:0,y:0};windows.set(type,rec);game.append(frame);geometry(rec,true);render(rec);}else render(rec,true);
   root.setAttribute('aria-modal','false');front(rec);rec.frame.focus({preventScroll:true});
  }
  function closeWindow(type){const rec=windows.get(type);if(!rec)return;if(type==='bag'){bagEnchant=null;window.BagDetails?.hide();}rec.frame.remove();windows.delete(type);if(active===type)active=null;}
