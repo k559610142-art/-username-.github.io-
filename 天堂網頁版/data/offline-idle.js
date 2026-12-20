@@ -32,9 +32,14 @@ const OfflineIdle=(()=>{
   const cutoff=now-QUALIFY_MS;
   while(current.events.length&&current.events[0].at<=cutoff)current.events.shift();
   const npcs={};
-  for(const {id,exp,level,daily,arrows} of current.events){
+  for(const {id,exp,level,daily,arrows,parasol} of current.events){
    const entry=npcs[id]??={count:0,exp,dailyCount:0};
    entry.count++;
+   if(parasol){
+    entry.parasolDelta=(entry.parasolDelta||0)+parasol.delta/parasol.hp;
+    entry.parasolKills=(entry.parasolKills||0)+1;
+    entry.parasolHits=(entry.parasolHits||0)+parasol.hits;
+   }
    if(arrows){
     entry.arrowHits=(entry.arrowHits||0)+arrows.hits;
     entry.arrowMeanSum=(entry.arrowMeanSum||0)+arrows.sum;
@@ -66,6 +71,30 @@ const OfflineIdle=(()=>{
   }
  }
  // 擊殺紀錄（player-progression.js award 成功後呼叫）
+ // The real sample includes recovery, shield absorption and potion spending.
+ // Replace only the random part of damage with its mean, never add it twice.
+ function onParasolHit(mob,expected,actual){
+  if(!streak||!auto()||mapId()!==streak.mapId||!(mob.spawn.npc.hp>0))return;
+  const targets=streak.parasolTargets??=new WeakMap();
+  let p=targets.get(mob);
+  if(!p||p.life!==mob.respawnAt){
+   p={life:mob.respawnAt,delta:0,hits:0,hp:mob.spawn.npc.hp};
+   targets.set(mob,p);
+  }
+  p.delta+=expected-actual;p.hits++;
+ }
+ function adjustParasolSample(record){
+  let kills=record.kills;
+  const npcs={...record.npcs};
+  for(const [id,n] of Object.entries(npcs)){
+   if(!Number.isFinite(n.parasolDelta)||!n.parasolDelta||!(n.parasolKills>0&&n.parasolKills<=n.count&&n.parasolHits>=n.parasolKills))continue;
+   const change=Math.max(-n.parasolKills,Math.min(n.parasolDelta,n.parasolHits-n.parasolKills));
+   const count=n.count+change;
+   npcs[id]={...n,count,dailyCount:(n.dailyCount||0)*count/n.count};
+   kills+=change;
+  }
+  return {...record,kills,npcs};
+ }
  function onArrowHit(mob,mean,baseDamage){
   if(!streak||!auto()||mapId()!==streak.mapId||!(mob.spawn.npc.hp>0))return;
   const targets=streak.arrowTargets??=new WeakMap();
@@ -80,9 +109,11 @@ const OfflineIdle=(()=>{
  function onKill(mob){
   if(!streak||!auto()||mapId()!==streak.mapId)return;
   const {npcId:id,npc}=mob.spawn;
+  const parasol=streak.parasolTargets?.get(mob);
+  streak.parasolTargets?.delete(mob);
   const arrows=streak.arrowTargets?.get(mob);
   streak.arrowTargets?.delete(mob);
-  streak.events.push({at:performance.now(),id,arrows,exp:npc.exp||0,level:npc.level,daily:window.DailyQuests?.countsAsKill(mob.spawn)});
+  streak.events.push({at:performance.now(),id,arrows,parasol,exp:npc.exp||0,level:npc.level,daily:window.DailyQuests?.countsAsKill(mob.spawn)});
  }
  async function beat(force=false){
   if(pending||beating||!streak||(!cloud()&&!streak.qualified))return;
@@ -297,7 +328,7 @@ const OfflineIdle=(()=>{
   const duration=sampleDuration(record);
   const supplies=duration>0?suppliesFor(record,ms,duration):{huntingMs:0,segments:[],consume:[],names:[]};
   const {huntingMs,segments}=supplies;
-  record=adjustArrowSample(record,supplies.arrowMean);
+  record=adjustParasolSample(adjustArrowSample(record,supplies.arrowMean));
   const kills=duration>0?Math.floor(record.kills*huntingMs/duration):0;
   const dailyKills=duration>0?Math.min(kills,Math.floor(dailySampleCount(record)*huntingMs/duration)):0;
   const pool=Object.entries(record.npcs||{}).filter(([,n])=>n.count>0).map(([id,n])=>({count:n.count,mob:offlineMonster(record,+id,n)})),total=pool.reduce((s,n)=>s+n.count,0);
@@ -463,7 +494,7 @@ const OfflineIdle=(()=>{
  setInterval(tick,1000);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)beat(true);else if(window.gameFlowState==='playing'&&streak?.qualified)claim(window.activeCharacterId,true)});
  window.addEventListener('pagehide',()=>beat(true));
- return {onKill,onArrowHit,onSupply,serverTime,get grantingReceipt(){return grantingReceipt;},get record(){return load()},get streak(){
+ return {onKill,onParasolHit,onArrowHit,onSupply,serverTime,get grantingReceipt(){return grantingReceipt;},get record(){return load()},get streak(){
   return streak&&{...sample(streak),mapId:streak.mapId,name:streak.name,qualified:streak.qualified,elapsed:performance.now()-streak.start};
  }};
 })();window.OfflineIdle=OfflineIdle;

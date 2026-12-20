@@ -58,3 +58,25 @@ test('融合存檔失敗完全回復，最高階與無效階級禁止融合',()=
 test('六階機率邊界正確，產物只會落在下一階',()=>{for(let t=0;t<6;t++){for(const success of [true,false]){const f=fixture(),tier=f.api.tiers[t],id=vm.runInContext('wuhunData',f.c).find(w=>w.tier===tier).id;for(let i=0;i<5;i++)f.api.get(id);f.c.Math.random=()=>f.api.fusionRates[t]/100+(success?-.000001:0);const result=f.api.fuseSoul(t);assert.equal(result.success,success);assert.equal(f.api.owned(id),0);if(success)assert.equal(f.r.get(result.reward).tier,f.api.tiers[t+1]);}}});
 
 test('手選武魂只扣所選數量，超選或使用中資料會重新驗證',()=>{const f=fixture();for(let i=0;i<6;i++)f.api.get(LOW);for(let i=0;i<5;i++)f.api.get(LOW2);f.api.equip(LOW2);assert.equal(f.api.fuseSoul(0,Array(5).fill(LOW2)),false);f.c.Math.random=()=>0;assert.equal(f.api.fuseSoul(0,[LOW,LOW2,LOW2,LOW2,LOW2]).success,true);assert.equal(f.api.owned(LOW),5);assert.equal(f.api.owned(LOW2),1);});
+
+test('全部武魂效果可換算，抗魔與 AC 正確進入戰鬥防禦，卸下後復原',()=>{
+ const c={job:'騎士',TdjSystems:{wuhun:{}},OwnedInventory:{items:[]},
+  DBGameRules:{rows:()=>[],reduction:()=>0},
+  PlayerClassStats:{read:()=>({level:50,attributes:{dex:15,wis:12},equipmentSets:{}})}};
+ c.window=c;vm.createContext(c);
+ for(const file of ['tdj-systems-data','soul-rings','native-combat-rules'])
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../data',file+'.js'),'utf8'),c);
+ const souls=vm.runInContext('wuhunData',c);
+ for(const w of souls)for(const fx of w.fx){
+  const values=Object.values(c.SoulRings.effects({fx:[fx]}));
+  assert.deepEqual(values,[Number(fx.match(/[+-][0-9.]+$/)[0])],w.name+fx);
+ }
+ const defense=()=>c.NativeCombatRules.defense(),base=defense();
+ for(const [name,mr,ac] of [['冰之侍女',1,0],['海洋飛龍',10,0],['屠夫',20,0],['屍王',0,-5]]){
+  c.TdjSystems.wuhun.active=String(souls.find(w=>w.core===name).id);
+  assert.equal(defense().mr-base.mr,mr,name);
+  assert.equal(defense().ac-base.ac,ac,name);
+  c.TdjSystems.wuhun.active=null;
+  assert.deepEqual(defense(),base);
+ }
+});

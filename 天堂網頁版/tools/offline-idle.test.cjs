@@ -297,3 +297,17 @@ test('下線時關閉補貨的藥水不扣款，登入裝置的設定不覆蓋',
  assert.match(r.shortage,/終極治癒藥水不足.*未啟用/);
  assert(!r.restock.orders.some(o=>o.name==='終極治癒藥水'));
 });
+
+test('離線傘魔法以命中期望值取代實際發動值，不重複加成',async()=>{
+ const f=fixture();f.tick();
+ const mob={spawn:{...f.c.islandMonsterSpawns[0],npc:{hp:100,exp:1}}};
+ f.c.OfflineIdle.onParasolHit(mob,5,0);
+ f.c.OfflineIdle.onParasolHit(mob,5,0);
+ f.c.OfflineIdle.onKill(mob);
+ const n=f.c.OfflineIdle.streak.npcs[mob.spawn.npcId];
+ assert.equal(n.parasolDelta,.1);assert.equal(n.parasolHits,2);
+ for(const [delta,expected] of [[.1,11],[0,10],[-.2,8]]){
+  const run=fixture(record(null,{npcs:{45549:{...n,parasolDelta:delta}}}),{offlineMinutes:10});
+  await run.claim();assert.equal(run.rolled.length,expected);
+ }
+});

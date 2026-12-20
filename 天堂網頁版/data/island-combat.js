@@ -346,7 +346,7 @@ const IslandCombat=(()=>{
         const beforeHp=mob.hp;
         const proc=beforeHp&&(!mob.spawn.resident||mob.spawn.npc.hp>0)
           ? window.TdjSystems?.rollEnchantProc(mob,damage) : null;
-        const magic=window.WeaponMagic?.onHit(mob,weapon,physicalDamage,profile)||0;
+        const magic=window.WeaponMagic?.onHit(mob,weapon,physicalDamage,profile,damage+(proc?.damage||0))||0;
         const baseDamage=damage+magic+(proc?.damage||0);
         const arrowDamage=pending.arrowKey?PlayerRangedRules.arrowBonus(pending.arrowKey,mob,Math.random,baseDamage):0;
         IslandMonsters.damage(mob,baseDamage+arrowDamage,{weaponStrike});

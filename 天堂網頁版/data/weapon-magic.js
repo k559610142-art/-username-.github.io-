@@ -69,8 +69,32 @@ window.WeaponMagic=(()=>{
   }
   setTimeout(tick,delay);
  }
- function onHit(mob,weapon,physical,profile){
+ // BOSS parasols share the normal landed-hit path and monster resistances.
+ const parasols=new Map([
+  [980024,{name:'朱雀烈焰',attr:2,base:80}],
+  [980029,{name:'滄龍汲魔',attr:4,base:50,restore:'mp',amount:10}],
+  [980034,{name:'玄武守護',attr:1,base:50,restore:'shield',amount:30}],
+  [980039,{name:'日月吞噬',attr:8,base:60,restore:'hp',amount:20}]
+ ]);
+ const parasolChance=enchant=>Math.min(15,10+Math.max(0,Math.trunc(Number(enchant)||0))*.5);
+ function parasolHit(rule,mob,weapon,profile,baseDamage){
+  const chance=parasolChance(weapon.enchant);
+  const raw=rule.base+Math.floor((profile.attributes.dex||0)/2)+(profile.sp||0);
+  const amount=combatDamage({attr:rule.attr,ac_mr:2},mob,raw);
+  const activated=random(1000)<chance*10;
+  // Exclude overkill from the offline sample, including a fatal ordinary hit.
+  const effective=Math.min(amount,Math.max(0,mob.hp-baseDamage));
+  window.OfflineIdle?.onParasolHit?.(mob,effective*chance/100,activated?effective:0);
+  if(!activated)return 0;
+  IslandMonsters.playWeaponMagic(mob.x,mob.y,movementTime(),{follow:mob,element:rule.attr});
+  if(rule.restore==='shield')window.ClassBuffs?.restoreParasolShield?.(rule.amount);
+  else if(rule.restore)recover(rule.restore,rule.amount);
+  return amount;
+ }
+ function onHit(mob,weapon,physical,profile,baseDamage=physical){
   if(!weapon||!mob?.hp||mob.spawn.resident||mob.spawn.ally||mob.spawn.bot)return 0;
+  const rule=parasols.get(weapon.item.id);
+  if(rule)return parasolHit(rule,mob,weapon,profile,baseDamage);
   const enchant=Math.max(0,weapon.enchant||0),attributes=profile.attributes;
   let damage=0;
   for(const row of bindings.get(weapon.item.id)||[]){
@@ -152,6 +176,12 @@ window.WeaponMagic=(()=>{
   return damage;
  }
  function descriptions(weapon){
+  const rule=parasols.get(weapon.item.id);
+  if(rule){
+   const element={1:'地',2:'火',4:'水',8:'風'}[rule.attr];
+   const extra=rule.restore?'，恢復'+rule.amount+({mp:'MP',hp:'HP',shield:'護盾'})[rule.restore]:'';
+   return [{name:rule.name+'（'+element+'屬性魔法傷害 '+rule.base+'＋敏捷一半（無條件捨去）＋魔攻'+extra+'）',chance:parasolChance(weapon.enchant)}];
+  }
   return (bindings.get(weapon.item.id)||[]).filter(row=>row.classname!=='W_SK001'&&!(row.id===19&&weapon.item.id===58))
    .map(row=>({name:row.gfxid2===7025?'惡魔之吻':row.note.trim(),chance:displayedChance(row,weapon.enchant)}));
  }

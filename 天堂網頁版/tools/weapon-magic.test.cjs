@@ -49,3 +49,63 @@ test('原設定的直接魔法、吸血、吸魔與封印各自結算',()=>{
  cast(47);assert.deepEqual({...mob.status},{id:64,duration:16000});
  assert.equal(cast(410131),0);mob.spawn.npc.undead=1;assert.equal(cast(410131),mob.hp);
 });
+
+test('四把首領傘共用機率上限、抗性和離線期望值，回復不超出上限',()=>{
+ for(const [id,raw] of [[980024,87],[980029,57],[980034,57],[980039,67]]){
+  const {c,mob,weapon,profile}=fixture();
+  let shield=0,log;
+  c.ClassBuffs.restoreParasolShield=n=>shield+=n;
+  c.OfflineIdle={onParasolHit:(m,mean,dealt)=>log={mean,dealt}};
+  c.hp=c.mp=97;
+  for(const [plus,chance] of [[0,10],[1,10.5],[9,14.5],[10,15],[15,15]]){
+   const w=weapon(id,plus);
+   assert.equal(c.WeaponMagic.descriptions(w)[0].chance,chance);
+   c.Math.random=()=>chance/100;
+   assert.equal(c.WeaponMagic.onHit(mob,w,10,profile),0);
+   assert.equal(log.mean,raw*chance/100);
+   assert.equal(log.dealt,0);
+   c.Math.random=()=>chance/100-.0001;
+   assert.equal(c.WeaponMagic.onHit(mob,w,10,profile),raw);
+   assert.equal(log.dealt,raw);
+  }
+  assert.equal(shield,id===980034?150:0);
+  assert.equal(c.hp,id===980039?100:97);
+  assert.equal(c.mp,id===980029?100:97);
+  mob.spawn.npc.mr=100;
+  assert.equal(c.WeaponMagic.onHit(mob,weapon(id,10),10,profile),Math.floor(raw/2));
+  mob.hp=5;
+  c.WeaponMagic.onHit(mob,weapon(id,10),10,profile);
+  assert.deepEqual(log,{mean:0,dealt:0});
+  assert.equal(c.WeaponMagic.onHit(mob,weapon(980038),10,profile),0);
+ }
+});
+
+test('玄武守護能從零補盾，受擊扣盾並受最大值與時間限制',()=>{
+ const {c}=fixture();
+ let time=0;
+ Object.assign(c,{INTERFACE_CATALOG:{items:[],skills:[]},ITEM_USE_RULES:{definitions:{}},job:'油傘女',OwnedInventory:{equippedWeaponType:'parasol'},now:()=>time,level:()=>55,knows:()=>false,oil:{shield:1},buffs:new Map()});
+ c.IslandMonsters.playParasol=()=>{};
+ const src=read('class-buffs.js');
+ vm.runInContext(read('oil-parasol-rules.js')+'\n'+
+  'let oilShield=0,oilShieldMax=0,oilShieldDollBonus=0,oilShieldBroken=false,owner=activeCharacterId;const on=id=>buffs.get(id)>now();'+
+  'const PlayerClassStats={read:()=>({level:55,attributes:{wis:20},weapon:OilParasolRules.weapons.find(w=>w.id===980034)})};'+
+  src.slice(src.indexOf(' const dollShieldBonus='),src.indexOf(' function mpr()')),c);
+ c.restoreParasolShield(30);assert.equal(c.oilShieldStatus().current,30);
+ assert.equal(c.absorbOilParasolDamage(15),0);assert.equal(c.oilShieldStatus().current,15);
+ for(let i=0;i<10;i++)c.restoreParasolShield(30);
+ assert.equal(c.oilShieldStatus().current,175);time=10001;assert.equal(c.absorbOilParasolDamage(20),20);
+});
+
+test('四把首領傘線上與離線傷害採敏捷，智力不影響',()=>{
+ for(const id of [980024,980029,980034,980039]){
+  const {c,mob,weapon,profile}=fixture(),w=weapon(id);
+  let mean;c.OfflineIdle={onParasolHit:(m,n)=>mean=n};
+  const hit=()=>[c.WeaponMagic.onHit(mob,w,10,profile),mean];
+  const [base,expected]=hit();
+  profile.attributes.int+=50;profile.attributes.dex++;
+  assert.deepEqual(hit(),[base,expected]);
+  profile.attributes.dex++;profile.sp=3;
+  assert.deepEqual(hit(),[base+4,(base+4)*10/100]);
+  assert.match(c.WeaponMagic.descriptions(w)[0].name,/敏捷/);
+ }
+});
