@@ -1049,7 +1049,7 @@ const TmCloud=(()=>{
  async function getMercMission(){
   const key=missionRequestKey(),pending=pendingMercMission();
   const state=await cloudMercRpc('tm_merc_mission',{p_action:'status'});
-  if(pending?.id&&state.active?.id===pending.id)localStorage.removeItem(key);
+  if(pending?.id&&(state.jobs||[state.active]).some(job=>job?.id===pending.id))localStorage.removeItem(key);
   return state;
  }
  async function actMercMission(action,mission,id,useToken=false){
@@ -1080,7 +1080,7 @@ const TmCloud=(()=>{
   }catch(error){
    if(action==='recover'&&error.code==='PGRST202')throw Error('傭兵任務接手功能尚未部署。');
    const code=/\bTM_[A-Z_]+\b/.exec(error.message)?.[0];
-   const messages={TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_FORMAT:'任務資料有誤。',TM_MISSION_ACTIVE:'已有一項傭兵任務，請先領獎或放棄。',TM_MISSION_QUOTA:'免費次數已變更，請重新確認。',
+   const messages={TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_FORMAT:'任務資料有誤。',TM_MISSION_ACTIVE:'帳號已達 3 筆任務上限，請先領獎或放棄。',TM_MISSION_QUOTA:'免費次數已變更，請重新確認。',
     TM_MISSION_TOKEN:'傭兵任務令牌不足。',TM_MERC_UNAVAILABLE:'目前沒有已登記的傭兵可派遣。',
     TM_MISSION_WAIT:'任務還在進行中。',TM_MISSION_MISSING:'這項任務已結束或不屬於目前帳號。',
     TM_MISSION_BAG:'背包已滿，請整理後再領獎。',TM_MERC_SYNC:'雲端背包已變更，請同步後重試。',
@@ -1095,11 +1095,10 @@ const TmCloud=(()=>{
   if(action==='start')localStorage.removeItem(key);
   if(accountKey()===account&&window.activeCharacterId===characterId){
    if(action==='claim'){
-    const experience=result.result?.experience;
+    const experience=result.granted===false?0:result.result?.experience;
     if(Number.isSafeInteger(experience)&&experience>0)mercMissionRewards.set(account+':'+characterId,experience);
-    await flushAssets(true);
-    progressQueue.add(characterId);
-    await flushProgress();
+    if(result.result?.gold)await flushAssets(true);
+    if(result.result?.experience){progressQueue.add(characterId);await flushProgress();}
    }else if(action==='start'&&useToken){
     await syncMercDebit(account,characterId,revisionKey,before,result,'etcitem:990102',1);
    }

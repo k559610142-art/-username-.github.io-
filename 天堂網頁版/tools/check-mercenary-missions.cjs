@@ -1,8 +1,59 @@
-// Runs the real entry/game UI in an isolated browser profile with a disposable local account.
-const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
-const {chromium}=require('C:/Users/User/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-const root=path.resolve(__dirname,'..'),out=process.argv[2];if(!out)throw Error('Provide screenshot directory');
-const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost'),rel=decodeURIComponent(url.pathname)==='/'?'/index.html':decodeURIComponent(url.pathname),file=path.resolve(root,'.'+rel);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.json':'application/json'})[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res);});
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;try{
- browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.waitForFunction(()=>window.GameEntry&&window.DiamondCommerce&&window.CharacterCreation);
- await page.evaluate(()=>{GameEntry.login('傭兵任務測試','preview');GameEntry.startCreate(0);CharacterCreation.selectClass('騎士');document.querySelector('#creation-name').value='任務測試';CharacterCreation.commit();GameEntry.enter();Mercenary.open();});await page.getByRole('button',{name:'傭兵任務',exact:true}).click();if(await page.locator('.merc-missions .merc-card').count()!==3)throw Error('Offline mission list missing');if(await page.locator('.merc-missions button:not([disabled])').count())throw Error('Offline mission can start');await page.evaluate(()=>{const c=GameEntry.characters.find(c=>c?.id===activeCharacterId);c.diamonds=100;Object.defineProperty(GameEntry,'characters',{get:()=>[c]});Object.defineProperty(LocalServerClient,'online',{get:()=>true,configurable:true});LocalServerClient.call=async()=>({board:[{id:99,name:'測試傭兵',role:'騎士',level:20,price:2,hires:0}],mine:null});window.missionCalls=[];LocalServerClient.act=async(route,data)=>{missionCalls.push({route,data});return {};};Mercenary.open(4);});await page.getByText('缺少傭兵任務令牌（每日任務全部完成可得）',{exact:true}).first().waitFor();if(await page.locator('.merc-missions button:not([disabled])').count())throw Error('No-token mission enabled');await page.evaluate(()=>{OwnedInventory.receive('etcitem',990102,2);Mercenary.open(4);});const card=page.locator('.merc-missions .merc-card').first();await card.getByRole('button',{name:'接取任務',exact:true}).waitFor();await card.getByRole('button',{name:'接取任務',exact:true}).click();if(await page.evaluate(()=>missionCalls.length)!==0)throw Error('No payment confirmation');await card.getByRole('button',{name:'確認支付 💎2 ＋令牌 ×1',exact:true}).click();await page.waitForFunction(()=>missionCalls.length===1);const call=await page.evaluate(()=>missionCalls[0]);if(call.route!=='/api/merc/hire'||call.data.missionId!=='patrol'||call.data.mode!=='mission'||call.data.mercId!==99)throw Error(JSON.stringify(call));for(const size of [{width:1280,height:900},{width:390,height:844}]){await page.setViewportSize(size);await page.screenshot({path:'tools/mercenary-mission-tab-'+size.width+'.png'});}console.log('PASS offline list, token requirement, confirmation and correct dispatch route',call);}finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+// Isolated browser test. No Supabase project or real account is used.
+const assert=require('node:assert/strict'),path=require('node:path');
+const {chromium}=require('playwright-core');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
+ try{
+  const p=await browser.newPage();
+  p.setDefaultTimeout(8000);
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.route('http://localhost:4711/**',r=>r.fulfill({contentType:'text/html',body:'<main class="game"></main>'}));
+  await p.goto('http://localhost:4711/');
+  await p.addStyleTag({path:path.join(__dirname,'../data/diamond-commerce.css')});
+  await p.evaluate(()=>{
+   window.activeCharacterId='a';window.gameFlowState='playing';
+   window.GameEntry={characters:[{id:'a'}]};
+   window.OwnedInventory={items:[{key:'etcitem:990102',count:4}]};
+   const state=window.fake={freeLeft:2,jobs:[]};window.calls=[];
+   window.TmCloud={mercenaryEnabled:true,getMercBoard:async()=>({contracts:[]}),pendingMercMission:()=>null,
+    getMercMission:async()=>structuredClone(state),
+    async actMercMission(action,mission,id,token){
+     calls.push([action,mission,id,token]);
+     let result;
+     if(action==='start'){
+      if(state.jobs.length>=3||token!==(state.freeLeft===0))throw Error('quota');
+      if(token)OwnedInventory.items[0].count--;else state.freeLeft--;
+      result={character_id:'a',mission,id:String(calls.length),ends_at:new Date(Date.now()+3600000).toISOString(),points:10};
+      state.jobs.push(result);
+     }else if(action==='claim'){
+      result=state.jobs.find(j=>j.id===id);
+      state.jobs=state.jobs.filter(j=>j.id!==id);
+     }
+     return structuredClone({...state,result});
+    }};
+   window.confirm=()=>true;
+  });
+  for(const file of ['mercenary-data','mercenary'])await p.addScriptTag({path:path.join(__dirname,'../data/'+file+'.js')});
+  await p.evaluate(()=>Mercenary.open(4));
+  await p.getByRole('button',{name:/一次接取 3 筆/}).click();
+  await p.waitForFunction(()=>Mercenary.missions.length===3);
+  assert.deepEqual(await p.evaluate(()=>calls.map(x=>x[3])),[false,false,true]);
+  assert.equal(await p.locator('[data-mission-claim]').count(),3);
+  await p.evaluate(async()=>{
+   for(const j of fake.jobs)j.ends_at=new Date(0).toISOString();
+   Mercenary.open(4);
+  });
+  await p.waitForFunction(()=>Mercenary.missionReady);
+  assert.equal(await p.getByRole('button',{name:'領取獎勵'}).count(),3);
+  await p.getByRole('checkbox').check();
+  await p.waitForFunction(()=>calls.length===9);
+  assert.deepEqual(await p.evaluate(()=>calls.slice(3).map(x=>x[0])),['claim','claim','claim','start','start','start']);
+  assert.equal(await p.evaluate(()=>OwnedInventory.items[0].count),0);
+  assert.equal(await p.evaluate(()=>Mercenary.missionReady),false);
+  await p.getByRole('checkbox').uncheck();
+  await p.evaluate(()=>{Mercenary.close();Mercenary.open(4);});
+  assert.equal(await p.getByRole('checkbox').isChecked(),false);
+  assert.deepEqual(errors,[]);
+  console.log('PASS three simultaneous countdowns, manual batch, auto claim, token refill, toggle persistence');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

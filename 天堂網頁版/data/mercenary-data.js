@@ -27,12 +27,16 @@
   // 傭兵點數：1 小時 10、2 小時 25、4 小時 60、8 小時 150（越長越划算）
   points:hours=>({0.5:5,1:10,2:25,3:40,4:60,8:150})[hours]||0,
   missions:[
-   {id:'patrol',name:'巡邏村莊外圍',note:'清理村莊附近的野獸',minutes:30},
-   {id:'escort',name:'護送商隊',note:'護送商隊穿越野外',minutes:180},
-   {id:'hunt',name:'討伐妖魔據點',note:'深入妖魔據點，收穫較多但風險高',minutes:120}
+   {id:'patrol',name:'巡邏村莊外圍',note:'清理村莊附近的野獸',minutes:60},
+   {id:'escort',name:'護送商隊',note:'護送商隊穿越野外',minutes:60},
+   {id:'hunt',name:'討伐妖魔據點',note:'深入妖魔據點',minutes:60}
   ],
   // 任務獎勵（給雇主）：依傭兵等級與時數
   missionReward:(level,hours,missionId)=>{const m={patrol:1,escort:1.2,hunt:1.5}[missionId]||1;return {experience:Math.round(level*level*60*hours*m),gold:Math.round(level*500*hours*m)};},
+  rollMission(level){
+   const kind=Math.floor(Math.random()*3);
+   return {experience:kind===0?level*level*60:0,gold:kind===1?level*500:0,points:kind===2?10:0};
+  },
   missionPrice:(price,minutes)=>Math.ceil(price*minutes/60),
   shop:[
    {id:'tp10',key:'etcitem:40100',count:10,cost:20},

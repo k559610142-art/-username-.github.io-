@@ -70,8 +70,13 @@ const QuestTracker=(()=>{
   return LEVEL_QUESTS.filter(q=>ids.has(q.id)).map(q=>({name:q.name,lines:q.targets.map(t=>{const n=Math.min(have(t.item),t.count);return {text:mobs(t.mobs)+' → '+itemName(t.item)+' '+n+'/'+t.count,done:n>=t.count};}),open:()=>window.LevelQuests?.open()}));
  }
  function mercQuest(){
-  const k=window.Mercenary?.contract;if(!k)return [];const now=Date.now();
-  if(k.mode==='follow')return k.until>now?[{name:'傭兵跟隨：'+k.name,lines:[{text:'剩餘 '+fmt(k.until-now)}],open:()=>typeof runGameMenuAction==='function'&&runGameMenuAction('mercenary')}]:[];
+  const now=Date.now(),jobs=window.Mercenary?.missions||[];
+  const list=jobs.map((job,i)=>{
+   const left=Date.parse(job.ends_at)-now;
+   return {name:'傭兵任務 '+(i+1),lines:[left>0?{text:'剩餘 '+fmt(left)}:{text:'完成！點選領獎',done:true}],open:()=>window.Mercenary.open(4)};
+  });
+  const k=window.Mercenary?.contract;if(!k||k.mode==='mission'&&list.length)return list;
+  if(k.mode==='follow')return list.concat(k.until>now?[{name:'傭兵跟隨：'+k.name,lines:[{text:'剩餘 '+fmt(k.until-now)}],open:()=>typeof runGameMenuAction==='function'&&runGameMenuAction('mercenary')}]:[]);
   if(k.claimed)return [];const m=window.MERCENARY_RULES?.missions?.find(x=>x.id===k.missionId);
   return [{name:'傭兵任務：'+(m?.name||'任務')+'（'+k.name+'）',lines:[k.until>now?{text:'剩餘 '+fmt(k.until-now)}:{text:'完成！到 傭兵團 → 我的傭兵 領取',done:true}],open:()=>typeof runGameMenuAction==='function'&&runGameMenuAction('mercenary')}];
  }

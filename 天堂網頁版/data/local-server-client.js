@@ -12,7 +12,7 @@ const LocalServerClient=(()=>{
   ?Object.fromEntries(Object.keys(field).sort().map(key=>[key,field[key]])):field);
  function applyMercIncome(state){
   if(!serverState||window.gameFlowState!=='playing'||entryAccount!==user?.name)return false;
-  const fields=['diamonds','mercPoints','mercContract','mercMissionDaily'];
+  const fields=['diamonds','mercPoints','mercContract','mercMissionDaily','mercJobs'];
   const gameplay=s=>({warehouse:s.warehouse,characters:s.characters.map(row=>row?
    Object.fromEntries(Object.entries(row).filter(([key])=>!fields.includes(key))):null)});
   if(comparable(gameplay(state))!==comparable(gameplay(serverState)))return false;
