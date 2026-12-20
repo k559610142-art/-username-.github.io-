@@ -74,8 +74,12 @@
  <details class="gm-drawer" id="gm-gift" name="gm-tools">
   <summary>贈送禮物</summary>
  <form data-kind="gift">
-  <label>對象<select name="scope"><option value="one">選取的玩家</option><option value="all">全體玩家</option></select></label>
-  <output id="target">尚未選取玩家</output>
+  <label>對象<select name="scope"><option value="one">指定玩家（輸入角色 ID）</option><option value="all">全體玩家</option></select></label>
+  <div id="gift-person">
+   <label>角色 ID<input id="gift-character-id" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="貼上連線玩家或查詢結果中的完整角色 ID" required></label>
+   <button id="gift-check" type="button">核對收件人</button>
+  </div>
+  <output id="target" aria-live="polite"></output>
   <label>禮物<input name="item" list="gift-types" required placeholder="輸入遊戲道具編號"></label>
   <datalist id="gift-types"><option value="diamonds">鑽石</option><option value="raffle_tickets">鑽石抽獎卷</option></datalist>
   <label>數量<input type="text" inputmode="numeric" pattern="[0-9]*[1-9][0-9]*" name="quantity" value="1" title="請輸入正整數，超過背包或餘額容量可分次領取" required></label>
@@ -111,5 +115,5 @@
 <script src="data/weapon-blessing.js?v=20261130a-soul-title1-scroll-bless1"></script>
 <script src="data/oil-parasol-rules.js?v=1-parasol-review1-no-level1-oil-books1-oil-ten1-oil-icons-dream-stats1-dex-melee1-oil-shield-recharge2-parasol-shield-gear2-shield-level-wis1"></script>
 <script src="data/monster-pet-collars.js?v=3-pet-growth1-pet-base1-pet-cooldown1-pet-team1-petbalance1-shopgrowth2"></script>
-<script src="data/gm-admin.js?v=funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1" defer></script>
+<script src="data/gm-admin.js?v=gift-id1-funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1" defer></script>
 </html>

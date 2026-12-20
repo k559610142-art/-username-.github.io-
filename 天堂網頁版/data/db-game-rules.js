@@ -5,6 +5,10 @@ const DBGameRules = (() => {
   }
   const rows=name=>tables.get(name)||[];
   // 亞瓦隆單手斧與提卡爾神廟同系列掉落，沿用匕首的掉落倍率與數量。
+  if(typeof RETIRED_TRANSFORM_MATERIALS!=='undefined'){
+    const retired=id=>RETIRED_TRANSFORM_MATERIALS.has(Number(id));
+    tables.set('droplist_map',rows('droplist_map').filter(r=>!retired(r.itemid)));
+  }
   const avalonAxeDrops=rows('droplist_map');
   const avalonTemplate=avalonAxeDrops.find(row=>row.mapid===783&&row.itemid===410320);
   if(avalonTemplate&&!avalonAxeDrops.some(row=>row.mapid===783&&row.itemid===410335)){
@@ -531,7 +535,9 @@ const DBGameRules = (() => {
     127,129,135,137,143,145,775,777,783,785,791,793,
     156,157,158,159,849,850,851,852
   ]);
-  const baseCraftRecipes=rows('system_item_blend').filter(recipe=>!removedHelmetRecipes.has(recipe.id)).map(recipe=>{
+  const baseCraftRecipes=rows('system_item_blend').filter(recipe=>!removedHelmetRecipes.has(recipe.id))
+    .filter(r=>typeof RETIRED_TRANSFORM_MATERIALS==='undefined'||
+      ![r.new_item,r.addchanceitem,r.residue_item,...String(r.materials||'').split(',')].some(id=>RETIRED_TRANSFORM_MATERIALS.has(Number(id)))).map(recipe=>{
     if(recipe.npcid!==148387||recipe.new_item<62000||recipe.new_item>62015)return recipe;
     const crystalIndex=split(recipe.materials).indexOf(39287);
     if(crystalIndex<0)return recipe;

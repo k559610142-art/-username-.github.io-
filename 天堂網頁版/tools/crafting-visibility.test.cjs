@@ -191,3 +191,19 @@ test('鋼鐵金屬盔甲：同名新版與舊版可混用，穿戴、強化、�
  assert.equal(bag.filter(x=>x.key==='armor:20091').length,2);
  assert.equal(bag.length,6);
 });
+
+test('三種舊變身材料停止掉落、合成與寄賣，保留存檔定義及相鄰道具',()=>{
+ const ids=[39061,39166,39170];
+ const c={panel(){},document:{addEventListener(){}},killRewardData:{drops:{1:ids.concat(39167).map(id=>({id}))}}};
+ c.window=c;vm.createContext(c);
+ for(const f of ['interface-catalog','item-use-data','db-native-catalog','blessed-item-names','giran-crafting-data','db-active-settings','removed-items','db-game-rules','exchange-items'])
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../data',f+'.js'),'utf8'),c);
+ assert.deepEqual(c.killRewardData.drops[1].map(r=>r.id),[39167]);
+ assert.ok(!c.DBGameRules.rows('droplist_map').some(r=>ids.includes(r.itemid)));
+ assert.ok(!c.DBGameRules.craftRecipes().some(r=>[r.new_item,r.residue_item,r.addchanceitem,...String(r.materials).split(',')].some(v=>ids.includes(+v))));
+ for(const id of ids){
+  assert.ok(vm.runInContext('INTERFACE_CATALOG.items.some(i=>i.id==='+id+')',c));
+  assert.ok(!c.ExchangeItems.has('etcitem:'+id));
+ }
+ for(const id of [39062,39165,39167,39169,39171])assert.ok(c.ExchangeItems.has('etcitem:'+id));
+});

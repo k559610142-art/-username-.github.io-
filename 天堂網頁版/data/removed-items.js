@@ -13,6 +13,9 @@ for(const id of RETIRED_VOUCHER_IDS)REMOVED_ITEM_IDS.add(id);
 // 高額兌幣道具停止取得、出售與開啟，保留舊存檔定義。
 const RETIRED_GOLD_IDS=new Set([39187,39188]);
 for(const id of RETIRED_GOLD_IDS)REMOVED_ITEM_IDS.add(id);
+// 保留舊存檔定義，停用變身石合成材料的取得與舊配方。
+const RETIRED_TRANSFORM_MATERIALS=new Set([39061,39166,39170]);
+for(const id of RETIRED_TRANSFORM_MATERIALS)REMOVED_ITEM_IDS.add(id);
 const DROP_ONLY_REMOVED_IDS=new Set([17,18,167,20140,20141,20142,20143]);
 (()=>{const keep=r=>!REMOVED_ITEM_IDS.has(Array.isArray(r)?r[0]:r?.id);
  const prune=list=>{if(!Array.isArray(list))return;for(let i=list.length-1;i>=0;i--)if(!keep(list[i]))list.splice(i,1)};

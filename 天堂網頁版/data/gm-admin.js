@@ -130,8 +130,7 @@ function logout() {
  onlineRequest++;onlineRefresh.disabled=false;
  for(const drawer of panel.querySelectorAll('.gm-drawer[open]'))drawer.open=false;
  onlineList.replaceChildren();onlineCount.textContent=onlineStatus.textContent='';
- selected=null;
- document.querySelector('#target').textContent='尚未選取玩家';
+ giftScope.value='one';giftId.value='';resetGiftTarget();
  document.querySelector('#results').replaceChildren();
  panel.hidden=true;
  login.hidden=false;
@@ -221,6 +220,64 @@ function accountCheckIn(player){
  section.append(button,progress,history);
  return section;
 }
+const giftForm=document.querySelector('#gm-gift form');
+const giftScope=giftForm.elements.scope;
+const giftId=document.querySelector('#gift-character-id');
+const giftTarget=document.querySelector('#target');
+const giftCheck=document.querySelector('#gift-check');
+let giftRevision=0;
+function resetGiftTarget(){
+ giftRevision++;
+ selected=null;
+ const single=giftScope.value==='one';
+ document.querySelector('#gift-person').hidden=!single;
+ giftId.disabled=!single;
+ giftId.required=single;
+ giftCheck.disabled=false;
+ giftTarget.textContent=single?'請輸入完整角色 ID 並核對收件人。':'全體玩家都會收到禮物。';
+}
+function describeTarget(player){
+ return player.name+'｜'+player.role+'｜ID '+player.characterId;
+}
+function selectGiftPlayer(player){
+ giftScope.value='one';
+ giftId.value=player.characterId;
+ resetGiftTarget();
+ selected=player;
+ giftTarget.textContent='收件人　'+describeTarget(player);
+}
+giftId.oninput=resetGiftTarget;
+giftScope.onchange=()=>{giftId.value='';resetGiftTarget()};
+resetGiftTarget();
+async function verifyGiftPlayer(){
+ const id=giftId.value.trim();
+ resetGiftTarget();
+ if(!id||giftScope.value!=='one')return;
+ const revision=giftRevision;
+ giftCheck.disabled=true;
+ giftTarget.textContent='正在核對角色 ID…';
+ try{
+  let rows;
+  try{
+   rows=await rpc('tm_gm_gift_recipient',{p_character_id:id});
+  }catch(error){
+   if(!/tm_gm_gift_recipient|PGRST202/.test(error.message))throw error;
+   // Older servers expose IDs on the online roster only. Never match by name alone.
+   const online=(await rpc('tm_gm_online_players',{})).filter(p=>p.characterId===id);
+   if(revision!==giftRevision)return;
+   if(online.length!==1)throw Error('無法核對此 ID。請確認 ID，離線角色請從「查詢玩家與裝備」選取。');
+   rows=await rpc('tm_gm_find_players',{p_name:online[0].name});
+  }
+  if(revision!==giftRevision||giftId.value.trim()!==id)return;
+  const matches=rows.filter(p=>p.characterId===id&&p.userId&&p.name);
+  if(matches.length!==1)throw Error('查無唯一相符的角色，請確認完整 ID。');
+  selectGiftPlayer(matches[0]);
+ }catch(error){
+  if(revision===giftRevision){giftTarget.textContent=error.message;showError(error);}
+ }finally{if(revision===giftRevision)giftCheck.disabled=false;}
+}
+giftCheck.onclick=verifyGiftPlayer;
+giftId.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!giftCheck.disabled)verifyGiftPlayer();}};
 const search=document.querySelector('#player-search');
 search.onsubmit=async event=>{
  event.preventDefault();
@@ -234,7 +291,7 @@ search.onsubmit=async event=>{
    const vitals=document.createElement('pre');
    const equipment=document.createElement('pre');
    const pick=document.createElement('button');
-   title.textContent=player.name+'｜'+player.role;
+   title.textContent=describeTarget(player);
    const labels={str:'力量',dex:'敏捷',con:'體質',wis:'精神',cha:'魅力',int:'智力'};
    const attrs=Object.entries(labels).map(([key,label])=>label+' '+(player.attributes?.[key]??'—')).join('｜');
    vitals.textContent=[
@@ -250,8 +307,7 @@ search.onsubmit=async event=>{
    pick.type='button';
    pick.textContent='選為贈禮對象';
    pick.onclick=()=>{
-    selected=player;
-    document.querySelector('#target').textContent=player.name;
+    selectGiftPlayer(player);
     const gift=document.querySelector('#gm-gift');
     gift.open=true;
     gift.querySelector('summary').focus();
@@ -265,6 +321,7 @@ search.onsubmit=async event=>{
 for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=async event=>{
  event.preventDefault();
  const action=form.dataset.kind,payload=Object.fromEntries(new FormData(form));
+ const snapshot=JSON.stringify(payload);
  const broadcastStatus=form.querySelector('[data-broadcast-status]');
  if(broadcastStatus){
   payload.message=payload.message.trim();payload.reason=payload.reason.trim();
@@ -286,15 +343,26 @@ for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=a
   }
  }
  if (action==='gift'&&payload.scope==='one') {
-  if (!selected) {statusLine.textContent='請先查詢並選取角色。';return;}
+  if(giftCheck.disabled)return;
+  if(!selected||selected.characterId!==giftId.value.trim()){
+   await verifyGiftPlayer();
+   if(!selected||giftScope.value!=='one'||selected.characterId!==giftId.value.trim())return;
+   if(JSON.stringify(Object.fromEntries(new FormData(form)))!==snapshot)return;
+  }
   payload.userId=selected.userId;
   payload.characterId=selected.characterId;
  }
  const signature=JSON.stringify(payload);
  const pending=retries.get(form);
  const id=pending?.signature===signature?pending.id:crypto.randomUUID();
- if (action==='gift'&&payload.scope==='all'&&!confirm('確定發放給全體玩家？'))return;
- const button=form.querySelector('button');
+ const button=form.querySelector('button:not([type="button"])');
+ if(button.disabled)return;
+ if(action==='gift'){
+  if(!['one','all'].includes(payload.scope))return;
+  const recipient=payload.scope==='all'?'【全體玩家】':describeTarget(selected);
+  const item=catalog.get(payload.item)||({diamonds:'鑽石',raffle_tickets:'鑽石抽獎卷'})[payload.item];
+  if(!confirm('確定發放給 '+recipient+'？\n'+item+'（'+payload.item+'） × '+payload.quantity+'\n原因　'+payload.reason))return;
+ }
  button.disabled=true;
  retries.set(form,{signature,id});
  try {
