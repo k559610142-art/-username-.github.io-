@@ -767,6 +767,15 @@ const AssistSystem=(()=>{
    row('💰','淨收益 '+(stats.coins-stats.expenses).toLocaleString()+' 天幣',per(stats.coins-stats.expenses)),row('💀','死亡 '+stats.deaths+' 次',null)));
   const items=Object.entries(stats.items).sort((a,b)=>b[1]-a[1]);
   p.append(head('獲得道具'),items.length?group(...items.map(([k,n])=>row(ico(k,'📦'),(catalog.get(k)?.name||k)+' ×'+n.toLocaleString(),null))):el('p','assist-note','（還沒有）'));
+  const traffic=window.TmAssetStats;
+  p.append(head('素材流量（本頁開啟期間）'));
+  if(traffic&&navigator.serviceWorker?.controller){
+   const {hits,joined,loads,requested,saved}=traffic,total=hits+joined+loads;
+   const mb=n=>(n/1000000).toFixed(2)+' MB';
+   p.append(group(row('📦','持久快取命中 '+(total?(100*hits/total).toFixed(1)+'%':'—'),hits+' 次命中，合併 '+joined+' 次重複請求'),
+    row('↓','一般載入 '+mb(requested),'共 '+loads+' 次，可能含瀏覽器快取'),
+    row('✓','快取與合併回應 '+mb(saved),'依已知檔案大小估算，非實際計費流量。重新整理後歸零。')));
+  }else p.append(el('p','assist-note','此頁尚未啟用素材快取。'));
   const reset=el('button','act','統計歸零');reset.type='button';reset.onclick=()=>{resetStats();render();};p.append(group(row('🔄','重新開始計算','重新整理或換角色也會歸零',reset)));return p;}
  // 方案分頁：3 組設定一鍵切換；把目前設定複製給同帳號其他角色
  function capture(){const a=JSON.parse(JSON.stringify(state));for(const k of ['presets','returnSpot','morphCard','morphLost','petTeam','petTimers'])delete a[k];return {assist:a,autoPotion:{...AutoPotion.snapshot},range:IslandCombat.autoRange};}

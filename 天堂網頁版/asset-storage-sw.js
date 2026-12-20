@@ -15,23 +15,148 @@ function objectKey(pathname){
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 
+importScripts('./asset-versions.js');
+
+const prefix='tm-public:'+assetRoot.pathname+':';
+const pending=new Map(), reports=new Map();
+const day=86400000;
+let stores, nextCheck=0, checks=0, rotating=false;
+async function openStores(){
+ const names=(await caches.keys()).filter(n=>n.startsWith(prefix)).sort().reverse();
+ if(!names.length)names.push(prefix+Date.now());
+ return Promise.all(names.map(async name=>({name,cache:await caches.open(name)})));
+}
+// Rotate only our own cache, outside the rendering and request paths.
+async function maintain(list,full=false){
+ if(rotating||(!full&&++checks<128&&Date.now()<nextCheck))return;
+ rotating=true;checks=0;nextCheck=Date.now()+300000;
+ try{
+  const estimate=await navigator.storage?.estimate?.();
+  const tight=full||estimate?.usage>estimate?.quota*.8;
+  if(tight||estimate?.usage>512*1024*1024){
+   const size=(await list[0].cache.keys()).length;
+   if(tight||size>=512){
+    const name=prefix+Date.now();
+    list.unshift({name,cache:await caches.open(name)});
+   }
+  }
+  while(list.length>(tight?1:2))await caches.delete(list.pop().name);
+ }finally{rotating=false;}
+}
+
+function report(clientId,type,size){
+ if(!clientId)return;
+ let stats=reports.get(clientId);
+ if(!stats){
+  stats={source:'tm-assets',hits:0,joined:0,loads:0,saved:0,requested:0};
+  reports.set(clientId,stats);
+  stats.done=new Promise(resolve=>setTimeout(resolve,500)).then(async()=>{
+   reports.delete(clientId);
+   const {done,...data}=stats;
+   (await self.clients.get(clientId))?.postMessage(data);
+  }).catch(()=>{});
+ }
+ stats[type]++;
+ stats[type==='loads'?'requested':'saved']+=size;
+ return stats.done;
+}
+
+function partial(response,range){
+ const total=Number(response.headers.get('Content-Length'));
+ const match=/^bytes=(\d*)-(\d*)$/.exec(range);
+ if(!match||!total||(!match[1]&&!match[2]))return null;
+ const start=match[1]?Number(match[1]):Math.max(0,total-Number(match[2]));
+ const end=match[2]&&match[1]?Math.min(total-1,Number(match[2])):total-1;
+ if(start>end)return null;
+ const headers=new Headers(response.headers);
+ headers.set('Content-Range','bytes '+start+'-'+end+'/'+total);
+ headers.set('Content-Length',String(end-start+1));
+ headers.set('Accept-Ranges','bytes');
+ if(start===0&&end===total-1)return new Response(response.body,{status:206,headers});
+ return response.blob().then(blob=>new Response(blob.slice(start,end+1),{status:206,headers}));
+}
+
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
  if((request.method!=='GET'&&request.method!=='HEAD')||url.origin!==assetRoot.origin
   ||!url.pathname.startsWith(assetRoot.pathname))return;
  const sourcePath='assets/'+url.pathname.slice(assetRoot.pathname.length);
- event.respondWith(fetchAsset(request,sourcePath,url.search));
+ let object;
+ try{object=objectKey(sourcePath);}catch{return;}
+ const version=self.TM_ASSET_VERSIONS[object];
+ if(version)url.searchParams.set('tmv',version);
+ const storageUrl=storageRoot+object+url.search;
+ const work=[];
+ const task=serve(request,storageUrl,version,event.clientId,work);
+ event.respondWith(task);
+ event.waitUntil(task.catch(()=>{}).then(()=>Promise.allSettled(work)));
 });
 
-async function fetchAsset(request,sourcePath,search){
+async function serve(request,key,version,client,work){
+ const range=request.headers.get('Range');
+ const eligible=request.method==='GET'&&request.cache!=='no-store'&&
+  /\.(?:webp|png|gif|jpg|jpeg|mp4|mp3|m4a|wav|svg|json|bin)$/i.test(new URL(request.url).pathname);
+ const bypass=request.cache==='reload'||request.cache==='no-cache';
+ let list,response,type='loads';
+ if(eligible){
+  try{
+   list=await (stores??=openStores());
+   if(!bypass)for(const store of list){
+    const cached=await store.cache.match(key);
+    if(cached&&Date.now()-Number(cached.headers.get('X-Tm-Time'))<(version?365:1)*day){
+     response=cached;type='hits';break;
+    }
+   }
+  }catch{stores=null;list=null;}
+ }
+ if(!response&&eligible&&(!range||range==='bytes=0-')){
+  const id=key+(bypass?'#reload':'');
+  let flight=pending.get(id);
+  if(flight)type='joined';
+  else{
+   let writing;
+   flight=fetchAsset(request,key,true).then(result=>{
+    const headers=new Headers(result.headers);
+    const size=Number(headers.get('Content-Length'));
+    if(list&&result.status===200&&headers.has('X-Tianmo-Asset-Source')&&
+      !/no-store|private/i.test(headers.get('Cache-Control')||'')&&size>0&&size<=32*1024*1024){
+     headers.set('X-Tm-Time',String(Date.now()));
+     const stored=new Response(result.clone().body,{headers});
+     writing=list[0].cache.put(key,stored).then(()=>maintain(list),e=>{
+      if(e.name==='QuotaExceededError')return maintain(list,true);
+     }).catch(()=>{});
+    }
+    return result;
+   });
+   pending.set(id,flight);
+   const cleanup=()=>{if(pending.get(id)===flight)pending.delete(id);};
+   // Keep the shared response cloneable until persistence finishes.
+   work.push(flight.then(async result=>{
+    await writing;
+    cleanup();
+    await Promise.resolve(); // let queued readers clone before releasing the unused branch
+    result.body?.cancel().catch(()=>{});
+   },cleanup));
+  }
+  const original=await flight;
+  response=original.clone();
+ }
+ if(response&&range&&response.status===200)response=await partial(response,range);
+ if(!response){response=await fetchAsset(request,key,false);type='loads';}
+ if(request.method==='GET'&&response.ok)work.push(report(client,type,Number(response.headers.get('Content-Length'))||0));
+ return response;
+}
+
+async function fetchAsset(request,storageUrl,whole){
  let cloud;
  try{
   const headers=new Headers();
-  const range=request.headers.get('Range');
+  const range=whole?null:request.headers.get('Range');
   if(range)headers.set('Range',range);
-  const storageUrl=storageRoot+objectKey(sourcePath)+search;
+
   const options={credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)};
   cloud=await fetch(storageUrl,{
+   cache:request.cache==='only-if-cached'?'default':request.cache,
    ...options,method:request.method,headers
   });
   if(cloud.ok){

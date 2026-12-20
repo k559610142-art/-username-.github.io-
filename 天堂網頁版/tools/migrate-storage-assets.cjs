@@ -4,6 +4,14 @@ const {execFileSync} = require('node:child_process');
 const {readFile,stat} = require('node:fs/promises');
 const {writeFileSync,appendFileSync,readdirSync} = require('node:fs');
 const path = require('node:path');
+const {createHash}=require('node:crypto');
+const versionFile=path.resolve(__dirname,'../asset-versions.js');
+function saveVersions(changes){
+ const old=require('node:fs').readFileSync(versionFile,'utf8');
+ const versions=JSON.parse(old.slice(old.indexOf('self.TM_ASSET_VERSIONS=')+'self.TM_ASSET_VERSIONS='.length).trim().replace(/;$/,''));
+ Object.assign(versions,changes);
+ writeFileSync(versionFile,old.slice(0,old.indexOf('self.TM_ASSET_VERSIONS='))+'self.TM_ASSET_VERSIONS='+JSON.stringify(versions,null,1)+';\n');
+}
 
 const root = path.resolve(__dirname,'..');
 const types = {
@@ -50,6 +58,7 @@ async function main(){
  const key=process.env.TIANMO_STORAGE_SERVER_KEY;
  if(origin.protocol!=='https:'||!bucket||!/^[-a-z0-9]+$/.test(bucket)||mode==='upload'&&!key)
   throw Error('Set the HTTPS project URL, destination bucket and server key in the local environment.');
+ const changes={};
  let cursor=0,checked=0,failures=0,skipped=0,stop=false;
  const report=mode==='verify'?process.env.TIANMO_STORAGE_VERIFY_REPORT:null;
  const workers=mode==='verify'?Math.min(64,Math.max(1,parseInt(process.env.TIANMO_STORAGE_VERIFY_WORKERS,10)||8)):8;
@@ -97,7 +106,10 @@ async function main(){
       throw Error('upload HTTP '+upload.status+(/^[A-Za-z0-9 _-]{1,60}$/.test(code||'')?' ('+code+')':''));
      }
      await upload.body?.cancel();
+     const digest=createHash('sha256').update(payload).digest('hex').slice(0,24);
+     publicUrl.searchParams.set('tmv',digest);
      if(!await isAccessible(publicUrl,expected))throw Error('public size verification failed');
+     changes[object]=digest;
     }else{
      throw Error('missing public object or byte count mismatch');
     }
@@ -111,6 +123,7 @@ async function main(){
   }
  }
  await Promise.all(Array.from({length:workers},processFiles));
+ if(Object.keys(changes).length)saveVersions(changes);
  console.log(checked+' / '+files.length+' publicly accessible, '+skipped+' already present, '+failures+' failed, '+excluded+' excluded.');
  if(stop)console.error('Upload stopped after an authorization error.');
  if(failures||stop)process.exitCode=1;

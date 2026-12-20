@@ -25,7 +25,7 @@ test('目前武器八方向走路圖片不被其他動作淘汰，重複載入�
 });
 test('死亡時固定當下位置，播放後保持最後有效屍體影格，屍體至少停留到動畫結束',()=>{
  const frames=[['fall',0,0,30,40,100],['corpse',0,0,40,15,100],['empty',0,0,1,1,100]],c={islandMonsterFrames:{1:{'d0/death':frames}},movementTime:()=>1050,selected:null,loadSheet(){},Math};
- vm.createContext(c);const source=read('island-monsters.js');vm.runInContext(source.slice(source.indexOf('  function markDead('),source.indexOf('  function damage(')),c);vm.runInContext(source.slice(source.indexOf('  function spriteFrame('),source.indexOf('  function draw(')),c);
+ vm.createContext(c);const source=read('island-monsters.js');vm.runInContext(source.slice(source.indexOf('const monsterRespawnMinimum='),source.indexOf('const IslandMonsters =')),c);vm.runInContext(source.slice(source.indexOf('  function markDead('),source.indexOf('  function damage(')),c);vm.runInContext(source.slice(source.indexOf('  function spriteFrame('),source.indexOf('  function draw(')),c);
  const b={x:1,y:1,hp:0,heading:0,step:{x:2,y:1,start:1000,end:1100},spawn:{npc:{gfx:1},respawn:[0,0]}};c.markDead(b);assert.equal(b.death.x,1.5);assert.equal(b.step,null);assert.ok(b.respawnAt>=b.death.end+1500);
  assert.equal(c.spriteFrame(b,1050,0)[0][0],'fall');assert.equal(c.spriteFrame(b,1200,0)[0][0],'corpse');assert.equal(c.spriteFrame(b,2000,0)[0][0],'corpse');
 });
