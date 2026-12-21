@@ -1,2 +1,3 @@
 [1221/205150.221:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: 管道正關閉中。 (0xE8)
 [1221/211832.844:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: 管道正關閉中。 (0xE8)
+[1221/221346.520:WARNING:net\extras\sqlite\sqlite_persistent_store_backend_base.cc:182] Failed to post task from operator()@net\extras\sqlite\sqlite_persistent_shared_dictionary_store.cc:260 to client_task_runner_.

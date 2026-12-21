@@ -88,7 +88,10 @@ function stoneIcon(item,img){
  if(item.kind!=='etcitem'||item.id!==window.Awakening?.id)return img;
  const frame=uiElement('span','stone-prism');
  frame.setAttribute('aria-hidden','true');
- frame.append(img,uiElement('i','stone-flare'));
+ const gem=uiElement('span','stone-gem');
+ gem.style.setProperty('--stone-mask','url('+JSON.stringify(img.src)+')');
+ gem.append(img);
+ frame.append(uiElement('span','stone-rays'),gem,uiElement('i','stone-flare'),uiElement('b','stone-flare'),uiElement('em','stone-bolt'));
  return frame;
 }
 function detailItemIcon(item,entry){

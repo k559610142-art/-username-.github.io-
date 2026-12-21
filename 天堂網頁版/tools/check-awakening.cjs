@@ -88,14 +88,16 @@ const server=http.createServer((req,res)=>{
   const stone=page.locator('.item-slot:has(.stone-prism)').first();
   await stone.click();
   const verifyStone=async selector=>page.locator(selector).first().evaluate(node=>{
-   const names=[getComputedStyle(node,'::before'),getComputedStyle(node,'::after'),getComputedStyle(node.querySelector('img')),getComputedStyle(node.querySelector('.stone-flare'))].map(s=>s.animationName);
-   if(!node.offsetWidth||!node.offsetHeight||names.join()!=='stone-spectrum,stone-bolt,stone-turn,stone-flash')throw Error(selectorInfo());
+   const names=['.stone-rays','.stone-bolt','.stone-gem','.stone-flare'].map(s=>getComputedStyle(node.querySelector(s)).animationName);
+   const box=node.getBoundingClientRect(),img=node.querySelector('img').getBoundingClientRect();
+   if(Math.abs(img.x+img.width/2-box.x-box.width/2)>2||Math.abs(img.y+img.height/2-box.y-box.height/2)>2)throw Error('off-center stone');
+   if(!node.offsetWidth||!node.offsetHeight||names.join()!=='stone-sun,stone-bolt,stone-flip,stone-glint')throw Error(selectorInfo());
    function selectorInfo(){return JSON.stringify([names,node.offsetWidth,node.offsetHeight]);}
   });
   await verifyStone('.item-slot .stone-prism');
   await verifyStone('.classic-detail-heading .stone-prism');
   await page.emulateMedia({reducedMotion:'reduce'});
-  assert(await stone.evaluate(n=>getComputedStyle(n.querySelector('img')).animationName==='none'&&getComputedStyle(n.querySelector('.stone-prism'),'::after').display==='none'));
+  assert(await stone.evaluate(n=>getComputedStyle(n.querySelector('.stone-gem')).animationName==='none'&&getComputedStyle(n.querySelector('.stone-bolt')).display==='none'));
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>{BagDetails.hide();FloatingWindows.closeAll()});
   page.on('dialog',d=>d.accept());
