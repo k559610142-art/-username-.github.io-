@@ -12,7 +12,7 @@ for(const stackKey of ['etcitem:40010','armor:37005'])test(stackKey+' 交易所�
  insert into tm_character_progress values ('${a}','aa',30),('${a}','ab',40),('${b}','bb',29);
 `);
  const potion={uid:'p',key:stackKey,count:10,slot:null};
- const sword={uid:'w',key:'weapon:1',count:1,enchant:5,weaponBlessing:'blessed',slot:null};
+ const sword={uid:'w',key:'weapon:1',count:1,enchant:5,awakening:3,socketCount:2,bless:1,soul:{id:62001,lv:5},weaponBlessing:'blessed',slot:null};
  for(const [actor,characters] of [[a,{aa:{diamonds:10,inventory:[potion,sword,{...potion,uid:'gold',key:'etcitem:40308'}]},ab:{diamonds:0,inventory:[potion]}}],[b,{bb:{diamonds:20,inventory:[potion]}}]]){
   await db.query('insert into tm_beta_account_assets values($1,1,$2,now())',[actor,JSON.stringify({characters})]);
  }
@@ -56,6 +56,7 @@ for(const stackKey of ['etcitem:40010','armor:37005'])test(stackKey+' 交易所�
  await db.exec("update tm_beta_account_assets set snapshot=jsonb_set(snapshot,'{characters,ab,diamonds}','5') where snapshot->'characters' ? 'ab'");
  assert.equal((await call('ab','list',third,3)).diamonds,0);
  const returned=(await call('aa','cancel',{auctionId:second.requestId},4)).inventory.at(-1);
+ assert.deepEqual({...returned,uid:sword.uid},sword);
  assert.equal(returned.enchant,5);assert.equal(returned.weaponBlessing,'blessed');
  await assert.rejects(call('aa','cancel',{auctionId:second.requestId},5),/TM_EXCHANGE_GONE/);
  assert.equal((await call('ab','cancel',{auctionId:third.requestId},5)).inventory[0].count,10);

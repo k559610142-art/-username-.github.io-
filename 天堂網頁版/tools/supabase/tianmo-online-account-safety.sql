@@ -239,6 +239,8 @@ begin
  end if;
  if p_experience is null or p_experience not between 0 and 49136130653 or p_revision<0
   then perform public.tm_log_character_anomaly(actor,p_character_id,'rejected','經驗或存檔版本不合法'); return jsonb_build_object('error','TM_FORMAT'); end if;
+ -- Earlier deployments do not use the optional proof. Never persist it as player state.
+ if jsonb_typeof(p_checkpoint)='object' then p_checkpoint:=p_checkpoint-'vitalsAssetRevision'; end if;
  if p_checkpoint is not null then
   if jsonb_typeof(p_checkpoint) is distinct from 'object' or pg_column_size(p_checkpoint)>8192
    or not (p_checkpoint ?& array['mapId','x','y','hp','mp','maxHp','maxMp','vitalGrowth','statAllocations','elixirStats'])

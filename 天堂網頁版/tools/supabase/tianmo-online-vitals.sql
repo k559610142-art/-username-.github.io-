@@ -207,7 +207,16 @@ begin
    or jsonb_typeof(p_checkpoint->'vitalGrowth') not in ('object','null')
    or jsonb_typeof(p_checkpoint->'statAllocations') is distinct from 'array'
    or jsonb_typeof(p_checkpoint->'elixirStats') is distinct from 'array'
-   then perform public.tm_log_character_anomaly(actor,p_character_id,'rejected','角色狀態欄位格式錯誤'); return jsonb_build_object('error','TM_FORMAT'); end if;
+   then perform public.tm_log_character_anomaly(actor,p_character_id,'rejected',case
+ when jsonb_typeof(p_checkpoint)<>'object' then '角色狀態非物件'
+ when pg_column_size(p_checkpoint)>8192 then '角色狀態超過8192位元組'
+ when not (p_checkpoint ?& array['mapId','x','y','hp','mp','maxHp','maxMp','vitalGrowth','statAllocations','elixirStats']) then '角色狀態缺少必要欄位'
+ when p_checkpoint-array['mapId','x','y','hp','mp','maxHp','maxMp','vitalGrowth','statAllocations','elixirStats','vitalsAssetRevision'] <> '{}'::jsonb then '角色狀態含未知欄位'
+ when jsonb_typeof(p_checkpoint->'statAllocations')<>'array' then 'statAllocations 格式錯誤'
+ when jsonb_typeof(p_checkpoint->'elixirStats')<>'array' then 'elixirStats 格式錯誤'
+ when jsonb_typeof(p_checkpoint->'vitalGrowth') not in ('object','null') then 'vitalGrowth 格式錯誤'
+ else '角色數值格式錯誤 '||coalesce((select string_agg(k,',') from unnest(array['mapId','x','y','hp','mp','maxHp','maxMp']) k where jsonb_typeof(p_checkpoint->k) is distinct from 'number' or (p_checkpoint->>k)!~'^[0-9]{1,7}$'),'')
+ end); return jsonb_build_object('error','TM_FORMAT'); end if;
   if jsonb_array_length(p_checkpoint->'statAllocations')>50 or jsonb_array_length(p_checkpoint->'elixirStats')>10 then
    return public.tm_lock_online_account(actor,p_character_id,'提交的常駐屬性配點或萬能藥數量超過遊戲上限');
   end if;

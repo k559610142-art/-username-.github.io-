@@ -766,7 +766,16 @@ begin
   if stackable is null or goods->>'key' is distinct from p_data->>'key'
     or jsonb_typeof(goods->'count') is distinct from 'number' or (goods->>'count')::int<qty
     or (not stackable and (goods->>'count')::int<>1)
-    or goods-array['key','uid','slot','count','unid','enchant','weaponBlessing','attributeRank','attributeScroll']::text[] <> '{}'::jsonb
+    or goods-array['key','uid','slot','count','unid','enchant','weaponBlessing','attributeRank','attributeScroll','socketCount','awakening','soul','bless']::text[] <> '{}'::jsonb
+    or (goods ?| array['socketCount','awakening','soul','bless'] and (stackable or goods->>'key' !~ '^(weapon|armor):'))
+    or (goods ? 'socketCount' and goods->'socketCount' not in ('1'::jsonb,'2'::jsonb,'3'::jsonb))
+    or (goods ? 'awakening' and goods->'awakening' not in ('1'::jsonb,'2'::jsonb,'3'::jsonb,'4'::jsonb))
+    or (goods ? 'bless' and goods->'bless' not in ('0'::jsonb,'1'::jsonb,'2'::jsonb))
+    or (goods ? 'soul' and (goods->>'key' not like 'weapon:%' or case when jsonb_typeof(goods->'soul')='object' then
+       (goods->'soul')-array['id','lv'] <> '{}'::jsonb
+       or jsonb_typeof(goods#>'{soul,id}') is distinct from 'number' or goods#>>'{soul,id}' !~ '^620(0[0-9]|1[0-5])$'
+       or jsonb_typeof(goods#>'{soul,lv}') is distinct from 'number' or goods#>>'{soul,lv}' !~ '^[1-5]$'
+       else true end))
     or (goods ? 'unid' and jsonb_typeof(goods->'unid')<>'boolean')
     or (goods ? 'enchant' and (jsonb_typeof(goods->'enchant')<>'number' or goods->>'enchant' !~ '^-?[0-9]{1,2}$' or (goods->>'enchant')::int>15))
     or (goods ? 'weaponBlessing' and (jsonb_typeof(goods->'weaponBlessing')<>'string' or goods->>'weaponBlessing' not in ('blessed','damaged') or goods->>'key' like 'etcitem:%'))

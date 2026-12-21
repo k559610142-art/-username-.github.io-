@@ -264,7 +264,9 @@ const DiamondCommerce=(()=>{
   const name=base?.name||item.key;
   const bless=item.weaponBlessing==='blessed'?'祝福 ':item.weaponBlessing==='damaged'?'毀損 ':'';
   const rank=item.attributeRank?' · '+(INTERFACE_CATALOG.items.find(i=>'etcitem:'+i.id===item.attributeScroll)?.name||'屬性')+' '+item.attributeRank+'階':'';
-  return (item.unid?'未鑑定 ':'')+bless+(item.enchant>0?'+'+item.enchant+' ':item.enchant?item.enchant+' ':'')+name+rank;
+  return (item.unid?'未鑑定 ':'')+bless+(item.enchant>0?'+'+item.enchant+' ':item.enchant?item.enchant+' ':'')+name+rank+
+   (item.socketCount?' · '+item.socketCount+'洞':'')+(item.awakening?' · '+Awakening.tiers[item.awakening].name:'')+
+   (item.soul?' · '+(window.TdjSystems?.enchant?.soulLabel?.(item)||'附魔 Lv.'+item.soul.lv):'');
  }
  function exchange(body){
   const cloud=!!window.TmCloud?.signedIn;
