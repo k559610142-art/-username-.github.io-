@@ -42,7 +42,7 @@ begin
   then raise exception 'TM_CHARACTER'; end if;
 
  bag:=p_snapshot->'warehouse';
- if jsonb_array_length(bag)>250 or exists(
+ if jsonb_array_length(bag)>300 or exists(
   select 1 from jsonb_array_elements(bag) item where item->>'slot' is not null
  ) then raise exception 'TM_FORMAT'; end if;
  for cid,entry in select key,value from jsonb_each(p_snapshot->'characters') loop

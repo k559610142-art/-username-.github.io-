@@ -104,7 +104,7 @@ begin
     insert into public.tm_gm_warehouse_deliveries values(p_request_id,selection.user_id,item_key,amount,false);
     select * into assets from public.tm_beta_account_assets where user_id=selection.user_id for update;
     warehouse:=assets.snapshot->'warehouse';
-    if found and jsonb_array_length(warehouse)+amount<=250 then
+    if found and jsonb_array_length(warehouse)+amount<=300 then
      select warehouse||jsonb_agg(jsonb_build_object('uid',gen_random_uuid(),'key',item_key,
       'count',1,'slot',null)) into warehouse from generate_series(1,amount);
      update public.tm_beta_account_assets set snapshot=jsonb_set(snapshot,'{warehouse}',warehouse),

@@ -48,7 +48,7 @@ begin
     to_jsonb((storage->slot_index->>'count')::bigint+delivery.quantity));
   else
    amount:=case when stackable then 1 else delivery.quantity end;
-   if jsonb_array_length(storage)+amount>250 then continue; end if;
+   if jsonb_array_length(storage)+amount>300 then continue; end if;
    storage:=storage||(select jsonb_agg(jsonb_build_object('uid',gen_random_uuid(),'key',delivery.item_key,
     'count',case when stackable then delivery.quantity else 1 end,'slot',null)) from generate_series(1,amount));
   end if;

@@ -5,7 +5,7 @@ const DIAMOND_SHOP=require('../diamond-shop-data.js');
 const WUHUN_GACHA=require('../wuhun-gacha-data.js'); // 武魂扭蛋機獎池與機率（與遊戲共用）
 const OIL_PARASOL=require('../oil-parasol-rules.js');
 const DOLL_GACHA=require('../doll-gacha-data.js'); // 魔法娃娃扭蛋機（2026-11-17，與遊戲共用）
-const INVENTORY_CAPACITY=200,WAREHOUSE_CAPACITY=250;
+const INVENTORY_CAPACITY=200,WAREHOUSE_CAPACITY=300;
 let healingCache=null;
 function healingData(){if(healingCache)return healingCache;const vm=require('node:vm'),c={};c.window=c;vm.createContext(c);for(const file of ['interface-catalog.js','item-use-data.js','db-native-catalog.js','player-skill-data.js','native-dungeon-maps.js','native-collision-data.js','native-collision.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),c);return healingCache={skills:vm.runInContext('playerSkillData.skills',c),rules:c.ITEM_USE_RULES.definitions,maps:c.NATIVE_DUNGEON_MAPS,collision:c.NativeCollision};}
 function createGameServer(options={}){

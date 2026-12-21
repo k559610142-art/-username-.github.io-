@@ -88,17 +88,17 @@ test('可部分存入堆疊，天幣獨立存取，批次失敗不會部分入�
 });
 
 const gear = (prefix,count) => Array.from({length:count},(_,i)=>({uid:prefix+i,key:'weapon:1',count:1,slot:null}));
-test('背包上限 200 格，倉庫上限 250 格',()=>{
+test('背包上限 200 格，倉庫上限 300 格',()=>{
   for(const withdraw of [true,false]){
-    const limit = withdraw?200:250;
+    const limit = withdraw?200:300;
     const inventory = gear('bag',withdraw?199:2);
-    const storage = gear('storage',withdraw?2:249);
+    const storage = gear('storage',withdraw?2:299);
     const {bag} = fixture(inventory,storage);
     const prefix = withdraw?'storage':'bag';
     const destination = () => withdraw?bag.snapshot:bag.warehouse;
     const source = () => withdraw?bag.warehouse:bag.snapshot;
 
-    assert.equal(bag.warehouseCapacity,250);
+    assert.equal(bag.warehouseCapacity,300);
     assert.equal(bag.transfer(prefix+'0',withdraw,0),'');
     assert.equal(destination().length,limit);
     assert.match(bag.transfer(prefix+'1',withdraw,0),/欄位不足/);

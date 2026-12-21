@@ -79,3 +79,19 @@ test('四件單品只在開圖後累計，穿戴不重複，重新登入保留',
  f.api.activate([],[],undefined,f.saved.collection);
  assert.deepEqual(stats(),[10,12,18]);
 });
+
+test('霸王全套：四件穿戴或開圖皆提供近戰及遠程傷害各 5，兩者同時達成不重複',()=>{
+ const {c}=fixture(),set=c.sets.definitions.find(s=>s.name==='霸王全套');
+ const worn=set.keys.map(key=>({key,slot:'equipped'}));
+ const collected=new Set();
+ c.OwnedInventory={hasCollection:key=>collected.has(key),items:worn.slice(0,3)};
+ c.ItemProperties={attackModifiers:()=>({damage:0})};
+ c.rows=()=>[];
+ const bonus=vm.runInContext('('+read('db-game-rules.js').match(/function damageBonus\(ranged\)\{[\s\S]*?\n  \}/)[0]+')',c);
+ const check=n=>assert.deepEqual([bonus(false),bonus(true)],[n,n]);
+ assert.match(c.sets.label(set.bonus),/遠程傷害 \+5/);
+ check(0);
+ c.OwnedInventory.items=worn;check(5);
+ set.keys.forEach(key=>collected.add(key));check(5);
+ c.OwnedInventory.items=[];check(5);
+});
