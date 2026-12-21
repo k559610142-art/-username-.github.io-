@@ -84,9 +84,25 @@ const server=http.createServer((req,res)=>{
    console.log('PASS rollback + drop boundary');
    return equipment.map(e=>e.uid);
   });
+  await page.evaluate(()=>panel('bag'));
+  const stone=page.locator('.item-slot:has(.stone-prism)').first();
+  await stone.click();
+  const verifyStone=async selector=>page.locator(selector).first().evaluate(node=>{
+   const names=[getComputedStyle(node,'::before'),getComputedStyle(node,'::after'),getComputedStyle(node.querySelector('img')),getComputedStyle(node.querySelector('.stone-flare'))].map(s=>s.animationName);
+   if(!node.offsetWidth||!node.offsetHeight||names.join()!=='stone-spectrum,stone-bolt,stone-turn,stone-flash')throw Error(selectorInfo());
+   function selectorInfo(){return JSON.stringify([names,node.offsetWidth,node.offsetHeight]);}
+  });
+  await verifyStone('.item-slot .stone-prism');
+  await verifyStone('.classic-detail-heading .stone-prism');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert(await stone.evaluate(n=>getComputedStyle(n.querySelector('img')).animationName==='none'&&getComputedStyle(n.querySelector('.stone-prism'),'::after').display==='none'));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.evaluate(()=>{BagDetails.hide();FloatingWindows.closeAll()});
   page.on('dialog',d=>d.accept());
   await page.locator('#aw-npc').click();
   await page.waitForFunction(()=>['#aw-npc img','#aw-dialog .aw-art','#aw-dialog .aw-stone'].every(s=>document.querySelector(s)?.naturalWidth>0));
+  await verifyStone('#aw-dialog .stone-prism');
+  console.log('stone FX PASS');
   for(const uid of gear){
    await page.selectOption('#aw-dialog select',uid);
    console.log(await page.innerText('#aw-dialog output'));
@@ -119,6 +135,7 @@ const server=http.createServer((req,res)=>{
     const button=body.querySelector('[aria-label^="'+label+'："]');
     if(!button||!button.getAttribute('aria-label').includes(expected)||!!button.querySelector('img')!==(expected!=='空'))
      throw Error(label+' expected '+expected+' got '+button?.getAttribute('aria-label'));
+    if(!!button.querySelector('.gear-refine')!==(expected!=='空'))throw Error('stale badge');
     if(body.scrollTop!==top)throw Error('scroll reset');
    };
    const put=id=>{
@@ -131,6 +148,10 @@ const server=http.createServer((req,res)=>{
     if(!b||getComputedStyle(b,'::before').animationName!=='aw-pulse'||getComputedStyle(b,'::after').animationName!=='aw-shine')throw Error('missing boss effect');
    };
    assertFx(body);
+   const badge=body.querySelector('.aw-boss .gear-refine'),rim=body.querySelector('.aw-boss .gear-rim');
+   if(badge?.textContent!==('+'+inv.items.find(e=>e.uid===uid).enchant)||!badge.offsetWidth||!rim?.offsetWidth||getComputedStyle(badge).position!=='absolute')throw Error('gear badge or rim');
+   const updated=inv.snapshot;updated.find(e=>e.uid===uid).enchant=8;
+   if(!inv.applyChange(updated)||body.querySelector('.aw-boss .gear-refine')?.textContent!=='+8')throw Error('gear refresh');
    if(getComputedStyle(body.querySelector('.aw-element')).outlineColor!=='rgb(255, 88, 36)')throw Error('fire aura');
    const detail=document.createElement('div');document.body.append(detail);
    const weapon=inv.items.find(e=>e.uid===uid);

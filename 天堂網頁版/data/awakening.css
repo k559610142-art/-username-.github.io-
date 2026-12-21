@@ -51,7 +51,7 @@
 #aw-dialog output{display:block;margin-top:10px;color:#ffe18e}
 #aw-dialog #aw-submit{background:linear-gradient(#855c29,#452712)}
 
-#aw-dialog .aw-stone{width:36px;height:36px;vertical-align:middle;margin-right:6px}
+#aw-dialog .stone-prism{width:36px;height:36px;vertical-align:middle;margin-right:6px}
 img[src*="awakening-stone.webp"]{object-fit:cover!important;image-rendering:auto!important}
 
 #gear-drill{box-sizing:border-box;width:min(440px,94vw);max-height:92dvh;margin:auto;padding:20px;background:linear-gradient(#29221c,#14100e);color:#f5e2be;border:2px solid #c79b54;border-radius:12px;font:17px/1.55 system-ui}
@@ -62,3 +62,61 @@ img[src*="awakening-stone.webp"]{object-fit:cover!important;image-rendering:auto
 #gear-drill div{display:flex;justify-content:flex-end;gap:12px;margin-top:18px}
 #gear-drill button:last-child{background:#69451f}
 #gear-drill button:disabled{opacity:.45}
+
+/* 角色紙娃娃：光邊與數字固定在格子上，翻轉只套用到裝備圖。 */
+.qy-char .equipment-slot .gear-refine{
+ position:absolute;right:0;bottom:0;z-index:5;pointer-events:none;
+ padding:0 2px 1px;border-radius:4px 0 2px 0;background:#080b14df;
+ color:#ffe28b;font:800 clamp(10px,3.55cqw,14px)/1.07 Arial,sans-serif;
+ letter-spacing:-.4px;text-shadow:0 1px 1px #000;white-space:nowrap
+}
+.qy-sheet-extra .equipment-slot .gear-refine{font-size:12px}
+.qy-char .equipment-slot .gear-rim{
+ --edge:var(--element,var(--rank,#ffca52));position:absolute;inset:0;z-index:2;
+ pointer-events:none;border-radius:4px;overflow:hidden;padding:2px;
+ background:linear-gradient(135deg,#fff8ce,var(--edge) 18%,#42250e 48%,var(--edge) 79%,white);
+ mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);mask-composite:exclude
+}
+.qy-char .gear-rim::before{
+ content:"";position:absolute;inset:-35%;
+ background:conic-gradient(transparent 0deg,var(--rank,#ffdc78) 48deg,#fff 58deg,transparent 65deg,transparent 180deg,var(--edge) 228deg,#fff 238deg,transparent 245deg);
+ animation:gear-orbit var(--cycle,var(--breath,4s)) linear var(--aw-phase) infinite
+}
+@keyframes gear-orbit{to{transform:rotate(1turn)}}
+.qy-char .equipment-slot.aw-boss:before{
+ background:radial-gradient(ellipse,#0000 25%,#ffbb3377 72%,#fff1a8),var(--plate)
+}
+.qy-char .equipment-slot.aw-element>img{filter:drop-shadow(0 0 2px var(--element))}
+.qy-char .equipment-slot[data-aw]>img{animation-delay:var(--aw-phase)}
+.qy-char .equipment-slot[data-aw="4"] .gear-rim{padding:3px}
+.aw-static .qy-char .gear-rim::before,.qy-char.aw-static .gear-rim::before{animation:none}
+@media(prefers-reduced-motion:reduce){.qy-char .gear-rim::before{animation:none}}
+
+/* 喚醒石：只在圖示內合成，數量與點擊區留在外層。 */
+.stone-prism{display:inline-block;position:relative;isolation:isolate;overflow:hidden;pointer-events:none;vertical-align:middle;width:100%;height:100%;border-radius:4px}
+.classic-detail-heading>.stone-prism{width:56px;height:56px;flex:none;background:#071424;border:1px solid #83a2b2;box-sizing:border-box}
+.item-slot>.stone-prism{position:absolute;inset:0;content-visibility:auto}
+.item-slot>.stone-prism~.inventory-count{z-index:2;background:#050810ba;border-radius:3px;padding:0 2px}
+.stone-prism::before,.stone-prism::after,.stone-prism>.stone-flare{content:"";position:absolute;pointer-events:none}
+.stone-prism::before{inset:1%;background:conic-gradient(#ff4067,#ff9837,#ffe750,#41ffc2,#39dfff,#6572ff,#eb50ff,#ff4067);mask-image:radial-gradient(circle,#000 16%,#000b 40%,transparent 70%);animation:stone-spectrum 4s linear infinite}
+.stone-prism>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover!important;filter:drop-shadow(0 0 2px #bfffff);animation:stone-turn 5s ease-in-out infinite}
+.stone-prism::after{inset:2%;background:linear-gradient(115deg,#89faff 15%,white 50%,#afdfff 75%);clip-path:polygon(78% 0,61% 30%,77% 24%,52% 52%,64% 50%,17% 98%,42% 61%,23% 67%,49% 42%,36% 18%,54% 37%);animation:stone-bolt 5s linear infinite}
+.stone-prism>.stone-flare{width:48%;height:48%;left:49%;top:1%;background:radial-gradient(circle,white 5%,#c4ffff99 19%,transparent 61%),linear-gradient(90deg,transparent 44%,white 50%,transparent 56%),linear-gradient(transparent 44%,white 50%,transparent 56%);animation:stone-flash 5s ease-out infinite}
+@keyframes stone-spectrum{0%{transform:rotate(0);opacity:.6}50%{opacity:1}100%{transform:rotate(360deg);opacity:.6}}
+@keyframes stone-turn{
+ 0%,36%,55%{transform:perspective(150px) rotateY(0) scale(1.28)}
+ 39%,45%{transform:translate(-4%,2%) scale(1.32)}
+ 42%,48%{transform:translate(4%,-2%) scale(1.32)}
+ 58%{transform:perspective(150px) rotateY(0) scale(1.28)}
+ 90%,100%{transform:perspective(150px) rotateY(360deg) scale(1.28)}
+}
+@keyframes stone-flash{0%,10%,32%,87%,100%{opacity:0;transform:scale(.2)}17%,93%{opacity:1;transform:scale(1.1) rotate(35deg)}}
+@keyframes stone-bolt{0%,37%,44%,54%,100%{opacity:0}39%,47%{opacity:1}44%,54%{transform:translateX(-9%)}}
+.aw-static .stone-prism::before,.aw-static .stone-prism>img{animation:none}
+.aw-static .stone-prism>img{transform:scale(1.28)}
+.aw-static .stone-prism::after,.aw-static .stone-flare{display:none}
+@media(prefers-reduced-motion:reduce){
+ .stone-prism::before,.stone-prism>img{animation:none}
+ .stone-prism>img{transform:scale(1.28)}
+ .stone-prism::after,.stone-prism>.stone-flare{display:none}
+}

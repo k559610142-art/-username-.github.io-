@@ -14,7 +14,7 @@ window.AwakeningWorkshop=(()=>{
   dialog.innerHTML='<div class="aw-header"><strong>奇岩 · 覺醒工坊</strong><button type="button">關閉 ×</button></div>'+
    '<img class="aw-art" src="assets/interface/awakener-giran-art.png" alt="奇岩喚醒師"><select aria-label="選擇武器或防具"></select><div class="aw-card"></div>'+
    '<small>每次消耗喚醒石 × 1。強化 +6 以上（含 +6）才能覺醒。四種結果各 25%，重新覺醒會覆蓋舊效果，可能降階。</small>'+
-   '<div class="aw-list"></div><footer><span><img class="aw-stone" src="'+A.icon+'" alt="">喚醒石 × '+stones+'</span><button id="aw-submit">覺醒</button></footer><output aria-live="polite"></output>';
+   '<div class="aw-list"></div><footer><span><span class="stone-prism"><img class="aw-stone" src="'+A.icon+'" alt=""><i class="stone-flare"></i></span>喚醒石 × '+stones+'</span><button id="aw-submit">覺醒</button></footer><output aria-live="polite"></output>';
   const find=s=>dialog.querySelector(s),select=find('select'),submit=find('#aw-submit'),out=find('output');
   find('div.aw-header button').onclick=()=>dialog.close();
   gear.forEach((e,i)=>select.add(new Option((i+1)+'. '+OwnedInventory.displayName(e,{showZero:true})+(e.slot?'（穿戴中）':''),e.uid)));
@@ -47,7 +47,7 @@ window.AwakeningWorkshop=(()=>{
  // 只在有裝備動畫的視窗內短測。低幀率時保留靜態底色和光暈，重開視窗再評估。
  const sampled=new WeakSet();
  game.addEventListener('animationstart',event=>{
-  if(!event.animationName.startsWith('aw-'))return;
+  if(!/^(aw-|stone-)/.test(event.animationName))return;
   const panel=event.target.closest('.floating-game-window,#aw-dialog');
   if(!panel||sampled.has(panel))return;
   sampled.add(panel);
