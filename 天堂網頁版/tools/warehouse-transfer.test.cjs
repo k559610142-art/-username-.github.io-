@@ -16,7 +16,7 @@ function fixture(inventory, storage = []) {
   };
   const context = {
     activeCharacterId:'hero',activeCharacterLevel:60,gameFlowState:'playing',job:'騎士',hp:100,mp:20,worldX:0,worldY:0,
-    INTERFACE_CATALOG:{items:[{kind:'weapon',id:1},{kind:'etcitem',id:40308},{kind:'etcitem',id:2}]},
+    INTERFACE_CATALOG:{items:[{kind:'weapon',id:1,cursed:true},{kind:'etcitem',id:40308},{kind:'etcitem',id:2}]},
     ITEM_USE_RULES:{...itemRules.window.ITEM_USE_RULES,definitions:rules,handlers:{}},
     DBGameRules:{syncVitals(){},automaticSkills:(role, level, skills)=>skills},
     CharacterActions:{weapon:'unarmed',available:{weapons:['unarmed']},dead:false,reset(){}},
@@ -45,8 +45,8 @@ test('拆分舊武器堆疊時，只有原 UID 保留強化、屬性與附魔',(
   assert.equal(weapon.count,3);
 });
 
-test('裝備存入與領出保留強化、祝福狀態、鑑定及附魔資料',()=>{
-  const gear={uid:'gear',key:'weapon:1',count:1,slot:null,enchant:7,bless:1,unid:true,soul:{id:42,lv:2}};
+test('裝備存入與領出保留強化、祝福狀態、鑑定、覺醒及附魔資料',()=>{
+  const gear={uid:'gear',key:'weapon:1',count:1,slot:null,enchant:7,bless:1,unid:true,awakening:3,soul:{id:42,lv:2}};
   const {bag}=fixture([money,gear]);
   assert.equal(bag.transfer('gear',false,100),'');
   assert.equal(bag.storedItems[0].enchant,7);

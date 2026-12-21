@@ -126,6 +126,7 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
   batch.onclick=()=>{if(goal.reportValidity())beginBagEnchant(entry,true,goal.valueAsNumber);};
   detail.append(label,batch);
  }
+ if(entry.awakening)detail.append(uiElement('p','classic-weapon-soul','覺醒：'+Awakening.describe(entry)));
  if(entry.weaponBlessing)detail.append(uiElement('p','classic-weapon-blessing',entry.weaponBlessing==='blessed'?'賦予祝福：'+WeaponBlessing.bonusText(item)+'（不能重複祝福）':'毀損：無法裝備或使用。'));
  const soul=window.TdjSystems?.enchant.soulLabel(entry);
  if(soul)detail.append(uiElement('p','classic-weapon-soul','BOSS 附魔：'+soul));
@@ -209,7 +210,7 @@ function bindOwnedItemButton(button,entry,detail){
 }
 function renderEquipmentPane(){
  const pane=makeClassicWindow('裝備'),sheet=uiElement('div','equipment-sheet');const portraitRef=document.createElement('img');portraitRef.src=currentPortrait();sheet.style.setProperty('--equipment-portrait','url("'+portraitRef.src+'")');
- for(const [slot,label] of equipmentSlots){const b=uiElement('button','equipment-slot'),entry=previewEquipment.get(slot),item=entry?.item,name=entry?OwnedInventory.displayName(entry):'';b.type='button';b.setAttribute('aria-label',label+(item?'：'+name+'，點擊卸下':'：空'));b.title=item?name+'（點擊卸下）':label;if(item)b.append(itemIcon(item));else b.append(uiElement('span','slot-symbol',label));b.onclick=()=>{if(item){removePreviewItem(slot)}else toast(label+'欄位：取得裝備後可從背包穿戴。')};sheet.append(b)}
+ for(const [slot,label] of equipmentSlots){const b=uiElement('button','equipment-slot'),entry=previewEquipment.get(slot),item=entry?.item,name=entry?OwnedInventory.displayName(entry):'';b.type='button';b.setAttribute('aria-label',label+(item?'：'+name+'，點擊卸下':'：空'));b.title=item?name+'（點擊卸下）':label;if(item){b.append(itemIcon(item));window.Awakening?.decorate(b,entry)}else b.append(uiElement('span','slot-symbol',label));b.onclick=()=>{if(item){removePreviewItem(slot)}else toast(label+'欄位：取得裝備後可從背包穿戴。')};sheet.append(b)}
  const ac=uiElement('div','equipment-ac','Armor Class　'+previewArmorClass()),note=uiElement('p','classic-note','雙擊背包裝備穿戴／卸下');const summary=uiElement('div','equipment-summary'),status=uiElement('button','equipment-status-button','狀態');status.type='button';status.setAttribute('aria-label','開啟人物狀態');status.onclick=()=>panel('status');summary.append(ac,status);pane.append(sheet,summary,note);return pane;
 }
 // 背包每頁格數；character-bag-panels.js 改成整頁捲動
@@ -227,7 +228,7 @@ function renderInventoryPane(){
   const nextBar=makeBagEnchantBar(mode,refreshBagEnchant);
   if(enchantBar)enchantBar.replaceWith(nextBar);else pane.prepend(nextBar);
   enchantBar=nextBar;
-  const rows=catalogMatches(),pages=Math.max(1,Math.ceil(rows.length/inventoryPageSize));catalogPage=Math.max(0,Math.min(catalogPage,pages-1));grid.replaceChildren();const page=rows.slice(catalogPage*inventoryPageSize,catalogPage*inventoryPageSize+inventoryPageSize);for(const entry of page){const item=entry.item,b=uiElement('button','item-slot');b.type='button';b.dataset.bagUid=entry.uid;b.title=OwnedInventory.displayName(entry)+' × '+entry.count;b.setAttribute('aria-label',b.title);b.append(itemIcon(item));if(entry.count>1)b.append(uiElement('span','inventory-count',String(entry.count)));if(entry.slot)b.append(uiElement('span','equipped-mark','E'));
+  const rows=catalogMatches(),pages=Math.max(1,Math.ceil(rows.length/inventoryPageSize));catalogPage=Math.max(0,Math.min(catalogPage,pages-1));grid.replaceChildren();const page=rows.slice(catalogPage*inventoryPageSize,catalogPage*inventoryPageSize+inventoryPageSize);for(const entry of page){const item=entry.item,b=uiElement('button','item-slot');b.type='button';b.dataset.bagUid=entry.uid;b.title=OwnedInventory.displayName(entry)+' × '+entry.count;b.setAttribute('aria-label',b.title);b.append(itemIcon(item));window.Awakening?.decorate(b,entry);if(entry.count>1)b.append(uiElement('span','inventory-count',String(entry.count)));if(entry.slot)b.append(uiElement('span','equipped-mark','E'));
   if(entry.enchant&&(item.kind==='weapon'||item.kind==='armor')){
    const mark=uiElement('span','inventory-enchant',(entry.enchant>0?'+':'')+entry.enchant);
    mark.setAttribute('aria-hidden','true');

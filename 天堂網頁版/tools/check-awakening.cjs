@@ -1,0 +1,125 @@
+// 獨立瀏覽器與測試角色；不連外、不修改既有存檔或啟動遊戲資料庫。
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const root=path.resolve(__dirname,'..');
+const fixtureConfig={role:'騎士'};
+const server=http.createServer((req,res)=>{
+ const rel=decodeURIComponent(new URL(req.url,'http://localhost').pathname),file=path.resolve(root,'.'+rel+(rel.endsWith('/')?'index.html':''));
+ if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}
+ res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream');
+ fs.createReadStream(file).pipe(res);
+});
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{
+  browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),args:['--mute-audio']});
+  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:900}}),url='http://127.0.0.1:'+server.address().port;
+  await context.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+  const page=await context.newPage(),errors=[],consoleErrors=[];page.on('pageerror',e=>(console.error(e.message),errors.push(e.message)));
+  page.on('console',message=>{
+   if(message.type()==='error')consoleErrors.push({text:message.text(),url:message.location().url});
+  });
+  await context.route(/\/cloud-account\.js/,r=>r.fulfill({contentType:'application/javascript',body:'window.TmCloud={enabled:false}'}));
+  await page.goto(url);page.setDefaultTimeout(15000);await page.waitForFunction(()=>window.WeaponBlessing&&window.OwnedInventory,{},{timeout:15000}).catch(async e=>{console.error('LOAD ERRORS',errors,await page.evaluate(()=>({blessing:!!window.WeaponBlessing,inventory:!!window.OwnedInventory,scripts:Array.from(document.scripts).filter(s=>s.src.includes('blessing')).map(s=>s.src)})));throw e;});
+  assert(await page.evaluate(config=>{
+   entryAccount='awakening-test';entryLoggedIn=true;setEntryScreen('creation');
+   const stats={...CreationRules.classes[config.role].base};let remaining=75-Object.values(stats).reduce((a,b)=>a+b,0);for(const k of CreationRules.keys){const add=Math.min(20-stats[k],remaining);stats[k]+=add;remaining-=add;}
+   const created=GameEntry.create({slot:0,name:'喚醒測試',role:config.role,gender:config.role==='油傘女'?1:0,stats});
+   if(!created)throw Error(document.querySelector('#creation-message').textContent);return GameEntry.enter();
+  },fixtureConfig),'cannot enter test character');
+  await page.waitForFunction(()=>gameFlowState==='playing');
+  const gear=await page.evaluate(()=>{
+   const inv=OwnedInventory,A=Awakening;
+   const drop=PlayerProgression.dropInfo({spawn:{npcId:999999,mapId:4,npc:{name:'測試怪',kind:'L1Monster'}}}).find(d=>d.id===A.id);
+   if(!drop||drop.chance!==50)throw Error('drop '+JSON.stringify(drop));
+   if(DBGameRules.extraDrops({spawn:{npcId:999999,resident:true,npc:{name:'測試',kind:'L1Monster'}}}).some(d=>d.id===A.id))throw Error('resident');
+   inv.receive('etcitem',A.id,2);inv.receive('weapon',1,1);inv.receive('armor',20001,1);
+   const equipment=['weapon:1','armor:20001'].map(k=>inv.items.find(e=>e.key===k));
+   const [w,a]=equipment;
+   if(!w||!a||!A.reason(w))throw Error('fixtures '+JSON.stringify(equipment));
+   const rows=inv.snapshot;
+   for(const e of equipment){
+    const r=rows.find(i=>i.uid===e.uid);r.enchant=A.safe(e);delete r.unid;
+   }
+   if(!inv.applyChange(rows))throw Error('inventory');
+   const bad=structuredClone(rows);bad.find(x=>x.uid===w.uid).awakening=5;
+   if(!inv.validate(bad))throw Error('invalid rank');
+   const btn=document.createElement('button'),colors=new Set();
+   for(let i=0;i<=6;i++){
+    A.decorate(btn,{...w,enchant:A.safe(w)+i});colors.add(btn.style.getPropertyValue('--plate'));
+   }
+   if(colors.size!==6)throw Error('plate');
+   const fx=document.createElement('button');
+   A.decorate(fx,{...w,soul:{lv:3},attributeRank:3,awakening:4});
+   if(!fx.matches('.aw-inlay.aw-boss[data-aw="4"]')||!fx.style.getPropertyValue('--element'))throw Error('effects');
+   for(const e of equipment)for(let n=1;n<=4;n++){
+    const t=A.tiers[n],p=A.present(e.item,n);
+    if(e===a){
+     if(p.ac!==(e.item.ac||0)+t.ac||p.bonuses.hp!==(e.item.bonuses.hp||0)+t.hp)throw Error('armor');
+    }else{
+     const old=ItemProperties.attackModifiers(e.item,false),m=ItemProperties.attackModifiers(p,false);
+     if(m.hit!==old.hit+t.hit||m.damage!==old.damage+t.damage)throw Error('weapon');
+    }
+   }
+   WorldMaps.activate(4);worldX=33438;worldY=32799;WorldMaps.arrived();
+   const originalSave=GameEntry.saveActive,before=JSON.stringify(inv.snapshot);
+   try{
+    GameEntry.saveActive=()=>false;
+    if(!A.commit(w.uid,0,inv.owner).includes('儲存失敗')||JSON.stringify(inv.snapshot)!==before)throw Error('rollback');
+   }finally{GameEntry.saveActive=originalSave}
+   const random=Math.random;
+   try{
+    const mob={spawn:{npcId:999999,mapId:4,npc:{name:'測試怪',kind:'L1Monster',exp:1,level:1}}};
+    for(const value of [49,50]){
+     Math.random=()=>value/1000000;
+     const stone=PlayerProgression.roll(mob).loot.find(e=>e.key===A.key);
+     if((stone?.count||0)!==(value===49?1:0))throw Error('drop boundary '+value);
+    }
+   }finally{Math.random=random}
+   console.log('PASS rollback + drop boundary');
+   return equipment.map(e=>e.uid);
+  });
+  page.on('dialog',d=>d.accept());
+  await page.locator('#aw-npc').click();
+  for(const uid of gear){
+   await page.selectOption('#aw-dialog select',uid);
+   console.log(await page.innerText('#aw-dialog output'));
+   await page.click('#aw-submit');
+   console.log(await page.innerText('#aw-dialog output'));
+   assert.match(await page.innerText('#aw-dialog output'),/覺醒完成/);
+  }
+  assert(await page.isDisabled('#aw-submit'));
+  await page.click('#aw-dialog .aw-header button');
+  assert(await page.evaluate(()=>!OwnedInventory.items.some(i=>i.key===Awakening.key)));
+  await page.reload({waitUntil:'domcontentloaded',timeout:45000});
+  assert(await page.evaluate(()=>GameEntry.login('awakening-test','local-test')&&GameEntry.selectSlot(0)&&GameEntry.enter()));
+  assert(await page.evaluate(ids=>ids.every(uid=>OwnedInventory.items.some(e=>e.uid===uid&&e.awakening>0)),gear));
+  assert(await page.evaluate(uid=>{
+   const rows=OwnedInventory.snapshot;
+   for(const e of rows)if(e.slot==='weapon')e.slot=null;
+   for(const e of rows)if(e.awakening)e.awakening=4;
+   rows.find(e=>e.uid===uid).slot='weapon';
+   if(!OwnedInventory.applyChange(rows))throw Error('equip');
+   panel('equipment');
+   const slot=document.querySelector('.equipment-slot.aw-slot[data-aw]');
+   const ok=slot&&slot.style.getPropertyValue('--kick')&&getComputedStyle(slot,'::before').backgroundImage.includes('gradient');
+   FloatingWindows.closeAll();return ok;
+  },gear[0]),'equipment panel styles');
+  await page.evaluate(()=>panel('bag'));
+  console.log('bag',await page.locator('.aw-slot[data-aw]').count());
+  assert(await page.locator('.aw-slot[data-aw]').count()>=2);
+  await page.waitForTimeout(2100);
+  console.log(await page.evaluate(async()=>{
+   const frames=()=>new Promise(resolve=>{let times=[],last;function frame(t){if(last)times.push(t-last);last=t;if(times.length===120)resolve([Math.round(120000/times.reduce((s,n)=>s+n)),Math.round(Math.max(...times))]);else requestAnimationFrame(frame)}requestAnimationFrame(frame)});
+   await frames();
+   const off=document.createElement('style');off.textContent='.aw-slot img,.aw-slot:after,.aw-slot:before{animation:none!important;filter:none!important}';document.head.append(off);
+   const baseline=await frames();off.remove();
+   const active=await frames(),animations=()=>document.getAnimations().filter(a=>a.animationName?.startsWith('aw-')).length;
+   const num=animations(),reduced=!!document.querySelector('.aw-static'),active2=await frames();document.head.append(off);const baseline2=await frames();off.remove();FloatingWindows.closeAll();const closed=await frames();
+   if(animations()||(!num&&!reduced))throw Error('animation lifecycle');
+   return {baseline,active,active2,baseline2,reduced,num,closed,after:animations()};
+  }));
+  assert.deepEqual(errors,[]);
+  console.log('PASS');
+ }finally{await browser?.close();await new Promise(r=>server.close(r));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,49 @@
+/* 底板獨立於圖片，翻轉只作用在圖示。 */
+.qy-bag .item-slot.aw-slot{content-visibility:auto}
+.aw-slot{position:relative;isolation:isolate}
+.aw-slot:before,.aw-inlay:after{content:"";position:absolute;inset:1px;border-radius:3px;pointer-events:none}
+.aw-slot:before{z-index:-1;background:radial-gradient(ellipse,#0000 18%,#0009 97%),var(--plate);box-shadow:inset 0 0 2px 1px #000,0 0 var(--radius,0px) 1px var(--element,transparent),inset 0 0 6px var(--element,transparent);opacity:var(--opacity,1)}
+.aw-slot>img{background:transparent!important}
+.aw-slot[data-aw]>img{animation:aw-motion var(--cycle) linear infinite}
+.aw-slot[data-aw="1"]>img{animation-name:aw-tremor}
+.aw-slot[data-aw]{overflow:hidden}
+.aw-slot[data-aw="3"]:before,.aw-slot[data-aw="4"]:before{box-shadow:inset 0 0 9px var(--rank),inset 0 0 var(--radius,0px) 2px var(--element,transparent)}
+.aw-inlay{overflow:hidden}
+.aw-boss:before{animation:aw-pulse var(--breath) ease-in-out infinite}
+.aw-inlay:after,.aw-slot[data-aw="4"]:after{content:"";position:absolute;inset:1px;border-radius:3px;pointer-events:none;background:linear-gradient(120deg,transparent 36%,#fff8bfad 50%,transparent 64%);animation:aw-shine 3s linear infinite}
+@keyframes aw-motion{
+ 0%{transform:perspective(280px) rotateY(0)}
+ 24%{transform:perspective(280px) rotateY(180deg) scale(1.1)}
+ 48%,100%{transform:perspective(280px) rotateY(360deg)}
+ 48%,62%{translate:0 0}
+ 50%,54%{translate:calc(-1 * var(--kick)) calc(.4 * var(--kick))}
+ 52%{translate:var(--kick) calc(-.5 * var(--kick))}
+ 56%{translate:calc(.6 * var(--kick)) 0}
+ 59%{translate:calc(-.3 * var(--kick)) 0}
+}
+.aw-armor[data-aw="2"]>img,.aw-armor[data-aw="3"]>img{animation-name:aw-tremor,aw-float}
+@keyframes aw-float{0%,100%{transform:translateY(0)}40%{transform:translateY(-6%)}}
+@keyframes aw-tremor{0%,46%,55%,100%{translate:0 0}48%,52%{translate:var(--kick) 0}50%{translate:calc(-1 * var(--kick)) 0}}
+@keyframes aw-pulse{0%,100%{opacity:calc(1 - var(--strength)*.75)}50%{opacity:1}}
+@keyframes aw-shine{0%,50%{transform:translateX(-110%)}95%,100%{transform:translateX(110%)}}
+.aw-slot[data-aw]:before{box-shadow:inset 0 0 5px var(--rank),inset 0 0 var(--radius,0px) 2px var(--element,transparent);outline:1px solid var(--rank);outline-offset:-1px}
+.aw-slot[data-aw]{box-shadow:0 0 5px var(--rank),0 0 var(--radius,0px) var(--element,transparent)!important}
+.aw-static .aw-slot>img,.aw-static .aw-slot:before,.aw-static .aw-slot:after{animation:none!important}
+.aw-static .aw-slot:after{display:none}
+@media(prefers-reduced-motion:reduce){.aw-slot:after{display:none}.aw-slot>img,.aw-slot:before,.aw-slot:after{animation:none!important}}
+#aw-npc{position:absolute;left:0;top:0;transform-origin:bottom center;z-index:3;width:96px;height:108px;background:none;border:none;color:#ffdc86;font:bold 16px sans-serif;text-shadow:1px 1px 3px #000;cursor:pointer;padding:0}
+#aw-npc span{display:block;background:#15121ccd;border:1px solid #ac8744;border-radius:6px;padding:3px}
+#aw-npc img{height:82px;max-width:100%;object-fit:contain;filter:drop-shadow(0 0 4px #f0b246)}
+#aw-dialog{width:min(480px,94vw);max-height:88dvh;overflow:auto;box-sizing:border-box;padding:18px;background:radial-gradient(ellipse at top,#302535,#100e11 75%);border:2px solid #b89457;border-radius:12px;color:#ecd9af;font:16px/1.55 "Microsoft JhengHei",sans-serif;text-align:left;touch-action:pan-y}
+#aw-dialog::backdrop{background:#05030899}
+#aw-dialog .aw-header,#aw-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px;background:none;padding:0;position:static}
+#aw-dialog strong{color:#ffda85;font-size:20px}
+#aw-dialog button,#aw-dialog select{font:inherit;padding:7px 10px;border:1px solid #b28c54;background:#261c18;color:#ffdf98;border-radius:5px;cursor:pointer}
+#aw-dialog select{width:100%;margin:12px 0}
+#aw-dialog button:disabled{opacity:.5}
+#aw-dialog .aw-card{display:flex;gap:18px;align-items:center;padding:14px;background:#0004;border:1px solid #65543a}
+#aw-dialog .aw-slot{width:76px;height:76px;flex:none;display:grid;place-items:center}
+#aw-dialog img{width:90%;height:90%;object-fit:contain}
+#aw-dialog small{display:block;margin:10px 0;color:#c6b693}
+#aw-dialog output{display:block;margin-top:10px;color:#ffe18e}
+#aw-dialog #aw-submit{background:linear-gradient(#855c29,#452712)}

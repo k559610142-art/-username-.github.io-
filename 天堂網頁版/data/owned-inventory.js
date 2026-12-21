@@ -38,6 +38,7 @@ window.OwnedInventory=(()=>{
   if(e.bless===1&&item?.cursed)item={...item,name:item.baseName||item.name,icon:item.baseIcon||item.icon,cursed:false};
   else if(e.unid&&!visiblyTypedScroll(e.key)&&item?.baseName)item={...item,name:item.baseName,icon:item.baseIcon||item.icon,unidentified:true};
   item=window.WeaponBlessing?.present(item,e)||item;
+  if(e.awakening)item=window.Awakening?.present(item,e.awakening)||item;
   const attribute=window.ItemEffects?.elementInfo(e);
   return attribute?{...item,attribute}:item;
  },config=e=>({...rules.definitions[e.key],bless:e.bless??rules.definitions[e.key]?.bless});
@@ -71,6 +72,7 @@ window.OwnedInventory=(()=>{
   const ids=new Set(),used=new Set();for(const e of rows){
    if(!e||typeof e.uid!=='string'||!e.uid||e.uid.length>80||ids.has(e.uid)||!catalog.has(e.key)||!Number.isSafeInteger(e.count)||e.count<=0||e.count>2147483647)return '背包物品資料有誤';ids.add(e.uid);
    const r=config(e),item=definition(e);if(!r)return '道具設定不存在';if(!r.stackable&&e.count!==1)return '非堆疊物品數量有誤';if(e.slot!==undefined&&e.slot!==null&&typeof e.slot!=='string')return '穿戴欄位格式有誤';
+   if(e.awakening!==undefined&&(!isEquipmentKey(e.key)||!Number.isInteger(e.awakening)||e.awakening<1||e.awakening>4||e.count!==1))return '裝備覺醒資料有誤';
    if(e.weaponBlessing!==undefined&&(!['weapon','armor'].includes(item.kind)||!['blessed','damaged'].includes(e.weaponBlessing)))return '裝備祝福資料有誤';
    if(e.weaponBlessing==='damaged'&&e.slot)return '毀損的裝備無法穿戴';
    if((e.attributeScroll!==undefined||e.attributeRank!==undefined)&&
@@ -300,7 +302,7 @@ window.OwnedInventory=(()=>{
   if(!Number.isSafeInteger(count)||count<1||count>2147483647||!Number.isSafeInteger(price)||price<0||price>2147483647)return '交易數量或價格有誤。';
   const next=clone(entries);
   if(sell){
-   let remaining=count;for(const row of next.filter(e=>e.key===key&&!e.slot).sort((a,b)=>(!!(a.enchant||a.soul||a.weaponBlessing))-(!!(b.enchant||b.soul||b.weaponBlessing)))){// 2026-11-22 先賣沒強化、沒附魔的
+   let remaining=count;for(const row of next.filter(e=>e.key===key&&!e.slot).sort((a,b)=>(!!(a.awakening||a.enchant||a.soul||a.weaponBlessing))-(!!(b.awakening||b.enchant||b.soul||b.weaponBlessing)))){// 2026-11-22 先賣沒強化、沒附魔的
    const taken=Math.min(row.count,remaining);if(taken)deduct(next,row.uid,taken);remaining-=taken;if(!remaining)break;}
    if(remaining)return '背包沒有可出售的物品。';
    if(price&&!addItems(next,money,price))return '背包無法收取天幣。';
@@ -369,6 +371,7 @@ window.OwnedInventory=(()=>{
  }
  function useItem(uid){
   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return false;const e=entries.find(i=>i.uid===uid);if(!e){toast('背包中沒有這個物品。');return false}if(CharacterActions.dead){toast('倒地時無法使用物品。');return false}
+  if(e.key==='etcitem:990203'){toast('請帶至奇岩喚醒師（33441, 32799）進行覺醒。');return false;}
   if(e.key==='etcitem:990103'){
    const current=Number(window.activeCharacterExperience)||0,target=PlayerProgression.experienceForLevel(10);
    if(level()>=10||PlayerProgression.levelFor(current)>=10){toast('已達10等，無需使用立即10等藥水。');return false;}

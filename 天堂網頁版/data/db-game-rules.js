@@ -191,6 +191,7 @@ const DBGameRules = (() => {
       // 2026-11-18 使用者：武魂結晶（39287）掉落提高 → 0.5% 改 5%（50000／1000000），數量仍 1～3；平均約 1 萬隻怪做一個下品武魂（結晶×1000）
       ...rows('怪物掉落全圖設置').map(row=>({id:row['道具'],min:row['最小量'],max:row['最大量'],chance:row['道具']===39287?50000:row['機率'],fixedRate:true})),
       ...(pirateMaps.has(map)&&pirateMonsters.has(spawn?.npcId)&&!boss&&!spawn.resident&&!spawn.ally&&!spawn.bot&&!spawn.quest&&!spawn.decoration?pirateGear:[]),
+      ...(window.Awakening&&template?.kind==='L1Monster'&&!spawn.resident&&!spawn.ally&&!spawn.bot&&!spawn.decoration?[{id:Awakening.id,min:1,max:1,chance:50,fixedRate:true}]:[]),
       ...(dropsBlessingScroll?[{id:990201,min:1,max:1,chance:boss?10000:3000,fixedRate:true}]:[]),
       ...rows('droplist_map').filter(row=>isBossWeaponDrop(row.itemid)?
         row.itemid===121&&boss&&matchingWeaponBoss(row.itemid,spawn):row.mapid===map&&(!boss||row.itemid!==proof)).map(row=>({id:row.itemid,min:row.min,max:row.max,chance:row.chance})),

@@ -73,6 +73,7 @@ window.GiranNoticeBoard=(()=>{
  let last='';
  function draw(view,playing){
   const active=playing&&window.activeMapId===4;
+  window.AwakeningWorkshop?.draw(view,active);
   if(!active&&dialog.open)dialog.close();
   if(active&&view.width&&view.height){
    const [px,py]=project(33438,32799),x=px*view.zoom+view.ox,y=py*view.zoom+view.oy;
