@@ -187,10 +187,13 @@
  catalogMatches=function(){return OwnedInventory.items.filter(e=>(catalogKind==='all'||e.item.kind===catalogKind)&&(!catalogQuery||e.item.name.includes(catalogQuery)||OwnedInventory.displayName(e).includes(catalogQuery)||String(e.item.id)===catalogQuery))};
  if(!['all','weapon','armor','etcitem'].includes(catalogKind))catalogKind='all';
  const baseEquipment=renderEquipmentPane,baseInventory=renderInventoryPane;
- function equipView(){const box=el('div','qy-equip'),p=PlayerClassStats.read(),a=p.attributes||{},d=window.NativeCombatRules?.defense?.()||{};
+ function equipView(){
+  // The mounted panel also redraws without going through FloatingWindows.open.
+  loadPreviewEquipment();
+  const box=el('div','qy-equip'),p=PlayerClassStats.read(),a=p.attributes||{},d=window.NativeCombatRules?.defense?.()||{};
   const source=baseEquipment(),buttons=new Map();[...source.querySelectorAll('.equipment-slot')].forEach((b,i)=>{if(!b.classList.contains('aw-slot'))b.removeAttribute('style');buttons.set(equipmentSlots[i]?.[0],b)});
   const col=keys=>{const c=el('div','qy-doll-col');for(const k of keys){const b=buttons.get(k);if(b)c.append(b)}return c};
-  const right=OwnedInventory.items.some(e=>e.slot==='weapon2')?'weapon2':'shield'; // 右手欄：裝了第二把斧就顯示斧，否則盾牌／臂甲
+  const right=previewEquipment.has('weapon2')?'weapon2':'shield'; // 右手欄：裝了第二把斧就顯示斧，否則盾牌／臂甲
   // 2026-11-17 使用者：人物狀態／裝備直接用天地劫天堂客戶端的介面圖（Sprite.idx 563c.img，257×336，狀態與裝備同一張）。
   //  12 個裝備格照原圖位置（左上角座標，格寬 33）；原圖沒有的脛甲、耳環、第 3～4 枚戒指放在圖下方一排。數值填進原圖的欄位。
   const SLOT={helm:[174,33],necklace:[138,55],tshirt:[110,95],armor:[147,95],cloak:[184,95],weapon:[77,133],belt:[160,131],[right]:[199,143],ring1:[80,167],glove:[115,153],ring2:[193,179],boots:[196,265]};
@@ -332,5 +335,23 @@
  .qy-bagframe .qy-bf-scroll:disabled{opacity:.48;cursor:default}
  .qy-bagframe .qy-bf-close{position:absolute;left:1%;top:0;width:15%;height:5.5%;min-height:0!important;padding:0!important;background:transparent!important;border:0!important;cursor:pointer}
  .qy-win.qy-bag .qy-bagframe .inventory-count{font-size:3.6cqw;right:2px;bottom:0}
+.reference-game .qy-win.qy-bag.qy-bag-frameonly.bag-enchant-batch{padding:9px!important;border:2px solid #b89551!important;border-radius:9px;background:linear-gradient(145deg,#30261c,#11151b 55%)!important;box-shadow:0 8px 30px #000b!important;overflow:hidden!important}
+.bag-enchant-batch .bag-enchant-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;padding:0 0 9px;background:none;border:none;font-size:14px}
+.bag-enchant-batch .bag-enchant-bar p{width:100%;margin:0;color:#ffd295}
+.bag-enchant-batch .bag-enchant-bar label{margin:0;white-space:nowrap}
+.bag-enchant-batch .bag-enchant-bar input{width:3.4em;font-size:16px;min-height:34px;box-sizing:border-box}
+.bag-enchant-batch .bag-enchant-actions button{min-height:36px;font-size:14px}
+.bag-enchant-batch .bag-enchant-actions button:first-child{background:linear-gradient(#855623,#4d321a);color:#ffe49a}
+.qy-bag.bag-enchant-batch .qy-bagframe{width:100%;height:100%;aspect-ratio:auto;background:none;filter:none}
+.bag-enchant-batch .qy-bagframe>:not(.classic-grid-scroll){display:none!important}
+.qy-win.qy-bag.bag-enchant-batch .qy-bagframe .classic-grid-scroll{inset:0;width:100%;height:100%;scrollbar-width:thin;scrollbar-color:#a58b52 #181616}
+.qy-win.qy-bag.bag-enchant-batch .qy-bagframe .classic-grid-scroll::-webkit-scrollbar{display:block;width:6px}
+.qy-win.qy-bag.bag-enchant-batch .qy-bagframe .classic-item-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(63px,100%),1fr))!important;grid-auto-rows:auto!important;gap:7px!important;padding:5px!important;align-content:start}
+.qy-win.qy-bag.bag-enchant-batch .classic-item-grid .item-slot:is(:disabled,.empty){display:none!important}
+.qy-win.qy-bag.bag-enchant-batch .qy-bagframe .classic-item-grid .item-slot:not(.empty){width:100%!important;height:auto!important;box-sizing:border-box;background:#0b0c10!important;border:1px solid #8d754c!important;border-radius:5px!important}
+.qy-win.qy-bag.bag-enchant-batch .qy-bagframe .classic-item-grid .item-slot[aria-pressed=true]{outline:2px solid #ffd371;outline-offset:1px}
+.bag-enchant-batch .bag-enchant-mark{top:auto;bottom:1px;font-size:16px;z-index:2}
+.bag-enchant-batch .inventory-enchant{font-size:14px!important}
+.bag-enchant-batch .item-slot[aria-pressed=true] .bag-enchant-mark{color:#13200b;background:#abeb87}
  `;document.head.append(st);}
 })();

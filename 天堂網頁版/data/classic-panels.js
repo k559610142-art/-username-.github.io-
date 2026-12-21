@@ -84,10 +84,18 @@ function refreshBagItemCount(uid,count){
   if(label.dataset.bagCount===uid)label.textContent='數量 '+count;
  }
 }
+function detailItemIcon(item,entry){
+ const img=itemIcon(item);
+ if(img.tagName==='IMG')img.loading='eager';
+ if(!window.Awakening?.equipment(entry))return img;
+ const icon=uiElement('span','aw-detail-icon');
+ icon.append(img);
+ Awakening.decorate(icon,entry);
+ return icon;
+}
 function showItemDetails(item,detail,entry,bringToFront=true,origin){
  detail.replaceChildren();
- const heading=uiElement('div','classic-detail-heading'),picture=itemIcon(item);
- if(picture.tagName==='IMG')picture.loading='eager';
+ const heading=uiElement('div','classic-detail-heading'),picture=detailItemIcon(item,entry);
  heading.append(picture,itemNameText('strong','',OwnedInventory.displayName(entry),item));
  const quantity=uiElement('p','','數量 '+entry.count+(entry.slot?' · 已穿戴':''));
  quantity.dataset.bagCount=entry.uid;
@@ -171,7 +179,7 @@ function beginBagEnchant(entry,batch=false,goal){
 function makeBagEnchantBar(mode,refresh){
  const bar=uiElement('div','bag-enchant-bar');
  if(!mode?.batch){bar.hidden=true;return bar;}
- const prompt=uiElement('p','','選取裝備後確認。超過安定值強化可能使裝備消失。');
+ const prompt=uiElement('p','','批量強化 · 僅顯示可強化裝備。超過安定值可能使裝備消失。');
  prompt.setAttribute('role','status');bar.append(prompt);
  const actions=uiElement('div','bag-enchant-actions');
  const cancel=uiElement('button','','取消');cancel.type='button';

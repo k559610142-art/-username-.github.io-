@@ -9,6 +9,11 @@ const FloatingWindows=(()=>{
   const g=game.getBoundingClientRect(),W=g.width,H=g.height,side=Math.min(310,Math.max(220,W*.28)),width=rec.type==='settings'?Math.max(280,Math.min(600,W-2*side-32)):rec.type==='bag'?Math.max(side,Math.min(460,W*.45)):side; /* 2026-11-17：背包改左側分類＋原版道具框，需要較寬 */
   const top=Math.min(80,Math.max(58,H*.1)),q=shortcuts.getBoundingClientRect(),bottom=q.top>g.top+top+140?q.top-g.top-8:H-8;
   rec.width=Math.min(width,W-12);rec.height=Math.max(150,Math.min(rec.type==='settings'?560:620,bottom-top));if(rec.type==='bag'){rec.height=Math.min(rec.height,560);rec.width=Math.min(W-12,Math.round(rec.height*223/336));} /* 2026-11-17：背包只剩原版框圖，視窗照圖 223:336 */
+  if(rec.batch){
+   rec.width=Math.min(530,W-16);rec.height=Math.min(660,H-16);
+   Object.assign(rec.frame.style,{left:(W-rec.width)/2+'px',top:(H-rec.height)/2+'px',width:rec.width+'px',height:rec.height+'px'});
+   return;
+  }
   if(initial||!rec.userPlaced){rec.x=rec.type==='equipment'?8:rec.type==='bag'?W-rec.width-8:(W-rec.width)/2;rec.y=top+(W<800&&rec.type==='settings'?18:0);}
   rec.x=Math.max(4,Math.min(W-rec.width-4,rec.x));rec.y=Math.max(4,Math.min(H-rec.height-4,rec.y));
   Object.assign(rec.frame.style,{left:rec.x+'px',top:rec.y+'px',width:rec.width+'px',height:rec.height+'px'});
@@ -28,12 +33,21 @@ const FloatingWindows=(()=>{
   const body=!reopen&&rec.frame.querySelector('.qy-char .qy-body');
   if(body?.dataset?.ability==='true'){body.abilitySignature=null;return;}
   if(body?.refreshEquipment?.())return;
-  const old=rec.frame.querySelector('.classic-window,.floating-window-content'),scroll=old?.scrollTop||0,gridScroll=rec.frame.querySelector('.classic-grid-scroll')?.scrollTop||0,focused=rec.frame.contains(document.activeElement)?document.activeElement:null,focusLabel=focused?.getAttribute('aria-label'),selection=focused?.selectionStart;
+  let old=rec.frame.querySelector('.classic-window,.floating-window-content'),scroll=old?.scrollTop||0,gridScroll=rec.frame.querySelector('.classic-grid-scroll')?.scrollTop||0,focused=rec.frame.contains(document.activeElement)?document.activeElement:null,focusLabel=focused?.getAttribute('aria-label'),selection=focused?.selectionStart;
   let node;
   if(rec.type==='settings'){
    node=uiElement('div','floating-window-header');const title=uiElement('h2','',titles.settings),close=uiElement('button','','×');close.type='button';close.setAttribute('aria-label','關閉操作設定');close.onclick=()=>closeWindow(rec.type);node.append(title,close);rec.frame.replaceChildren(node,settingsBody());
   }else{
    loadPreviewEquipment();node=rec.type==='bag'?renderInventoryPane():rec.type==='equipment'?renderEquipmentPane():rec.type==='status'?renderStatusPane():renderMagicPane();if(rec.type==='bag')node.classList.add('inventory-window');if(rec.type==='equipment')node.classList.add('equipment-window');node.querySelector('.classic-close').onclick=()=>closeWindow(rec.type);rec.frame.replaceChildren(node);if(rec.type==='bag')window.BagDetails?.restore(node);node=node.querySelector('.classic-window-header');
+  }
+  if(rec.type==='bag'){
+   const batch=!!rec.frame.querySelector('.bag-enchant-batch');
+   if(batch!==!!rec.batch){
+    rec.batch=batch;
+    if(batch)rec.beforeBatchScroll=gridScroll;
+    geometry(rec);
+    gridScroll=batch?0:rec.beforeBatchScroll||0;
+   }
   }
   const restored=rec.frame.querySelector('.classic-window,.floating-window-content');if(restored)restored.scrollTop=scroll;const grid=rec.frame.querySelector('.classic-grid-scroll');if(grid)grid.scrollTop=gridScroll;
   if(focusLabel){const input=[...rec.frame.querySelectorAll('input,select,textarea')].find(el=>el.getAttribute('aria-label')===focusLabel);if(input){input.focus({preventScroll:true});if(typeof selection==='number'&&input.type==='search')input.setSelectionRange(selection,selection);}}

@@ -103,11 +103,46 @@ const server=http.createServer((req,res)=>{
    const rows=OwnedInventory.snapshot;
    for(const e of rows)if(e.slot==='weapon')e.slot=null;
    for(const e of rows)if(e.awakening)e.awakening=4;
-   rows.find(e=>e.uid===uid).slot='weapon';
+   Object.assign(rows.find(e=>e.uid===uid),{slot:'weapon',soul:{id:42,lv:5},attributeScroll:'etcitem:56264',attributeRank:5,weaponBlessing:'blessed'});
    if(!OwnedInventory.applyChange(rows))throw Error('equip');
    panel('equipment');
    const slot=document.querySelector('.equipment-slot.aw-slot[data-aw]');
    const ok=slot&&slot.style.getPropertyValue('--kick')&&getComputedStyle(slot,'::before').backgroundImage.includes('gradient');
+   // Keep equipment open without a bag window to expose stale preview snapshots.
+   const inv=OwnedInventory;
+   for(const id of [20163,20187])inv.receive('armor',id,1);
+   const body=document.querySelector('.qy-char .qy-body');
+   body.scrollTop=50;
+   const top=body.scrollTop;
+   const check=(label,expected)=>{
+    const button=body.querySelector('[aria-label^="'+label+'："]');
+    if(!button||!button.getAttribute('aria-label').includes(expected)||!!button.querySelector('img')!==(expected!=='空'))
+     throw Error(label+' expected '+expected+' got '+button?.getAttribute('aria-label'));
+    if(body.scrollTop!==top)throw Error('scroll reset');
+   };
+   const put=id=>{
+    const entry=inv.items.find(e=>e.key==='armor:'+id);
+    if(!entry||!inv.equip(entry.uid))throw Error('equip '+id);
+    return entry.uid;
+   };
+   const assertFx=box=>{
+    const b=box.querySelector('.aw-inlay.aw-boss');
+    if(!b||getComputedStyle(b,'::before').animationName!=='aw-pulse'||getComputedStyle(b,'::after').animationName!=='aw-shine')throw Error('missing boss effect');
+   };
+   assertFx(body);
+   if(getComputedStyle(body.querySelector('.aw-element')).outlineColor!=='rgb(255, 88, 36)')throw Error('fire aura');
+   const detail=document.createElement('div');document.body.append(detail);
+   const weapon=inv.items.find(e=>e.uid===uid);
+   const icon=document.createElement('div');icon.className='classic-detail-heading';detail.append(icon);
+   icon.append(detailItemIcon(weapon.item,weapon));detail.classList.add('aw-static');
+   assertFx(detail);detail.remove();
+   const helm=put(20001);check('頭盔','皮帽子');
+   const steel=put(20163);check('手套','鋼鐵手套');
+   if(!inv.unequip(steel))throw Error('remove steel');check('手套','空');
+   const gloves=put(20187);check('手套','力量手套');
+   if(!inv.unequip(helm)||!inv.unequip(gloves))throw Error('unequip');
+   check('頭盔','空');check('手套','空');
+   console.log('PASS live equipment');
    FloatingWindows.closeAll();return ok;
   },gear[0]),'equipment panel styles');
   await page.evaluate(()=>panel('bag'));
@@ -124,6 +159,24 @@ const server=http.createServer((req,res)=>{
    if(animations()||(!num&&!reduced))throw Error('animation lifecycle');
    return {baseline,active,active2,baseline2,reduced,num,closed,after:animations()};
   }));
+  await page.evaluate(()=>{OwnedInventory.receive('etcitem',40074,10);panel('bag')});
+  for(const [width,height] of [[1280,900],[390,844],[844,390]]){
+   await page.setViewportSize({width,height});
+   await page.waitForTimeout(300);
+   const result=await page.evaluate(()=>{
+    const q=s=>document.querySelector(s),rect=s=>q(s).getBoundingClientRect();
+    const normal=rect('.qy-bag .item-slot').width;
+    beginBagEnchant(OwnedInventory.items.find(e=>e.key==='etcitem:40074'),true);
+    const cell=q('.bag-enchant-batch .item-slot:not(:disabled):not(.empty)');
+    const size=cell.getBoundingClientRect(),win=rect('.bag-enchant-batch'),list=rect('.bag-enchant-batch .classic-grid-scroll');
+    cell.click();
+    const selected=!q('.bag-enchant-actions button').disabled;
+    q('.bag-enchant-actions button:last-child').click();
+    return [normal,size.width,size.height,list.height,win.width,win.height,selected,!q('.bag-enchant-batch'),win.right<=innerWidth+1&&win.bottom<=innerHeight+1];
+   });
+   console.log(width,result);
+   assert(result[1]>result[0]&&result[2]>0&&result[3]>=result[2]&&result.slice(6).every(Boolean));
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}

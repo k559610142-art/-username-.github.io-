@@ -77,10 +77,13 @@ window.Awakening=(()=>{
    b.title+=' · '+describe(e);
   }
   if(level){
+   b.classList.add('aw-element');
    b.style.setProperty('--element',elements[e.item.attribute?.attr]||'#eee');
-   b.style.setProperty('--radius',(level+2)+'px');
+   b.style.setProperty('--radius',(level*1.6+1)+'px');
    b.style.setProperty('--opacity',.4+level*.12);
   }
+  // Keep the same animation phase when slots are rebuilt.
+  if(boss||n===4)b.style.setProperty('--aw-phase',-performance.now()+'ms');
   if(boss){
    b.style.setProperty('--breath',Math.max(1.3,4.3-boss*.48)+'s');
    b.style.setProperty('--strength',Math.min(.9,.18+boss*.14));
