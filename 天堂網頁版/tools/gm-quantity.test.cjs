@@ -43,7 +43,7 @@ const sql=name=>fs.readFileSync(__dirname+'/supabase/tianmo-gm-'+name+'.sql','ut
  await db.exec("update tm_beta_account_assets set snapshot=jsonb_set(snapshot,'{characters,a,inventory}','[]'),revision=6");
  assert.equal((await claim(gear,6)).inventory.length,3);
  assert.ok((await claim(gear,7)).alreadyClaimed);
- const stone=await send('etcitem:990203','4');
+ const stone=await send('990203','4');
  assert.equal((await claim(stone,7)).inventory.find(e=>e.key==='etcitem:990203').count,4);
  assert.ok((await claim(stone,7)).alreadyClaimed);
  const more=await send('etcitem:990203','6');

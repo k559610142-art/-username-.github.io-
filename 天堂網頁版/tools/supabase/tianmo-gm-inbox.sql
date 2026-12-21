@@ -99,7 +99,7 @@ begin
    target_character:=p_payload->>'characterId';
    if target_user is null or target_character is null then raise exception 'TM_CHARACTER'; end if;
   end if;
-  item_key:=case p_payload->>'item' when 'raffle_tickets' then 'etcitem:990105' else p_payload->>'item' end;
+  item_key:=case p_payload->>'item' when '990203' then 'etcitem:990203' when 'raffle_tickets' then 'etcitem:990105' else p_payload->>'item' end;
   if coalesce(p_payload->>'quantity','') !~ '^[1-9][0-9]*$' then raise exception 'TM_FORMAT'; end if;
   amount:=(p_payload->>'quantity')::numeric;
   if item_key is null

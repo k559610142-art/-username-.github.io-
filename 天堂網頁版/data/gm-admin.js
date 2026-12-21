@@ -222,6 +222,26 @@ function accountCheckIn(player){
 }
 const giftForm=document.querySelector('#gm-gift form');
 const giftScope=giftForm.elements.scope;
+const giftPreview=document.querySelector('#gift-item-preview');
+function resolveGiftItem(value){
+ const raw=value.normalize('NFKC').trim();
+ if(raw==='喚醒石'||raw==='990203'||raw==='etcitem:990203')return 'etcitem:990203';
+ if(raw==='鑽石')return 'diamonds';
+ if(!/^\d+$/.test(raw))return raw;
+ const matches=['etcitem','weapon','armor'].map(kind=>kind+':'+raw).filter(key=>catalog.has(key));
+ return matches.length===1?matches[0]:'';
+}
+function giftLabel(key){
+ return catalog.get(key)||({'etcitem:990203':'喚醒石',diamonds:'鑽石',raffle_tickets:'鑽石抽獎卷'})[key];
+}
+if(giftPreview){
+ const field=giftForm.elements.namedItem('item');
+ field.oninput=()=>{
+  const key=resolveGiftItem(field.value),label=giftLabel(key);
+  giftPreview.textContent=!field.value.trim()?'':typeof label==='string'?label+'（'+key+'）':'查不到唯一道具，請選擇清單中的完整編號。';
+ };
+ field.oninput();
+}
 const giftId=document.querySelector('#gift-character-id');
 const giftTarget=document.querySelector('#target');
 const giftCheck=document.querySelector('#gift-check');
@@ -333,12 +353,8 @@ for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=a
   if(!/^[1-9][0-9]*$/.test(payload.quantity)){statusLine.textContent='數量請填寫正整數。';return;}
   payload.reason=payload.reason.trim();
   if(!payload.reason){statusLine.textContent='請填寫發放原因。';return;}
-  const raw=payload.item.trim();
-  if(/^\d+$/.test(raw)){
-   const matches=['etcitem','weapon','armor'].map(kind=>kind+':'+raw).filter(key=>catalog.has(key));
-   if(matches.length===1)payload.item=matches[0];
-  }else payload.item=raw==='鑽石'?'diamonds':raw;
-  if(!catalog.has(payload.item)&&!['diamonds','raffle_tickets'].includes(payload.item)){
+  payload.item=resolveGiftItem(payload.item);
+  if(typeof giftLabel(payload.item)!=='string'){
    statusLine.textContent='請選擇遊戲道具，或輸入完整道具編號，例如 etcitem:40011。';return;
   }
  }
@@ -360,7 +376,7 @@ for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=a
  if(action==='gift'){
   if(!['one','all'].includes(payload.scope))return;
   const recipient=payload.scope==='all'?'【全體玩家】':describeTarget(selected);
-  const item=catalog.get(payload.item)||({diamonds:'鑽石',raffle_tickets:'鑽石抽獎卷'})[payload.item];
+  const item=giftLabel(payload.item);
   if(!confirm('確定發放給 '+recipient+'？\n'+item+'（'+payload.item+'） × '+payload.quantity+'\n原因　'+payload.reason))return;
  }
  button.disabled=true;
