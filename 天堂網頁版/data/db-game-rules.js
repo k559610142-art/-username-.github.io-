@@ -567,8 +567,10 @@ const DBGameRules = (() => {
   const takeCraftMaterials=(bag,materials,quantity)=>materials.every(({key,count,enchant,alternate})=>take(bag,key,count*quantity,enchant,alternate));
   function addCraftOutputs(bag,recipe,success,failed,preview=false){
     if(success){
+      const start=bag.length;
       if(!add(bag,keyFor(recipe.new_item),recipe.new_item_counts*success,recipe.new_item_Enchantlvl,recipe.new_item_Bless,preview))return false;
       if(recipe.bonus_item&&!add(bag,keyFor(recipe.bonus_item),recipe.bonus_item_count*success,recipe.bonus_item_enchant,undefined,preview))return false;
+      if(!preview)OwnedInventory.rollNewSockets(bag,start);
     }
     return !failed||!recipe.residue_item||add(bag,keyFor(recipe.residue_item),recipe.residue_count*failed,recipe.residue_enchant,undefined,preview);
   }

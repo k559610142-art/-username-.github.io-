@@ -34,6 +34,7 @@ const server=http.createServer((req,res)=>{
    if(!drop||drop.chance!==50)throw Error('drop '+JSON.stringify(drop));
    if(DBGameRules.extraDrops({spawn:{npcId:999999,resident:true,npc:{name:'測試',kind:'L1Monster'}}}).some(d=>d.id===A.id))throw Error('resident');
    inv.receive('etcitem',A.id,2);inv.receive('weapon',1,1);inv.receive('armor',20001,1);
+   if(inv.items.find(e=>e.key===A.key)?.item.icon!==A.icon)throw Error('stone icon');
    const equipment=['weapon:1','armor:20001'].map(k=>inv.items.find(e=>e.key===k));
    const [w,a]=equipment;
    if(!w||!a||!A.reason(w))throw Error('fixtures '+JSON.stringify(equipment));
@@ -85,7 +86,7 @@ const server=http.createServer((req,res)=>{
   });
   page.on('dialog',d=>d.accept());
   await page.locator('#aw-npc').click();
-  await page.waitForFunction(()=>['#aw-npc img','#aw-dialog .aw-art'].every(s=>document.querySelector(s)?.naturalWidth>0));
+  await page.waitForFunction(()=>['#aw-npc img','#aw-dialog .aw-art','#aw-dialog .aw-stone'].every(s=>document.querySelector(s)?.naturalWidth>0));
   for(const uid of gear){
    await page.selectOption('#aw-dialog select',uid);
    console.log(await page.innerText('#aw-dialog output'));
@@ -177,6 +178,28 @@ const server=http.createServer((req,res)=>{
    console.log(width,result);
    assert(result[1]>result[0]&&result[2]>0&&result[3]>=result[2]&&result.slice(6).every(Boolean));
   }
+  console.log('sockets',await page.evaluate(()=>{
+   const inv=OwnedInventory,db=DBGameRules,old=inv.snapshot,random=Math.random;
+   try{
+    if(!inv.applyChange([]))throw Error('reset fixture');
+    const recipe=db.craftRecipes().find(r=>r.rnd>=100&&!r.checkClass&&!(r.checkLevel>1)&&r.new_item_counts===1&&
+      INTERFACE_CATALOG.items.some(i=>i.id==r.new_item&&['weapon','armor'].includes(i.kind))&&
+      db.craftMaterials(r).every(m=>m.key?.startsWith('etcitem:')&&!m.enchant));
+    if(!recipe)throw Error('craft fixture');
+    for(const m of db.craftMaterials(recipe))inv.receive('etcitem',+m.key.split(':')[1],m.count*3);
+    const rolls=[0,0,0,0,.5,.999];Math.random=()=>rolls.shift()??.5;
+    const result=db.craftBatch(recipe.npcid,recipe.id,true,3);
+    const crafted=inv.snapshot.filter(e=>e.key.endsWith(':'+recipe.new_item));
+    if(crafted.map(e=>e.socketCount).join()!=='1,2,3')throw Error(JSON.stringify([result,crafted]));
+    for(const offline of [false,true]){
+     if(!inv.reward(0,[{key:'weapon:1',count:2},{key:'armor:20001',count:1},{key:Awakening.key,count:1}],null,undefined,null,offline))throw Error('loot');
+    }
+    const rows=JSON.parse(JSON.stringify(inv.snapshot));
+    if(!inv.applyChange(rows)||inv.snapshot.filter(e=>e.socketCount).length!==9||
+       inv.snapshot.some(e=>e.key.startsWith('etcitem:')&&e.socketCount!==undefined))throw Error('loot sockets');
+    return [recipe.note,inv.snapshot.map(e=>e.socketCount)];
+   }finally{Math.random=random;inv.applyChange(old);}
+  }));
   assert.deepEqual(errors,[]);
   console.log('PASS');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}

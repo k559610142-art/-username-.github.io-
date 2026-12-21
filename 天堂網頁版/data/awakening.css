@@ -50,3 +50,6 @@
 #aw-dialog small{display:block;margin:10px 0;color:#c6b693}
 #aw-dialog output{display:block;margin-top:10px;color:#ffe18e}
 #aw-dialog #aw-submit{background:linear-gradient(#855c29,#452712)}
+
+#aw-dialog .aw-stone{width:36px;height:36px;vertical-align:middle;margin-right:6px}
+img[src*="awakening-stone.webp"]{object-fit:cover!important;image-rendering:auto!important}

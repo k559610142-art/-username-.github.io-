@@ -5,5 +5,6 @@ self.TM_ASSET_VERSIONS={
  "assets/region-background/4/cover_10_17_0.webp": "70b64a5dd8c2a9cf5ef31a9d",
  "assets/interface/reference-skin/bag.png": "aa9b6ccbcc40f6df008fac02",
  "assets/interface/awakener-giran.png": "deed4abd3e26dd3608b4640a",
- "assets/interface/awakener-giran-art.png": "8d3c271c17d0571ebedc6deb"
+ "assets/interface/awakener-giran-art.png": "8d3c271c17d0571ebedc6deb",
+ "assets/interface/awakening-stone.webp": "1ee934629ac06285c55702e6"
 };

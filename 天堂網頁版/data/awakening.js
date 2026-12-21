@@ -1,11 +1,12 @@
 // 喚醒結果跟隨裝備 UID。只在顯示或計算裝備時投影加成，避免存檔重複累加。
 window.Awakening=(()=>{
  const x=33459,y=32791;
+ const icon='assets/interface/awakening-stone.webp';
  const id=990203,key='etcitem:'+id;
  const bonuses=new WeakMap();
  const catalog=INTERFACE_CATALOG.items;
  if(catalog.some(i=>i.id===id))throw Error('喚醒石編號重複');
- catalog.push({...catalog.find(i=>i.kind==='etcitem'&&i.id===40323),id,name:'喚醒石',type:'material',weight:0,
+ catalog.push({...catalog.find(i=>i.kind==='etcitem'&&i.id===40323),id,icon,name:'喚醒石',type:'material',weight:0,
   sourceRules:{},description:'帶至奇岩村喚醒師（33459, 32791），可覺醒強化 +6 以上的武器、防具或飾品。'});
  ITEM_USE_RULES.definitions[key]={...ITEM_USE_RULES.definitions['etcitem:40323'],handler:'custom.Awakening',stackable:true,useType:'normal',minLevel:0,maxLevel:0,bless:1};
  const tiers=[
@@ -91,5 +92,5 @@ window.Awakening=(()=>{
    if(e.item.kind==='weapon')b.classList.add('aw-inlay');
   }
  }
- return {x,y,id,key,describe,safe,tiers,reason,nearby,commit,present,decorate,equipment};
+ return {x,y,id,key,icon,describe,safe,tiers,reason,nearby,commit,present,decorate,equipment};
 })();

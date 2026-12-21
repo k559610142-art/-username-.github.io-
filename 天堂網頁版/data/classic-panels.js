@@ -134,6 +134,7 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
   batch.onclick=()=>{if(goal.reportValidity())beginBagEnchant(entry,true,goal.valueAsNumber);};
   detail.append(label,batch);
  }
+ if(entry.socketCount)detail.append(uiElement('p','classic-weapon-soul','鑲嵌孔：'+entry.socketCount+' 洞　'+'◯ '.repeat(entry.socketCount)));
  if(entry.awakening)detail.append(uiElement('p','classic-weapon-soul','覺醒：'+Awakening.describe(entry)));
  if(entry.weaponBlessing)detail.append(uiElement('p','classic-weapon-blessing',entry.weaponBlessing==='blessed'?'賦予祝福：'+WeaponBlessing.bonusText(item)+'（不能重複祝福）':'毀損：無法裝備或使用。'));
  const soul=window.TdjSystems?.enchant.soulLabel(entry);
