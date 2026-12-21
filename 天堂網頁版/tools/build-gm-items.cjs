@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),c={};c.window=c;vm.createContext(c);
-const names=['interface-catalog','item-use-data','db-native-catalog','giran-crafting-data','extra-doll-items','daily-items','level10-potion-data','weapon-blessing','oil-parasol-rules','monster-pet-collars'];
+const names=['interface-catalog','item-use-data','db-native-catalog','giran-crafting-data','extra-doll-items','daily-items','level10-potion-data','awakening','weapon-blessing','oil-parasol-rules','monster-pet-collars'];
 for(const n of names){vm.runInContext(fs.readFileSync('data/'+n+'.js','utf8'),c)}
 const [items,defs]=vm.runInContext('[INTERFACE_CATALOG.items,ITEM_USE_RULES.definitions]',c);
 const keys=new Map();
@@ -34,6 +34,7 @@ $gm$;
 do $verify$
 begin
  if public.tm_gm_item_stackable('etcitem:39287') is not true
+ or public.tm_gm_item_stackable('etcitem:990203') is not true
  or public.tm_gm_item_stackable('armor:20001') is not false
  or public.tm_gm_item_stackable('weapon:1') is not false
  or public.tm_gm_item_stackable('etcitem:999999999') is not null then
