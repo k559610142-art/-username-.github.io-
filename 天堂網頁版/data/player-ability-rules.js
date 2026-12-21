@@ -12,7 +12,7 @@ window.PlayerAbilityRules=(()=>{
  const mrFactor=mr=>Math.max(0,mr<100?1-Math.floor(Math.max(0,mr)/2)*.01:.6-Math.floor(mr/10)*.01);
  const helmetSpells={20013:[26,43],20014:[1,19],20015:[12,13,42]};
  function helmetSkills(){
-  if(typeof job==='undefined'||job!=='騎士')return [];
+  if(typeof job==='undefined'||!['王族','騎士','戰士'].includes(job))return [];
   const inventory=window.OwnedInventory;
   if(!inventory||inventory.owner!==window.activeCharacterId)return [];
   const available=new Set();

@@ -71,7 +71,14 @@ loginRememberInput.addEventListener('change',()=>{
   try{localStorage.removeItem(rememberedLoginAccountKey);}catch{}
  }
 });
-function loginLocally(account,password){if(typeof account!=='string'||!account.trim()||account.trim().length>32||typeof password!=='string'||!password){document.querySelector('#login-message').textContent='請填寫帳號與密碼。';return false}return enterLoginAccount(account.trim())}
+function loginLocally(account,password){
+ // 正式站的雲端模組會接管登入。載入未完成或失敗時，不可用輸入的信箱建立本機帳號。
+ if(window.TIANMO_CLOUD_CONFIG?.enabled!==false&&
+    (location.protocol==='https:'||location.protocol==='http:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))){
+  document.querySelector('#login-message').textContent='雲端登入元件尚未就緒，請稍後重試。若持續出現，請重新整理網頁。';
+  return false;
+ }
+ if(typeof account!=='string'||!account.trim()||account.trim().length>32||typeof password!=='string'||!password){document.querySelector('#login-message').textContent='請填寫帳號與密碼。';return false}return enterLoginAccount(account.trim())}
 function enterLoginAccount(account){document.querySelector('#login-password').value='';try{const characters=CharacterStore.load(account);entryAccount=account;entryCharacters=characters}catch{document.querySelector('#login-message').textContent='無法讀取本機角色存檔，請使用原瀏覽器或其他測試帳號。';return false}if(loginRememberInput.checked&&loginAccountInput.value.trim()===entryAccount){
  try{localStorage.setItem(rememberedLoginAccountKey,entryAccount);}catch{}
 }entryLoggedIn=true;entrySelectedSlot=-1;window.activeCharacterId=null;window.activeCharacterName='';window.OwnedInventory?.deactivate();document.querySelector('#login-message').textContent='';updateEntrySelection();setEntryScreen('selection');entryCards[0].button.focus();return true}

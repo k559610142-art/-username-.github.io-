@@ -94,16 +94,19 @@ const TmCloud=(()=>{
  }
  const checkpointStamp=character=>JSON.stringify(checkpointOf(character));
  function install(state){
-  const key=accountKey(),roster=state.characters||empty();
+  const key=accountKey(),roster=state?.characters;
+  if(!Array.isArray(roster)||roster.length!==4||!Number.isSafeInteger(state.revision)||state.revision<0||
+     roster.some(c=>c!==null&&(!c?.id||!c.name||!c.stats)))throw Error('TM_ROSTER_INCOMPLETE');
   let cached=empty(),warehouse=[];
   try{cached=CharacterStore.load(key);warehouse=CharacterStore.warehouse(key);}catch{}
+  if(state.revision===0&&!roster.some(Boolean)&&cached.some(Boolean))throw Error('TM_ROSTER_INCOMPLETE');
   const characters=roster.map(c=>{
    if(!c)return null;
    const match=cached.find(row=>row?.id===c.id);
    return match?{...match,...c}:starter(c);
   });
   const saved=prevSave(key,characters,warehouse);
-  revision=Number(state.revision)||0;
+  revision=state.revision;
   acknowledged=JSON.stringify(rosterOf(saved));
   if(entryAccount===key){
    entryCharacters=saved;
@@ -512,7 +515,9 @@ const TmCloud=(()=>{
   }catch(error){
    user=null;
    if(sdkLoad)await sdkLoad.then(client=>client.auth.signOut({scope:'local'})).catch(()=>{});
-   say(error.code==='PGRST202'?'已驗證帳號，但雲端角色同步功能尚未安裝完整。':
+   say(error.message==='TM_ROSTER_INCOMPLETE'?'角色清單讀取不完整，已保留原存檔。請稍後重新登入。':
+    error.message==='TM_NO_LOCAL_ROSTER'?'此帳號目前僅能單機遊玩，這台裝置沒有角色存檔。請使用原裝置。':
+    error.code==='PGRST202'?'已驗證帳號，但雲端角色同步功能尚未安裝完整。':
     /not confirmed/i.test(error.message)?'請先到信箱完成驗證。':/invalid.*(credentials|login)/i.test(error.message)?'電子郵件或密碼錯誤。':'無法登入，請確認信箱已驗證、網路可用後重試。');
    return false;
   }finally{authBusy=false;}
@@ -525,11 +530,18 @@ const TmCloud=(()=>{
   const key=accountKey();
   function openLocalSave(){
    enterOfflineOnly();
+   if(!CharacterStore.load(key).some(Boolean))throw Error('TM_NO_LOCAL_ROSTER');
    if(!enterLoginAccount(key))throw Error('無法讀取這台裝置的單機存檔。');
    selectionMessage(offlineOnlyMessage);
   }
   try{
-   install(await rpc('tm_load_roster'));
+   try{install(await rpc('tm_load_roster'));}
+   catch(error){
+    if(user!==account||error.message!=='TM_ROSTER_INCOMPLETE')throw error;
+    await new Promise(resolve=>setTimeout(resolve,500));
+    if(user!==account)throw error;
+    install(await rpc('tm_load_roster'));
+   }
    if(progressEnabled){
     for(const character of CharacterStore.load(accountKey()))if(character)progressQueue.add(character.id);
     await flushProgress();
