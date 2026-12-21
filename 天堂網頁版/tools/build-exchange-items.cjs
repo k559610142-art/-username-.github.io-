@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {items}=require('../data/server/server-settings.json');
 const groups={};
 for(const [key,rule] of Object.entries(items)){
- if(!rule.trade||['etcitem:39061','etcitem:39166','etcitem:39170','etcitem:40308','etcitem:67022','etcitem:67023','etcitem:67024','etcitem:67025'].includes(key))continue;
+ if(!rule.trade||['etcitem:39061','etcitem:39152','etcitem:39166','etcitem:39170','etcitem:40308','etcitem:67022','etcitem:67023','etcitem:67024','etcitem:67025'].includes(key))continue;
  const [kind,id]=key.split(':');
  if(!['weapon','armor','etcitem'].includes(kind)||!/^\d+$/.test(id))throw Error(key);
  (groups[kind+':'+(kind==='etcitem'&&rule.stackable?'stack':'single')]??=[]).push(Number(id));

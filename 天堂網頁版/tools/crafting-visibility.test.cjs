@@ -192,8 +192,8 @@ test('鋼鐵金屬盔甲：同名新版與舊版可混用，穿戴、強化、�
  assert.equal(bag.length,6);
 });
 
-test('三種舊變身材料停止掉落、合成與寄賣，保留存檔定義及相鄰道具',()=>{
- const ids=[39061,39166,39170];
+test('舊變身材料與死神獄所（變身卡2層）停止掉落、合成與寄賣，保留存檔定義及相鄰道具',()=>{
+ const ids=[39061,39152,39166,39170];
  const c={panel(){},document:{addEventListener(){}},killRewardData:{drops:{1:ids.concat(39167).map(id=>({id}))}}};
  c.window=c;vm.createContext(c);
  for(const f of ['interface-catalog','item-use-data','db-native-catalog','blessed-item-names','giran-crafting-data','db-active-settings','removed-items','db-game-rules','exchange-items'])
@@ -205,5 +205,5 @@ test('三種舊變身材料停止掉落、合成與寄賣，保留存檔定義�
   assert.ok(vm.runInContext('INTERFACE_CATALOG.items.some(i=>i.id==='+id+')',c));
   assert.ok(!c.ExchangeItems.has('etcitem:'+id));
  }
- for(const id of [39062,39165,39167,39169,39171])assert.ok(c.ExchangeItems.has('etcitem:'+id));
+ for(const id of [39062,39151,39153,39165,39167,39169,39171])assert.ok(c.ExchangeItems.has('etcitem:'+id));
 });

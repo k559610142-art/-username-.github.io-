@@ -39,7 +39,8 @@ const server=http.createServer((req,res)=>{
    if(!w||!a||!A.reason(w))throw Error('fixtures '+JSON.stringify(equipment));
    const rows=inv.snapshot;
    for(const e of equipment){
-    const r=rows.find(i=>i.uid===e.uid);r.enchant=A.safe(e);delete r.unid;
+    const r=rows.find(i=>i.uid===e.uid);r.enchant=6;delete r.unid;
+    for(const enchant of [5,6,7])if(!!A.reason({...e,unid:false,enchant})!==(enchant<6))throw Error('threshold '+e.key);
    }
    if(!inv.applyChange(rows))throw Error('inventory');
    const bad=structuredClone(rows);bad.find(x=>x.uid===w.uid).awakening=5;
@@ -61,7 +62,10 @@ const server=http.createServer((req,res)=>{
      if(m.hit!==old.hit+t.hit||m.damage!==old.damage+t.damage)throw Error('weapon');
     }
    }
-   WorldMaps.activate(4);worldX=33438;worldY=32799;WorldMaps.arrived();
+   WorldMaps.activate(4);worldX=33441;worldY=32799;
+   if(A.nearby())throw Error('old location');
+   worldX=33459;worldY=32791;WorldMaps.arrived();
+   if(!A.nearby())throw Error('new location');
    const originalSave=GameEntry.saveActive,before=JSON.stringify(inv.snapshot);
    try{
     GameEntry.saveActive=()=>false;
@@ -81,6 +85,7 @@ const server=http.createServer((req,res)=>{
   });
   page.on('dialog',d=>d.accept());
   await page.locator('#aw-npc').click();
+  await page.waitForFunction(()=>['#aw-npc img','#aw-dialog .aw-art'].every(s=>document.querySelector(s)?.naturalWidth>0));
   for(const uid of gear){
    await page.selectOption('#aw-dialog select',uid);
    console.log(await page.innerText('#aw-dialog output'));

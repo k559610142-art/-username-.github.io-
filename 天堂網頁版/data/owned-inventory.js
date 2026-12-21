@@ -371,7 +371,7 @@ window.OwnedInventory=(()=>{
  }
  function useItem(uid){
   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return false;const e=entries.find(i=>i.uid===uid);if(!e){toast('背包中沒有這個物品。');return false}if(CharacterActions.dead){toast('倒地時無法使用物品。');return false}
-  if(e.key==='etcitem:990203'){toast('請帶至奇岩喚醒師（33441, 32799）進行覺醒。');return false;}
+  if(e.key==='etcitem:990203'){toast('請帶至奇岩喚醒師（33459, 32791）進行覺醒。');return false;}
   if(e.key==='etcitem:990103'){
    const current=Number(window.activeCharacterExperience)||0,target=PlayerProgression.experienceForLevel(10);
    if(level()>=10||PlayerProgression.levelFor(current)>=10){toast('已達10等，無需使用立即10等藥水。');return false;}

@@ -1,11 +1,12 @@
 // 喚醒結果跟隨裝備 UID。只在顯示或計算裝備時投影加成，避免存檔重複累加。
 window.Awakening=(()=>{
+ const x=33459,y=32791;
  const id=990203,key='etcitem:'+id;
  const bonuses=new WeakMap();
  const catalog=INTERFACE_CATALOG.items;
  if(catalog.some(i=>i.id===id))throw Error('喚醒石編號重複');
  catalog.push({...catalog.find(i=>i.kind==='etcitem'&&i.id===40323),id,name:'喚醒石',type:'material',weight:0,
-  sourceRules:{},description:'帶至奇岩村喚醒師（33441, 32799），可覺醒達安定值的武器或防具。'});
+  sourceRules:{},description:'帶至奇岩村喚醒師（33459, 32791），可覺醒強化 +6 以上的武器、防具或飾品。'});
  ITEM_USE_RULES.definitions[key]={...ITEM_USE_RULES.definitions['etcitem:40323'],handler:'custom.Awakening',stackable:true,useType:'normal',minLevel:0,maxLevel:0,bless:1};
  const tiers=[
   {name:'普通',color:'#aba69d',damage:0,hit:0,ac:0,hp:0},
@@ -39,11 +40,11 @@ window.Awakening=(()=>{
   if(!equipment(e)||e.count!==1)return '請選擇一件武器或防具。';
   if(e.weaponBlessing==='damaged'||e.unid)return '請先修復或鑑定裝備。';
   if(safe(e)<0)return '此裝備無法強化，不能覺醒。';
-  if((e.enchant||0)<safe(e))return '需要強化至安定值 +'+safe(e)+'。';
+  if(!Number.isInteger(e.enchant)||e.enchant<6)return '裝備須強化至 +6 以上才能覺醒。';
   return '';
  }
  function nearby(){return window.gameFlowState==='playing'&&window.activeMapId===4&&
-  Math.max(Math.abs(worldX-33441),Math.abs(worldY-32799))<=6&&!CharacterActions.dead;}
+  Math.max(Math.abs(worldX-x),Math.abs(worldY-y))<=6&&!CharacterActions.dead;}
  function commit(uid,previous,owner){
   if(!nearby()||!owner||owner!==OwnedInventory.owner)return '請靠近奇岩喚醒師。';
   const e=OwnedInventory.items.find(i=>i.uid===uid),err=reason(e);
@@ -87,5 +88,5 @@ window.Awakening=(()=>{
    if(e.item.kind==='weapon')b.classList.add('aw-inlay');
   }
  }
- return {id,key,describe,safe,tiers,reason,nearby,commit,present,decorate,equipment};
+ return {x,y,id,key,describe,safe,tiers,reason,nearby,commit,present,decorate,equipment};
 })();
