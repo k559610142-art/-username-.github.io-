@@ -176,6 +176,9 @@ const DBGameRules = (() => {
     // 祝福腰帶
     [2000,[120306,120307,120308,120309,120310,120311,120312]]
   ].flatMap(([chance,ids])=>ids.map(id=>({id,min:1,max:1,chance,fixedRate:true})));
+  // 每百萬次的固定機率，五種打洞器各自獨立抽取。
+  const drillDrops=rates=>rates.map((chance,index)=>({id:37001+index,min:1,max:1,chance,fixedRate:true}));
+  const normalDrills=drillDrops([500,300,100,50,10]),bossDrills=drillDrops([30000,20000,10000,5000,1000]);
   function extraDrops(mob){
     const map=mob?.spawn?.mapId??window.activeMapId??0;
     const added=addedMapDrops.get(map);
@@ -191,6 +194,7 @@ const DBGameRules = (() => {
       // 2026-11-18 使用者：武魂結晶（39287）掉落提高 → 0.5% 改 5%（50000／1000000），數量仍 1～3；平均約 1 萬隻怪做一個下品武魂（結晶×1000）
       ...rows('怪物掉落全圖設置').map(row=>({id:row['道具'],min:row['最小量'],max:row['最大量'],chance:row['道具']===39287?50000:row['機率'],fixedRate:true})),
       ...(pirateMaps.has(map)&&pirateMonsters.has(spawn?.npcId)&&!boss&&!spawn.resident&&!spawn.ally&&!spawn.bot&&!spawn.quest&&!spawn.decoration?pirateGear:[]),
+      ...(template?.kind==='L1Monster'&&!spawn.resident&&!spawn.ally&&!spawn.bot&&!spawn.decoration?(boss?bossDrills:normalDrills):[]),
       ...(window.Awakening&&template?.kind==='L1Monster'&&!spawn.resident&&!spawn.ally&&!spawn.bot&&!spawn.decoration?[{id:Awakening.id,min:1,max:1,chance:50,fixedRate:true}]:[]),
       ...(dropsBlessingScroll?[{id:990201,min:1,max:1,chance:boss?10000:3000,fixedRate:true}]:[]),
       ...rows('droplist_map').filter(row=>isBossWeaponDrop(row.itemid)?

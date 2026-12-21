@@ -3,13 +3,13 @@ window.OwnedInventory=(()=>{
  const catalog=new Map(INTERFACE_CATALOG.items.map(i=>[i.kind+':'+i.id,i])),rules=ITEM_USE_RULES,cooldowns=new Map();
  const inventoryCapacity=rules.maxSizeExclusive-1,warehouseCapacity=rules.warehouseCapacity??inventoryCapacity;
  let owner='',entries=[],warehouse=[],collection=[],skillState={ids:[],element:''},sequence=0;
- const isEquipmentKey=key=>/^(weapon|armor):/.test(key);
+ const isEquipmentKey=key=>/^(weapon|armor):/.test(key)&&!catalog.get(key)?.drillRate;
  for(const [key,rule] of Object.entries(rules.definitions))if(isEquipmentKey(key))rule.stackable=false;
  // 只處理本次實際新增的裝備，孔數跟隨 UID 存檔。
  function rollNewSockets(rows,start){
   for(let i=start;i<rows.length;i++){
    const row=rows[i];
-   if(isEquipmentKey(row.key)&&row.socketCount===undefined)row.socketCount=1+Math.floor(Math.random()*3);
+   if(isEquipmentKey(row.key)&&slotFor(definition(row))&&row.socketCount===undefined)row.socketCount=1+Math.floor(Math.random()*3);
   }
  }
  function splitLegacyEquipment(rows){
@@ -378,8 +378,52 @@ window.OwnedInventory=(()=>{
   }
   return result;
  }
+ function openDrill(tool){
+  if(tool.slot||document.getElementById('gear-drill'))return false;
+  const actor=owner,{name,drillRate}=definition(tool);
+  const eligible=row=>row.count===1&&slotFor(definition(row))&&(row.socketCount??0)<3;
+  const options=entries.filter(eligible);
+  if(!options.length){toast('沒有可打洞的裝備，已滿 3 洞的裝備無法再打洞。');return false;}
+  cancelPointerGesture({preserveNavigation:true});
+  const dialog=document.createElement('dialog');
+  dialog.id='gear-drill';dialog.setAttribute('aria-label',name);
+  const select=document.createElement('select'),submit=uiElement('button','','確認打洞'),cancel=uiElement('button','','取消');
+  select.setAttribute('aria-label','選擇打洞裝備');
+  select.append(new Option('選擇武器、防具或飾品',''));
+  for(const row of options){
+   const label=displayName(row,{showZero:true})+' · '+(row.socketCount||0)+'/3 洞'+(row.slot?' · 已穿戴':'')+' · 背包第 '+(entries.indexOf(row)+1)+' 格';
+   select.append(new Option(label,row.uid));
+  }
+  submit.disabled=true;
+  select.onchange=()=>{submit.disabled=!select.value;};
+  cancel.onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  submit.onclick=()=>{
+   if(submit.disabled||!dialog.open)return;
+   const next=clone(entries),source=next.find(e=>e.uid===tool.uid),target=next.find(e=>e.uid===select.value);
+   const original=options.find(e=>e.uid===select.value);
+   if(actor!==owner||actor!==window.activeCharacterId||window.gameFlowState!=='playing'||CharacterActions.dead||
+      !source||source.slot||source.key!==tool.key||!target||!original||target.key!==original.key||
+      target.socketCount!==original.socketCount||!eligible(target)||!deduct(next,tool.uid,1)){
+    dialog.close();toast('角色或裝備狀態已變更，未消耗打洞器。');return;
+   }
+   submit.disabled=true;
+   const success=Math.random()*100<drillRate;
+   if(success)target.socketCount=(target.socketCount||0)+1;
+   dialog.close();
+   if(transact(next,{skipAutoSell:true})){
+    window.BagDetails?.hide();
+    toast(success?'打洞成功！'+displayName(target)+' 目前 '+target.socketCount+'/3 洞。':'打洞失敗，已消耗 1 個'+name+'，裝備與孔數保留。');
+   }else toast('打洞未完成，未消耗打洞器。');
+  };
+  const actions=uiElement('div','');actions.append(cancel,submit);
+  dialog.append(uiElement('h2','',name+' · 成功率 '+drillRate+'%'),
+   uiElement('p','','消耗 1 個打洞器。成功增加 1 洞，最多 3 洞。失敗保留裝備及原有孔數。'),select,actions);
+  document.body.append(dialog);dialog.showModal();return true;
+ }
  function useItem(uid){
   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return false;const e=entries.find(i=>i.uid===uid);if(!e){toast('背包中沒有這個物品。');return false}if(CharacterActions.dead){toast('倒地時無法使用物品。');return false}
+  if(definition(e)?.drillRate)return openDrill(e);
   if(e.key==='etcitem:990203'){toast('請帶至奇岩喚醒師（33459, 32791）進行覺醒。');return false;}
   if(e.key==='etcitem:990103'){
    const current=Number(window.activeCharacterExperience)||0,target=PlayerProgression.experienceForLevel(10);

@@ -49,7 +49,7 @@ function fixture(record,{random=[],real=false,offlineMinutes=1}={}){
  c.window=c;c.Math.random=()=>random.length?random.shift():0;vm.createContext(c);
  if(real){
   c.nativeMonsterFiles=new Set();c.panel=()=>{};
-  for(const name of ['monster-action-index.js','island-monster-data.js','dungeon-monster-data.js','interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','weapon-blessing.js','removed-items.js','db-game-rules.js','kill-reward-data.js','player-progression.js'])vm.runInContext(read(name),c,{filename:name});
+  for(const name of ['monster-action-index.js','island-monster-data.js','dungeon-monster-data.js','interface-catalog.js','item-use-data.js','db-native-catalog.js','giran-crafting-data.js','db-active-settings.js','daily-items.js','awakening.js','weapon-blessing.js','removed-items.js','db-game-rules.js','kill-reward-data.js','player-progression.js'])vm.runInContext(read(name),c,{filename:name});
  }else{
   c.INTERFACE_CATALOG={items:[{kind:"etcitem",id:1,type:"arrow",name:"箭矢"}]};
   c.islandMonsterSpawns=[{npcId:45549,mapId:303,npc:{name:'閃電球',kind:'L1Monster',level:7,exp:1}},{npcId:45642,mapId:303,boss:true,npc:{name:'[BOSS] 土精靈王',kind:'L1Monster',level:60,exp:1}}];
@@ -309,5 +309,22 @@ test('離線傘魔法以命中期望值取代實際發動值，不重複加成',
  for(const [delta,expected] of [[.1,11],[0,10],[-.2,8]]){
   const run=fixture(record(null,{npcs:{45549:{...n,parasolDelta:delta}}}),{offlineMinutes:10});
   await run.claim();assert.equal(run.rolled.length,expected);
+ }
+});
+
+test('五種打洞器：一般怪與 BOSS 的實際離線掉落、線上預覽與排除居民',async()=>{
+ for(const boss of [false,true]){
+  const id=boss?45642:45549;
+  const f=fixture(record(null,{mapId:4,npcs:{[id]:{count:1,exp:1}}}),{real:true});
+  const spawn={npcId:id,mapId:4,boss,npc:{name:'測試怪',kind:'L1Monster',level:10,exp:1}};
+  vm.runInContext('islandMonsterSpawns',f.c).unshift(spawn);
+  const drills=list=>Array.from(list).filter(d=>/^armor:3700[1-5]$/.test(d.key));
+  const info=s=>drills(f.c.PlayerProgression.dropInfo({spawn:s}));
+  assert.deepEqual(info(spawn).map(d=>d.chance),boss?[30000,20000,10000,5000,1000]:[500,300,100,50,10]);
+  assert.ok(info(spawn).every(d=>d.min===1&&d.max===1&&d.name.endsWith('打洞器')));
+  assert.equal(info({...spawn,resident:true}).length,0);
+  await f.claim();
+  assert.equal(!!f.rolled[0].spawn.boss,boss);
+  assert.deepEqual(drills(f.granted[0].loot).map(d=>d.count),[1,1,1,1,1]);
  }
 });

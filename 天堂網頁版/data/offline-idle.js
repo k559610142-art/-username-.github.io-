@@ -170,10 +170,10 @@ const OfflineIdle=(()=>{
   else beat();
  }
  function offlineMonster(record,npcId,entry){
-  if(record.mapId!==303)return ()=>({spawn:{npcId,npc:{exp:entry.exp},mapId:record.mapId}});
-  const source=typeof islandMonsterSpawns!=='undefined'?islandMonsterSpawns.find(s=>s.mapId===303&&s.npcId===npcId&&!s.resident&&!s.ally&&!s.bot):null;
+  const source=typeof islandMonsterSpawns!=='undefined'?islandMonsterSpawns.find(s=>(s.mapId??0)===record.mapId&&s.npcId===npcId&&!s.resident&&!s.ally&&!s.bot&&!s.decoration):null;
   const npc=source?.npc||(typeof islandMonsterTemplates!=='undefined'?islandMonsterTemplates[npcId]:null)||{};
   const boss=!!source?.boss||/BOSS/i.test(npc.name||'');
+  if(record.mapId!==303)return ()=>({spawn:{npcId,...(boss?{boss:true}:{}),npc:{...npc,exp:entry.exp},mapId:record.mapId}});
   const [min,max]=IslandMonsters.dreamIslandLevelRange(303,boss);
   const levels=Object.entries(entry.levels||{}).map(([level,count])=>[Number(level),count])
    .filter(([level,count])=>Number.isInteger(level)&&level>=min&&level<=max&&Number.isSafeInteger(count)&&count>0);

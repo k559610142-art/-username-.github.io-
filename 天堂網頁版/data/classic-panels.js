@@ -101,7 +101,9 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
  quantity.dataset.bagCount=entry.uid;
  detail.append(heading,quantity);
  const equipment=item.kind==='weapon'||item.kind==='armor';
- if(equipment){
+ if(item.drillRate){
+  detail.append(uiElement('p','','成功率 '+item.drillRate+'% · 武器、防具、飾品增加 1 洞，最多 3 洞。失敗只消耗打洞器。'));
+ }else if(equipment){
   const rows=ItemProperties.read(item,{enchant:entry.enchant,armorData:window.PLAYER_ABILITY_DATA?.armor[item.id]});
   if(item.kind==='weapon'){
    const power=DBGameRules.rows('weapon_power').find(r=>r.weapon_id===item.id);
@@ -134,7 +136,7 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
   batch.onclick=()=>{if(goal.reportValidity())beginBagEnchant(entry,true,goal.valueAsNumber);};
   detail.append(label,batch);
  }
- if(entry.socketCount)detail.append(uiElement('p','classic-weapon-soul','鑲嵌孔：'+entry.socketCount+' 洞　'+'◯ '.repeat(entry.socketCount)));
+ if(slotForItem(item))detail.append(uiElement('p','classic-weapon-soul','鑲嵌孔：'+(entry.socketCount||0)+'/3 洞　'+'◯ '.repeat(entry.socketCount||0)));
  if(entry.awakening)detail.append(uiElement('p','classic-weapon-soul','覺醒：'+Awakening.describe(entry)));
  if(entry.weaponBlessing)detail.append(uiElement('p','classic-weapon-blessing',entry.weaponBlessing==='blessed'?'賦予祝福：'+WeaponBlessing.bonusText(item)+'（不能重複祝福）':'毀損：無法裝備或使用。'));
  const soul=window.TdjSystems?.enchant.soulLabel(entry);

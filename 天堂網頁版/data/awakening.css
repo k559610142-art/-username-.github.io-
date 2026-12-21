@@ -53,3 +53,12 @@
 
 #aw-dialog .aw-stone{width:36px;height:36px;vertical-align:middle;margin-right:6px}
 img[src*="awakening-stone.webp"]{object-fit:cover!important;image-rendering:auto!important}
+
+#gear-drill{box-sizing:border-box;width:min(440px,94vw);max-height:92dvh;margin:auto;padding:20px;background:linear-gradient(#29221c,#14100e);color:#f5e2be;border:2px solid #c79b54;border-radius:12px;font:17px/1.55 system-ui}
+#gear-drill::backdrop{background:#0009}
+#gear-drill h2{font-size:21px;color:#ffda83;margin:0}
+#gear-drill select,#gear-drill button{font:inherit;background:#181614;color:inherit;border:1px solid #bc9954;border-radius:5px;padding:9px}
+#gear-drill select{width:100%}
+#gear-drill div{display:flex;justify-content:flex-end;gap:12px;margin-top:18px}
+#gear-drill button:last-child{background:#69451f}
+#gear-drill button:disabled{opacity:.45}

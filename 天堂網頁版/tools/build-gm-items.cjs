@@ -6,7 +6,7 @@ const keys=new Map();
 for(const {kind,id} of items){
  const key=kind+':'+id;
  if(!/^(weapon|armor|etcitem):[1-9][0-9]*$/.test(key)||!defs[key])throw Error(key);
- keys.set(key,kind==='etcitem'&&!!defs[key].stackable);
+ keys.set(key,(kind==='etcitem'||/^armor:3700[1-5]$/.test(key))&&!!defs[key].stackable);
 }
 const groups=[];
 for(const kind of ['armor','weapon','etcitem']){

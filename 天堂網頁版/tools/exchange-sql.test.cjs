@@ -1,6 +1,6 @@
 const {PGlite}=require('@electric-sql/pglite');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-test('交易所：帳號共用一格、上架保管、等級、購買、到期、下架、重試與回滾',async()=>{
+for(const stackKey of ['etcitem:40010','armor:37005'])test(stackKey+' 交易所：帳號共用一格、上架保管、等級、購買、到期、下架、重試與回滾',async()=>{
  const db=new PGlite(),a=crypto.randomUUID(),b=crypto.randomUUID();
  try{
  await db.exec(`create role authenticated; create role anon;
@@ -11,13 +11,14 @@ test('交易所：帳號共用一格、上架保管、等級、購買、到期�
  create table tm_beta_account_assets(user_id uuid primary key,revision bigint,snapshot jsonb,updated_at timestamptz);
  insert into tm_character_progress values ('${a}','aa',30),('${a}','ab',40),('${b}','bb',29);
 `);
- const potion={uid:'p',key:'etcitem:40010',count:10,slot:null};
+ const potion={uid:'p',key:stackKey,count:10,slot:null};
  const sword={uid:'w',key:'weapon:1',count:1,enchant:5,weaponBlessing:'blessed',slot:null};
  for(const [actor,characters] of [[a,{aa:{diamonds:10,inventory:[potion,sword,{...potion,uid:'gold',key:'etcitem:40308'}]},ab:{diamonds:0,inventory:[potion]}}],[b,{bb:{diamonds:20,inventory:[potion]}}]]){
   await db.query('insert into tm_beta_account_assets values($1,1,$2,now())',[actor,JSON.stringify({characters})]);
  }
  const sql=fs.readFileSync(__dirname+'/supabase/tianmo-exchange.sql','utf8');
  await db.exec(sql);await db.exec(sql);
+ for(let id=37001;id<=37005;id++)assert.equal((await db.query('select tm_exchange_stackable($1) as ok',['armor:'+id])).rows[0].ok,true);
  async function call(char,action,data={},revision=1){
   await db.exec("set test.actor='"+(char==='bb'?b:a)+"';set role authenticated");
   try{return (await db.query('select tm_exchange($1,$2,$3,$4) as x',[char,action,JSON.stringify(data),revision])).rows[0].x;}

@@ -5,6 +5,14 @@ window.Awakening=(()=>{
  const id=990203,key='etcitem:'+id;
  const bonuses=new WeakMap();
  const catalog=INTERFACE_CATALOG.items;
+ // 保留原凹槽卡的 armor 鍵，舊存檔及 GM 贈禮可直接使用。
+ for(const [index,rate] of [5,10,15,20,100].entries()){
+  const tool=catalog.find(i=>i.kind==='armor'&&i.id===37001+index);
+  if(!tool)continue;
+  tool.name=['初級','中級','高級','特級','完美'][index]+'打洞器';
+  tool.drillRate=rate;
+  ITEM_USE_RULES.definitions['armor:'+tool.id].stackable=true;
+ }
  if(catalog.some(i=>i.id===id))throw Error('喚醒石編號重複');
  catalog.push({...catalog.find(i=>i.kind==='etcitem'&&i.id===40323),id,icon,name:'喚醒石',type:'material',weight:0,
   sourceRules:{},description:'帶至奇岩村喚醒師（33459, 32791），可覺醒強化 +6 以上的武器、防具或飾品。'});
@@ -17,7 +25,7 @@ window.Awakening=(()=>{
   {name:'超脫',color:'#ffda74',damage:6,hit:3,ac:-3,hp:100}
  ];
  const safe=e=>Number(e.item.sourceRules?.safenchant??0);
- const equipment=e=>['weapon','armor'].includes(e?.item?.kind);
+ const equipment=e=>!e?.item?.drillRate&&['weapon','armor'].includes(e?.item?.kind);
  function describe(e,n=e.awakening||0){
   const t=tiers[n],parts=[];
   for(const [k,label] of (e.item.kind==='weapon'?[['damage','傷害'],['hit','命中']]:[['ac','AC'],['hp','最大 HP']]))

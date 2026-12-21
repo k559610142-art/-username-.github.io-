@@ -200,6 +200,66 @@ const server=http.createServer((req,res)=>{
     return [recipe.note,inv.snapshot.map(e=>e.socketCount)];
    }finally{Math.random=random;inv.applyChange(old);}
   }));
+  console.log('drills',await page.evaluate(async()=>{
+   const inv=OwnedInventory,old=inv.snapshot,random=Math.random,save=GameEntry.saveActive;
+   const attempt=async(id,key,holes,roll,expected,saveFails=false)=>{
+    const gear={uid:'test-gear',key,count:1,enchant:7,awakening:2,slot:key==='armor:20279'?'ring1':null,...(holes?{socketCount:holes}:{})};
+    const tool={uid:'test-tool',key:'armor:'+id,count:1,slot:null};
+    if(!inv.applyChange([gear,tool]))throw Error('fixture '+key+' '+document.querySelector('#toast')?.textContent);
+    const before=inv.snapshot;
+    const opened=inv.use(tool.uid);
+    const dialog=document.querySelector('#gear-drill');
+    if(holes===3){
+     if(opened||dialog||JSON.stringify(before)!==JSON.stringify(inv.snapshot))throw Error('full');
+     return;
+    }
+    const select=dialog.querySelector('select');
+    if(select.options.length!==2||select.options[1].value!==gear.uid)throw Error('selection');
+    select.value=gear.uid;select.dispatchEvent(new Event('change'));
+    if(saveFails)GameEntry.saveActive=()=>false;
+    Math.random=()=>roll;
+    try{dialog.querySelector('button:last-child').click();}
+    finally{Math.random=random;GameEntry.saveActive=save;}
+    const desired=saveFails?before:[{...before[0],...(expected?{socketCount:expected}:{})}];
+    if(JSON.stringify(inv.snapshot)!==JSON.stringify(desired))throw Error('drill '+id+' '+JSON.stringify(inv.snapshot));
+    if(dialog.isConnected)await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+   };
+   try{
+    for(const [i,p] of [5,10,15,20,100].entries()){
+     await attempt(37001+i,'weapon:1',0,(p-.01)/100,1);
+     if(p<100)await attempt(37001+i,'armor:20001',1,p/100,1);
+    }
+    await attempt(37005,'armor:20279',2,.99,3);
+    await attempt(37005,'armor:20279',3,.99,3);
+    await attempt(37005,'armor:20001',1,.99,1,true);
+    return 'PASS';
+   }finally{inv.applyChange(old);}
+  }));
+  await page.evaluate(()=>{
+   const inv=OwnedInventory,old=inv.snapshot;
+   const loot=Array.from({length:5},(_,i)=>({key:'armor:'+(37001+i),count:2}));
+   try{
+    inv.applyChange([]);
+    if(!inv.reward(0,loot)||!inv.reward(0,loot,null,undefined,null,true))throw Error('drill rewards');
+    const rows=inv.splitLegacyEquipment(inv.snapshot);
+    if(rows.length!==5||rows.some(e=>e.count!==4||e.socketCount||!ExchangeItems.has(e.key)||!inv.canDiscard(e.uid)))throw Error(JSON.stringify(rows));
+    const origX=worldX,origY=worldY;
+    const spawn=islandMonsterSpawns.find(s=>s.mapId===window.activeMapId&&s.point&&!s.resident&&!s.ally&&!s.bot&&!s.decoration&&s.npc?.kind==='L1Monster');
+    if(!spawn)throw Error('area spawn');
+    try{
+     [worldX,worldY]=spawn.point;
+     const drops=AreaLoot.snapshot().treasures;
+     if(inv.items.some(e=>!drops.some(d=>d.name===e.item.name)))throw Error('area drills');
+    }finally{worldX=origX;worldY=origY;}
+   }finally{inv.applyChange(old);}
+   PortableTeleport.open();
+  });
+  await page.waitForFunction(()=>PortableTeleport.routes.some(r=>PortableTeleport.matches(r,'37005')),null,{timeout:60000});
+  assert(await page.evaluate(()=>{
+   const ok=['初級','中級','高級','特級','完美'].every((n,i)=>PortableTeleport.routes.some(r=>PortableTeleport.matches(r,n+'打洞器')&&PortableTeleport.matches(r,String(37001+i))));
+   PortableTeleport.close();return ok;
+  }));
+  console.log('drill stacks, exchange selector, area loot, teleport PASS');
   assert.deepEqual(errors,[]);
   console.log('PASS');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}

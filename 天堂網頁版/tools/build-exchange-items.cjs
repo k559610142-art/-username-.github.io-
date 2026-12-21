@@ -6,7 +6,7 @@ for(const [key,rule] of Object.entries(items)){
  if(!rule.trade||['etcitem:39061','etcitem:39152','etcitem:39166','etcitem:39170','etcitem:40308','etcitem:67022','etcitem:67023','etcitem:67024','etcitem:67025'].includes(key))continue;
  const [kind,id]=key.split(':');
  if(!['weapon','armor','etcitem'].includes(kind)||!/^\d+$/.test(id))throw Error(key);
- (groups[kind+':'+(kind==='etcitem'&&rule.stackable?'stack':'single')]??=[]).push(Number(id));
+ (groups[kind+':'+((kind==='etcitem'||/^armor:3700[1-5]$/.test(key))&&rule.stackable?'stack':'single')]??=[]).push(Number(id));
 }
 const rows=[];
 for(const [group,ids] of Object.entries(groups)){
