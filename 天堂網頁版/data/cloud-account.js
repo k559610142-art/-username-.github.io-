@@ -795,6 +795,20 @@ const TmCloud=(()=>{
   return rpc('tm_get_account_check_in');
  }
  let gmMailClaimOwner=null;
+ async function collectEquipment(uid,key){
+  try{
+   const result=await applyCloudBagReward(({p_character_id,p_assets_revision})=>rpc('tm_collect_equipment',{
+    p_character_id,p_revision:p_assets_revision,p_uid:uid,p_key:key
+   }));
+   if(!result.collectionKey||!signedInCharacter())return false;
+   window.refreshEquipmentCollection?.();
+   toast('已加入圖鑑，消耗 1 件。');
+   return true;
+  }catch(error){
+   toast(({TM_COLLECTION_SYNC:'背包已變更，請重新同步。',TM_COLLECTION_ITEM:'這件裝備無法開圖。',TM_COLLECTION_DUPLICATE:'已加入圖鑑。'})[error.message]||'開圖未確認，請重新同步背包。');
+   return false;
+  }
+ }
  async function applyCloudBagReward(receive){
   if(!assetsEnabled||!signedInCharacter()||offlineOnly||gmMailClaimOwner)throw Error('目前無法領取，請確認雲端角色已同步。');
   const account=accountKey(),character=window.activeCharacterId;
@@ -809,7 +823,7 @@ const TmCloud=(()=>{
    const run=async()=>{
     const result=await receive({p_character_id:character,p_assets_revision:Number(localStorage.getItem(revisionKey))||null});
     if(result.alreadyClaimed||result.granted===false||!current())return result;
-    if(Array.isArray(result.inventory)&&!OwnedInventory.applyChange(result.inventory,{skipAutoSell:true,gmMailClaim:true}))
+    if(Array.isArray(result.inventory)&&!OwnedInventory.applyChange(result.inventory,{skipAutoSell:true,gmMailClaim:true,...(result.collectionKey?{collection:[...new Set([...OwnedInventory.collection,result.collectionKey])]}:{})}))
      throw Error('背包已在雲端更新，請重新進入角色同步。');
     if(Number.isSafeInteger(result.diamonds)){
      const entries=CharacterStore.load(account).map(row=>row?.id===character?{...row,diamonds:result.diamonds}:row);
@@ -822,6 +836,8 @@ const TmCloud=(()=>{
      const acknowledged=JSON.parse(assetBaseline);
      if(Number.isSafeInteger(result.diamonds))acknowledged.characters[character].diamonds=result.diamonds;
      if(Array.isArray(result.inventory))acknowledged.characters[character].inventory=result.inventory;
+     if(result.collectionKey)for(const asset of Object.values(acknowledged.characters))
+      asset.collection=[...new Set([...asset.collection,result.collectionKey])];
      assetBaseline=JSON.stringify(acknowledged);
     }
     if(Number.isSafeInteger(result.diamonds))notifyDiamondWalletChanged(character);
@@ -1015,7 +1031,7 @@ const TmCloud=(()=>{
   try{
    await cloudMercRpc('tm_register_paid_merc',{p_hourly_price:1,p_snapshot:captureSnapshot()});
   }catch(error){
-   const messages={TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_MERC_LEVEL:'角色須達 40 等才能登記傭兵。',TM_MERC_WEAPON:'請先在主手裝備武器再登記傭兵。',
+   const messages={TM_MERC_COLLECTION_REVIEW:'收藏資料需要 GM 核對，暫時無法登記傭兵。',TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_MERC_LEVEL:'角色須達 40 等才能登記傭兵。',TM_MERC_WEAPON:'請先在主手裝備武器再登記傭兵。',
     TM_MERC_SYNC:'雲端角色資料尚未同步，請稍後重試。',
     TM_MERC_INVALID_EQUIPMENT:'裝備與雲端存檔不符，或武器、防具強化值超過 +15。',
     TM_MERC_INVALID_CHARACTER:'角色等級、素質或 HP／MP 未通過驗證，無法登記傭兵。'};
@@ -1315,5 +1331,5 @@ const TmCloud=(()=>{
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
   absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
-  getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
+  collectEquipment,getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

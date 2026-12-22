@@ -1,0 +1,134 @@
+-- Run after account shared collections, online safety and merc daily registration.
+-- No backfill. Existing accounts keep their original snapshots.
+begin;
+create or replace function public.tm_collection_rules() returns jsonb
+language sql immutable set search_path='' as $$select $data$__CATALOG__$data$::jsonb$$;
+revoke all on function public.tm_collection_rules() from public,anon,authenticated;
+
+-- BEFORE update runs before tm_preserve_account_collections restores a trusted archive.
+-- AFTER insert avoids blocking INSERT ... ON CONFLICT DO NOTHING on existing accounts.
+create or replace function public.tm_check_collection_delta() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare previous jsonb:='{}'; added text; approved text:=current_setting('tm.collection_approved',true);
+begin
+ if tg_op='UPDATE' then
+  previous:=old.snapshot->'characters';
+  if not exists(select 1 from jsonb_each(new.snapshot->'characters') n
+    where n.value->'collection' is distinct from previous#>array[n.key,'collection']) then return new;end if;
+ end if;
+ for added in
+  select k from jsonb_each(new.snapshot->'characters') n,jsonb_array_elements_text(n.value->'collection') k
+  except select k from jsonb_each(previous) o,jsonb_array_elements_text(o.value->'collection') k
+ loop
+  -- Pet collar registration is independent of weapon/armor sets.
+  if added ~ '^etcitem:[0-9]+$' then continue;end if;
+  if added is null or approved is distinct from new.user_id::text||'/'||added then raise exception 'TM_COLLECTION_UNVERIFIED'; end if;
+ end loop;
+ return new;
+end $$;
+revoke all on function public.tm_check_collection_delta() from public,anon,authenticated;
+create or replace trigger tm_check_collection_update before update of snapshot on public.tm_beta_account_assets
+ for each row execute function public.tm_check_collection_delta();
+create or replace trigger tm_check_collection_insert after insert on public.tm_beta_account_assets
+ for each row execute function public.tm_check_collection_delta();
+
+create or replace function public.tm_collect_equipment(p_character_id text,p_uid text,p_key text,p_revision bigint)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare actor uuid:=public.tm_economy_actor(p_character_id); a public.tm_beta_account_assets%rowtype;
+ rules jsonb:=public.tm_collection_rules()->'gear'; target text:=coalesce(rules#>>array[p_key,'alias'],p_key);
+ bag jsonb; idx int; cid text; owned jsonb;
+begin
+ select * into a from public.tm_beta_account_assets where user_id=actor for update;
+ if not found or p_revision is distinct from a.revision then raise exception 'TM_COLLECTION_SYNC';end if;
+ if p_key is null or not rules ? p_key or target='weapon:980010' then raise exception 'TM_COLLECTION_ITEM';end if;
+ bag:=a.snapshot#>array['characters',p_character_id,'inventory'];
+ select min(ord-1) into idx from jsonb_array_elements(bag) with ordinality t(e,ord)
+ where e->>'uid'=p_uid and e->>'key'=p_key and e->>'slot' is null and e->'count'='1'::jsonb
+ having count(*)=1;
+ if idx is null or (select count(*) from jsonb_array_elements(bag) e where e->>'uid'=p_uid)<>1 then raise exception 'TM_COLLECTION_ITEM';end if;
+ if exists(select 1 from jsonb_each(a.snapshot->'characters') c,jsonb_array_elements_text(c.value->'collection') k
+   where coalesce(rules#>>array[k,'alias'],k)=target) then raise exception 'TM_COLLECTION_DUPLICATE';end if;
+ a.snapshot:=jsonb_set(a.snapshot,array['characters',p_character_id,'inventory'],bag-idx);
+ for cid in select jsonb_object_keys(a.snapshot->'characters') loop
+  owned:=coalesce(a.snapshot#>array['characters',cid,'collection'],'[]'::jsonb);
+  a.snapshot:=jsonb_set(a.snapshot,array['characters',cid,'collection'],owned||jsonb_build_array(target));
+ end loop;
+ perform set_config('tm.collection_approved',actor::text||'/'||target,true);
+ update public.tm_beta_account_assets set snapshot=a.snapshot,revision=revision+1,updated_at=now()
+ where user_id=actor returning revision into a.revision;
+ perform set_config('tm.collection_approved','',true);
+ return jsonb_build_object('collectionKey',target,'inventory',bag-idx,'assetsRevision',a.revision);
+end $$;
+revoke all on function public.tm_collect_equipment(text,text,text,bigint) from public,anon,authenticated;
+grant execute on function public.tm_collect_equipment(text,text,text,bigint) to authenticated;
+
+-- Stable mercenary stats only. Buffs and client-reported combat values are not inputs.
+create or replace function public.tm_merc_recompute() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare rules jsonb:=public.tm_collection_rules(); gear jsonb:=rules->'gear'; a jsonb; base jsonb; role_name text;
+ e jsonb; g jsonb; s jsonb; b jsonb; tier jsonb; k text; slot text; en int; blessed boolean;
+ equipped text[]:='{}'; owned text[]; lvl int; strength int; dex int; hp int; mp int;
+ ac int:=10; md int:=0; mh int:=0; rd int:=0; rh int:=0; oil boolean:=false;
+begin
+ select public.tm_character_base_vitals(c,p.experience,p.checkpoint),c->>'role',public.tm_level_for_experience(p.experience),
+  x.snapshot#>array['characters',new.character_id]
+ into base,role_name,lvl,a from public.tm_player_rosters r join public.tm_character_progress p on p.user_id=r.user_id
+ join public.tm_beta_account_assets x on x.user_id=r.user_id cross join lateral jsonb_array_elements(r.characters)c
+ where r.user_id=new.user_id and p.character_id=new.character_id and c->>'id'=new.character_id;
+ if base is null or lvl is null or lvl<40 or a is null then raise exception 'TM_MERC_SYNC';end if;
+ strength:=(base#>>'{attributes,str}')::int; dex:=(base#>>'{attributes,dex}')::int;
+ hp:=(base#>>'{vitalGrowth,maxHp}')::int;mp:=(base#>>'{vitalGrowth,maxMp}')::int;
+ if strength is null or dex is null or hp is null or mp is null then raise exception 'TM_MERC_SYNC';end if;
+ select coalesce(array_agg(coalesce(gear#>>array[v,'alias'],v)),'{}') into owned from jsonb_array_elements_text(a->'collection') v;
+ if 'weapon:980010'=any(owned) then raise exception 'TM_MERC_COLLECTION_REVIEW';end if;
+ for e in select value from jsonb_array_elements(a->'inventory') where value->>'slot' is not null loop
+  k:=e->>'key';slot:=e->>'slot';g:=gear->k;
+  if g is null or (slot is distinct from g->>'slot' and not
+    (slot in ('ring2','ring3','ring4') and g->>'slot'='ring1' or slot='weapon2' and g->>'axe'='true' and role_name='戰士'))
+    then raise exception 'TM_MERC_INVALID_EQUIPMENT';end if;
+  equipped:=array_append(equipped,k);
+  en:=coalesce((e->>'enchant')::int,0);
+  if abs(en)>15 or coalesce(e->>'awakening','0') !~ '^[0-4]$' then raise exception 'TM_MERC_INVALID_EQUIPMENT';end if;
+  tier:=rules->'tiers'->coalesce((e->>'awakening')::int,0);
+  blessed:=coalesce(e->>'weaponBlessing'='blessed',false);
+  strength:=strength+coalesce((g->>'str')::int,0);dex:=dex+coalesce((g->>'dex')::int,0);
+  hp:=hp+coalesce((g->>'hp')::int,0);mp:=mp+coalesce((g->>'mp')::int,0);
+  md:=md+coalesce((g->>'melee')::int,0);mh:=mh+coalesce((g->>'hit')::int,0);
+  rd:=rd+coalesce((g->>'bowDamage')::int,0);rh:=rh+coalesce((g->>'bowHit')::int,0);
+  if k like 'armor:%' then
+   ac:=ac+coalesce((g->>'ac')::int,0)-en-blessed::int+(tier->>'ac')::int;
+   hp:=hp+(tier->>'hp')::int;
+  else
+   if slot='weapon' then oil:=role_name='油傘女' and coalesce(g->>'oil'='true',false);else en:=0;end if;
+   if g->>'bow'='true' then
+    rd:=rd+en+3*blessed::int+(tier->>'damage')::int;rh:=rh+floor(en/2.0)+blessed::int+(tier->>'hit')::int;
+   else
+    md:=md+en+3*blessed::int+(tier->>'damage')::int;mh:=mh+floor(en/2.0)+blessed::int+(tier->>'hit')::int;
+   end if;
+  end if;
+ end loop;
+ if not exists(select 1 from jsonb_array_elements(a->'inventory') i where i->>'slot'='weapon') then raise exception 'TM_MERC_WEAPON';end if;
+ for s in select value from jsonb_array_elements(rules->'sets') loop
+  if owned @> array(select jsonb_array_elements_text(s->1)) or ((s->>3)::boolean and not exists(
+   select 1 from jsonb_array_elements_text(s->0) j group by j having count(*)>cardinality(array_positions(equipped,j)))) then
+   b:=s->2;
+   ac:=ac+coalesce((b->>'ac')::int,0);strength:=strength+coalesce((b->>'str')::int,0);dex:=dex+coalesce((b->>'dex')::int,0);
+   hp:=hp+coalesce((b->>'hp')::int,0);mp:=mp+coalesce((b->>'mp')::int,0);
+   md:=md+coalesce((b->>'modifier_dmg')::int,0);mh:=mh+coalesce((b->>'hit_modifier')::int,0);
+   rd:=rd+coalesce((b->>'bow_modifier_dmg')::int,0);rh:=rh+coalesce((b->>'bow_hit_modifier')::int,0);
+  end if;
+ end loop;
+ ac:=ac-lvl/(case when dex<10 then 8 when dex<13 then 7 when dex<16 then 6 when dex<18 then 5 else 4 end);
+ md:=md+(case when oil then greatest(0,dex-15) else greatest(2,least(127,strength)/2-2) end)+(case when role_name='騎士' then lvl/10 else 0 end);
+ mh:=mh+floor(((case when oil then dex else strength end)-10)/2.0);
+ rd:=rd+greatest(2,least(127,dex)/3)+(case when role_name='妖精' then lvl/10 else 0 end);
+ rh:=rh+(case when dex<8 then -3 else least(127,dex)-10 end);
+ new.snapshot:=new.snapshot||jsonb_build_object('level',lvl,'maxHp',greatest(1,hp),'maxMp',greatest(0,mp),
+  'combat',jsonb_build_object('ac',ac,'meleeBonus',md,'meleeHitBonus',mh,'rangedBonus',rd,'rangedHitBonus',rh));
+ return new;
+end $$;
+revoke all on function public.tm_merc_recompute() from public,anon,authenticated;
+create or replace trigger tm_merc_recompute before insert or update of snapshot on public.tm_merc_listings
+ for each row execute function public.tm_merc_recompute();
+notify pgrst,'reload schema';
+commit;

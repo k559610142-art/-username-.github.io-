@@ -167,7 +167,7 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
   };
   detail.append(useAll);
  }
- const quick=uiElement('button','classic-use','放入快捷欄');quick.onclick=()=>QuickSlots.pick({kind:'item',key:entry.key});detail.append(quick);if(['weapon','armor'].includes(item.kind)){const unlocked=OwnedInventory.hasCollection(entry.key),collect=uiElement('button','classic-use',unlocked?'已加入圖鑑':'加入圖鑑');collect.type='button';collect.disabled=unlocked||!!entry.slot;collect.onclick=()=>{if(OwnedInventory.collect(entry.uid)){window.BagDetails?.hide();detail.replaceChildren(uiElement('p','',item.name+' 已開圖。'));}};detail.append(uiElement('small','',unlocked?'圖鑑已開啟，收藏永久保留。':entry.slot?'請先卸下裝備，再加入圖鑑。':'消耗 1 件未穿戴道具，永久開啟對應圖鑑。'),collect);}window.BagDetails?.show(detail,entry,bringToFront,origin)}
+ const quick=uiElement('button','classic-use','放入快捷欄');quick.onclick=()=>QuickSlots.pick({kind:'item',key:entry.key});detail.append(quick);if(['weapon','armor'].includes(item.kind)){const unlocked=OwnedInventory.hasCollection(entry.key),collect=uiElement('button','classic-use',unlocked?'已加入圖鑑':'加入圖鑑');collect.type='button';collect.disabled=unlocked||!!entry.slot;collect.onclick=async()=>{if(await OwnedInventory.collect(entry.uid)){window.BagDetails?.hide();detail.replaceChildren(uiElement('p','',item.name+' 已開圖。'));}};detail.append(uiElement('small','',unlocked?'圖鑑已開啟，收藏永久保留。':entry.slot?'請先卸下裝備，再加入圖鑑。':'消耗 1 件未穿戴道具，永久開啟對應圖鑑。'),collect);}window.BagDetails?.show(detail,entry,bringToFront,origin)}
 let lastInventoryTap=null,suppressInventoryDblClickUntil=-Infinity;
 let bagEnchant=null;
 function activeBagEnchant(){

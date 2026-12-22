@@ -68,11 +68,10 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
       baseGear.push(byKey.get(family)||members[0]);
     }
   }
-  const visibleFamilies=new Set(baseGear.map(item=>collectionKey(key(item))));
   const rows = {
     weapon:baseGear.filter(i=>i.kind==='weapon'),
     armor:baseGear.filter(i=>i.kind==='armor'),
-    sets:EquipmentSets.definitions.filter(set=>set.keys.every(key=>visibleFamilies.has(collectionKey(key)))),
+    sets:EquipmentSets.definitions,
     references:referenceSets
   };
   const tabs=[['weapon','武器區'],['armor','防具區'],['sets','套裝配對'],['references','卡片收藏']];
@@ -122,7 +121,7 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
       uiElement('p','',row.kind==='weapon'?'武器傷害（小型／大型） '+row.damage.join('／'):'防具 AC '+row.ac),
       uiElement('p','','適用職業 '+(row.allowed.join('、')||'未設定')));
     const candidate=matches.find(entry=>!entry.slot);
-    const register=catalogButton(unlocked?'已加入圖鑑':'加入圖鑑',()=>{if(window.OwnedInventory?.collect(candidate?.uid))refresh();});
+    const register=catalogButton(unlocked?'已加入圖鑑':'加入圖鑑',async()=>{const result=window.OwnedInventory?.collect(candidate?.uid);if(result===true||await result)refresh();});
     register.disabled=unlocked||!candidate;
     detail.append(uiElement('p','',unlocked?'已開圖 · 收藏永久保留':'未開圖 · 加入時消耗 1 件未穿戴道具'),register);
     const sets=rows.sets.filter(set=>set.keys.some(required=>collectionKey(required)===collectionKey(key(row))));

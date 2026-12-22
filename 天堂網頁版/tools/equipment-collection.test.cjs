@@ -25,10 +25,10 @@ test('開圖隨角色保存，重新載入保留，切換角色與登出不沿�
   f.api.deactivate();assert(!f.api.hasCollection('weapon:1'));f.api.activate(saved.inventory,[],undefined,saved.collection);assert(f.api.hasCollection('weapon:1'));
   f.c.activeCharacterId='other';f.api.activate([]);assert(!f.api.hasCollection('weapon:1'));
 });
-test('冒險者三件必須開圖，全部完成後永久增加回血，不需持有或穿戴',()=>{
+test('停用冒險者配對後仍保留收藏，不再增加回血',()=>{
   const f=fixture(),rows=[f.row('w','weapon:1'),f.row('h','armor:20001'),f.row('a','armor:20090')];f.api.activate(rows);
   assert.equal(f.c.profile.read().gearHp,0);assert(f.api.collect('w'));assert(f.api.collect('h'));assert.equal(f.c.profile.read().gearHp,0);
-  assert(f.api.collect('a'));assert.equal(f.api.items.length,0);assert.equal(f.c.profile.read().gearHp,1);assert(f.c.sets.read([]).active.includes('冒險者配對'));
+  assert(f.api.collect('a'));assert.equal(f.api.items.length,0);assert.equal(f.c.profile.read().gearHp,0);assert(f.api.hasCollection('armor:20090'));assert(!f.c.sets.read([]).active.includes('冒險者配對'));
 });
 test('普通套裝仍可穿戴啟動，圖鑑全開且同時穿戴不重複加成',()=>{
   const f=fixture(),rows=[f.row('h','armor:20012','helm'),f.row('a','armor:20111','armor')];f.api.activate(rows);
@@ -94,4 +94,12 @@ test('霸王全套：四件穿戴或開圖皆提供近戰及遠程傷害各 5，
  c.OwnedInventory.items=worn;check(5);
  set.keys.forEach(key=>collected.add(key));check(5);
  c.OwnedInventory.items=[];check(5);
+});
+
+test('雲端開圖須經伺服器核准，失敗不扣件',async()=>{
+ const f=fixture();f.api.activate([f.row('a','weapon:1')]);
+ const calls=[];
+ f.c.TmCloud={signedIn:true,collectEquipment:async(...args)=>{calls.push(args);return false}};
+ assert.equal(await f.api.collect('a'),false);
+ assert.deepEqual(calls,[['a','weapon:1']]);assert.equal(f.api.items.length,1);assert.equal(f.api.hasCollection('weapon:1'),false);
 });

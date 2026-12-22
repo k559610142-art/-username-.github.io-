@@ -88,7 +88,7 @@ const Mercenary=(()=>{
  function registrationHint(parent,button){
   const error=R.registrationError(window.activeCharacterLevel,window.OwnedInventory?.items);
   button.disabled=busy||!!error;
-  parent.append(el('p','merc-meta','須達 40 等並裝備主手武器。每天台灣時間 05:00 登記到期，須重新登記。已成立的合約不受影響。'));
+  parent.append(el('p','merc-meta','須達 40 等並裝備主手武器。每天台灣時間 05:00 登記到期，須重新登記。登記能力由伺服器依基礎素質、穿戴與收藏計算，不含臨時增益、變身、娃娃及武魂。已成立的合約不受影響。'));
   if(error)parent.append(el('p','merc-meta',error));
   parent.append(button);
  }
