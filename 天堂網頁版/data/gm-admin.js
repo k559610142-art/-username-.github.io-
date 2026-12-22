@@ -10,6 +10,50 @@ const equipmentSlotLabels=new Map(Object.entries({
  cloak:'斗篷',glove:'手套',boots:'鞋子',shield:'盾牌',necklace:'項鍊',belt:'腰帶',
  earring:'耳環',ring1:'戒指 1',ring2:'戒指 2',ring3:'戒指 3',ring4:'戒指 4'
 }));
+const gearCatalog=new Map(INTERFACE_CATALOG.items.filter(i=>['weapon','armor'].includes(i.kind)).map(i=>[i.kind+':'+i.id,i]));
+function describeGear(e){
+ const item=gearCatalog.get(e.key)||{kind:String(e.key).split(':')[0],name:'未知裝備'};
+ const enchant=e.enchant??0,rank=e.awakening??0;
+ const cursed=(e.bless??ITEM_USE_RULES.definitions[e.key]?.bless)===2;
+ const state=[e.unid?'未鑑定':'已鑑定',cursed?'詛咒':null,
+  e.weaponBlessing==='blessed'?'祝福（'+WeaponBlessing.bonusText(item)+'）':e.weaponBlessing==='damaged'?'毀損':'未祝福'];
+ const lines=[
+  (equipmentSlotLabels.get(e.slot)||e.slot)+'｜'+(enchant>=0?'+':'')+enchant+' '+item.name,
+  e.key+' ｜ '+state.filter(Boolean).join(' · '),
+  '開孔 '+(e.socketCount??0)+'/3 ｜ 覺醒 '+(Awakening.tiers[rank]?Awakening.describe({item},rank):'未知階級 '+rank)
+ ];
+ if(item.kind==='weapon'||e.attributeScroll||e.soul){
+  const element=ItemEffects.elementInfo(e);
+  const boss=bossEnchantData.find(b=>b.id===e.soul?.id),level=boss?.levels[e.soul?.lv-1];
+  lines.push('屬性強化 '+(element?element.name+'（'+element.label+' '+element.level+' 階，傷害 +'+element.damage+'）':e.attributeScroll?e.attributeScroll+' 第 '+e.attributeRank+' 階':'無'),
+   'BOSS 附魔 '+(level?level.name+' · '+boss.skill+'（發動 '+level.proc+'%）':e.soul?'編號 '+e.soul.id+' Lv.'+e.soul.lv:'無'));
+ }
+ return lines.join('\n');
+}
+function equippedPanel(player){
+ const panel=document.createElement('section'),grid=document.createElement('div'),info=document.createElement('span'),refresh=document.createElement('button');
+ grid.className='gm-gear';refresh.type='button';refresh.textContent='重新讀取穿戴裝備';
+ function render(entries){
+  if(!Array.isArray(entries)){info.textContent=' 雲端未回傳裝備資料';grid.replaceChildren();return;}
+  const order=[...equipmentSlotLabels.keys()];
+  const worn=entries.filter(e=>e?.slot).sort((a,b)=>order.indexOf(a.slot)-order.indexOf(b.slot));
+  grid.replaceChildren(...worn.map(e=>{
+   const card=document.createElement('pre');card.textContent=describeGear(e);return card;
+  }));
+  info.textContent=' 已穿戴 '+worn.length+' 件 · 雲端讀取時間 '+new Date().toLocaleTimeString('zh-TW');
+ }
+ refresh.onclick=async()=>{
+  refresh.disabled=true;
+  try{
+   const matches=await rpc('tm_gm_find_players',{p_name:player.name});
+   const current=matches.find(p=>p.userId===player.userId&&p.characterId===player.characterId);
+   if(!current)throw Error('找不到原角色，請重新查詢。');
+   render(current.equipment);
+  }catch(error){info.textContent=' 更新失敗，畫面保留上次資料。';showError(error);}
+  finally{refresh.disabled=false;}
+ };
+ panel.append(refresh,info,grid);render(player.equipment);return panel;
+}
 const types = document.querySelector('#gift-types');
 for (const [key,name] of catalog) {
  if (!/^(etcitem|weapon|armor):/.test(key)) continue;
@@ -309,7 +353,7 @@ search.onsubmit=async event=>{
    const row=document.createElement('details');
    const title=document.createElement('summary');
    const vitals=document.createElement('pre');
-   const equipment=document.createElement('pre');
+   const equipment=equippedPanel(player);
    const pick=document.createElement('button');
    title.textContent=describeTarget(player);
    const labels={str:'力量',dex:'敏捷',con:'體質',wis:'精神',cha:'魅力',int:'智力'};
@@ -319,11 +363,6 @@ search.onsubmit=async event=>{
     '基礎 HP 上限 '+(player.baseMaxHp??'—')+'｜基礎 MP 上限 '+(player.baseMaxMp??'—'),
     '存檔 HP '+(player.hp??'—')+' / '+(player.maxHp??'—')+'｜存檔 MP '+(player.mp??'—')+' / '+(player.maxMp??'—')
    ].join('\n');
-   equipment.textContent=player.equipment.map(item=>{
-    const slot=equipmentSlotLabels.get(item.slot)||'其他欄位';
-    const name=catalog.get(item.key)||'未知裝備';
-    return slot+' '+name+' +'+(item.enchant||0);
-   }).join('\n')||'目前無已同步的穿戴裝備。';
    pick.type='button';
    pick.textContent='選為贈禮對象';
    pick.onclick=()=>{
