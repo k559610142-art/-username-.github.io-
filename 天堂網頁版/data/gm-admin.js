@@ -11,6 +11,16 @@ const equipmentSlotLabels=new Map(Object.entries({
  earring:'耳環',ring1:'戒指 1',ring2:'戒指 2',ring3:'戒指 3',ring4:'戒指 4'
 }));
 const gearCatalog=new Map(INTERFACE_CATALOG.items.filter(i=>['weapon','armor'].includes(i.kind)).map(i=>[i.kind+':'+i.id,i]));
+function gearDefense(e){
+ const base=gearCatalog.get(e.key);
+ if(!base)return null;
+ let item=base;
+ if(base.kind==='armor'){
+  item=WeaponBlessing.present(base,e);
+  if(e.awakening&&Awakening.tiers[e.awakening])item=Awakening.present(item,e.awakening);
+ }
+ return {ac:base.kind==='armor'?(item.ac||0)-Math.trunc(e.enchant||0):0,mr:Number(item.sourceRules?.m_def||0)};
+}
 function describeGear(e){
  const item=gearCatalog.get(e.key)||{kind:String(e.key).split(':')[0],name:'未知裝備'};
  const enchant=e.enchant??0,rank=e.awakening??0;
@@ -22,6 +32,8 @@ function describeGear(e){
   e.key+' ｜ '+state.filter(Boolean).join(' · '),
   '開孔 '+(e.socketCount??0)+'/3 ｜ 覺醒 '+(Awakening.tiers[rank]?Awakening.describe({item},rank):'未知階級 '+rank)
  ];
+ const def=gearDefense(e);
+ if(def)lines.push('單件防禦 AC '+def.ac+' ｜ 魔防 MR '+def.mr);
  if(item.kind==='weapon'||e.attributeScroll||e.soul){
   const element=ItemEffects.elementInfo(e);
   const boss=bossEnchantData.find(b=>b.id===e.soul?.id),level=boss?.levels[e.soul?.lv-1];
@@ -33,10 +45,16 @@ function describeGear(e){
 function equippedPanel(player){
  const panel=document.createElement('section'),grid=document.createElement('div'),info=document.createElement('span'),refresh=document.createElement('button');
  grid.className='gm-gear';refresh.type='button';refresh.textContent='重新讀取穿戴裝備';
- function render(entries){
+ const defense=document.createElement('pre');
+ function render(entries,d){
+  defense.textContent=Number.isFinite(d?.ac)&&Number.isFinite(d?.mr)?
+   '角色總防禦 AC '+d.ac+' ｜ 魔防 MR '+d.mr+' ｜ 物理減傷 '+d.reduction+' ｜ 魔法減傷 '+d.magicReduction+'\n最後回報 '+new Date(d.at).toLocaleString('zh-TW'):
+   '角色總防禦 AC／魔防 MR 尚未回報';
   if(!Array.isArray(entries)){info.textContent=' 雲端未回傳裝備資料';grid.replaceChildren();return;}
   const order=[...equipmentSlotLabels.keys()];
   const worn=entries.filter(e=>e?.slot).sort((a,b)=>order.indexOf(a.slot)-order.indexOf(b.slot));
+  const parts=worn.map(gearDefense);
+  defense.textContent+='\n'+(parts.every(Boolean)?'裝備小計 AC '+parts.reduce((v,p)=>v+p.ac,0)+' ｜ MR '+parts.reduce((v,p)=>v+p.mr,0)+'（不含套裝及其他效果）':'裝備資料不完整，無法計算小計');
   grid.replaceChildren(...worn.map(e=>{
    const card=document.createElement('pre');card.textContent=describeGear(e);return card;
   }));
@@ -48,11 +66,11 @@ function equippedPanel(player){
    const matches=await rpc('tm_gm_find_players',{p_name:player.name});
    const current=matches.find(p=>p.userId===player.userId&&p.characterId===player.characterId);
    if(!current)throw Error('找不到原角色，請重新查詢。');
-   render(current.equipment);
+   render(current.equipment,current.defense);
   }catch(error){info.textContent=' 更新失敗，畫面保留上次資料。';showError(error);}
   finally{refresh.disabled=false;}
  };
- panel.append(refresh,info,grid);render(player.equipment);return panel;
+ panel.append(refresh,info,defense,grid);render(player.equipment,player.defense);return panel;
 }
 const types = document.querySelector('#gift-types');
 for (const [key,name] of catalog) {

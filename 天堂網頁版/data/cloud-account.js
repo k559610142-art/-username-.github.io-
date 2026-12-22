@@ -559,7 +559,7 @@ const TmCloud=(()=>{
   }
  }
  const presenceSession=crypto.randomUUID();
- let presenceCharacter=null,presenceAt=0,presenceFlight=null;
+ let presenceCharacter=null,presenceAt=0,presenceFlight=null,reportDefense=true;
  function syncPresence(leaving=false){
   if(presenceFlight)return leaving?presenceFlight.then(()=>syncPresence(true)):presenceFlight;
   if(!user)return Promise.resolve();
@@ -570,7 +570,21 @@ const TmCloud=(()=>{
   presenceAt=Date.now();
   presenceFlight=(async()=>{
    if(previous&&previous!==id)await rpc('tm_update_player_presence',{p_character:previous,p_session:presenceSession,p_online:false}).catch(()=>{});
-   if(id)await rpc('tm_update_player_presence',{p_character:id,p_session:presenceSession,p_online:true}).catch(()=>{});
+   if(id){
+    const args={p_character:id,p_session:presenceSession,p_online:true};
+    if(reportDefense&&window.NativeCombatRules?.defense){
+     try{
+      const {ac,mr,reduction,magicReduction}=NativeCombatRules.defense();
+      if([ac,mr,reduction,magicReduction].every(Number.isFinite))args.p_defense={ac,mr,reduction,magicReduction};
+     }catch{/* 角色初始化中仍須回報連線。 */}
+    }
+    await rpc('tm_update_player_presence',args).catch(async error=>{
+     if(args.p_defense&&error.code==='PGRST202'){
+      reportDefense=false;delete args.p_defense;
+      await rpc('tm_update_player_presence',args).catch(()=>{});
+     }
+    });
+   }
   })().finally(()=>{presenceFlight=null;});
   return presenceFlight;
  }
