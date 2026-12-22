@@ -33,36 +33,44 @@ window.WeaponBlessing=(()=>{
   if(entry.weaponBlessing==='damaged')return '裝備已毀損，無法再使用。';
   return entry.weaponBlessing==='blessed'?'這件裝備已賦予祝福，不能重複祝福。':'';
  }
- function apply(scrollUid,targetUid){
-  if(window.gameFlowState!=='playing'||CharacterActions.dead)return false;
-  const items=OwnedInventory.items,scroll=items.find(e=>e.uid===scrollUid),target=items.find(e=>e.uid===targetUid);
-  const reason=!scroll||scroll.key!==key||scroll.slot?'找不到可用的賦予祝福卷軸。':error(target);
-  if(reason){toast(reason);return false;}
-  const next=OwnedInventory.snapshot,row=next.find(e=>e.uid===targetUid),used=next.find(e=>e.uid===scrollUid);
-  const outcome=Math.floor(Math.random()*3);
-  if(--used.count===0)next.splice(next.indexOf(used),1);
-  if(outcome===0)row.weaponBlessing='blessed';
-  else if(outcome===2){row.weaponBlessing='damaged';row.slot=null;}
-  if(!OwnedInventory.applyChange(next))return false;
-  toast(outcome===0?'賦予祝福成功：'+OwnedInventory.displayName(row)+'，'+bonusText(target.item)+'。':outcome===1?'賦予祝福結果：裝備維持不變。':'賦予祝福失敗：'+target.item.name+' 已毀損，已卸下且無法再使用。');
-  return true;
- }
  function canRepair(entry){
   return entry?.weaponBlessing==='damaged'&&!entry.slot&&entry.count===1&&['weapon','armor'].includes(entry.item?.kind);
  }
- function repair(scrollUid,targetUid){
-  if(window.gameFlowState!=='playing'||CharacterActions.dead)return false;
-  const items=OwnedInventory.items,scroll=items.find(entry=>entry.uid===scrollUid),target=items.find(entry=>entry.uid===targetUid);
-  if(scroll?.key!==repairKey||scroll.slot)return false;
-  if(!canRepair(target)){toast('請選擇因賦予祝福失敗而毀損的裝備。');return false;}
-  const next=OwnedInventory.snapshot,row=next.find(entry=>entry.uid===targetUid),used=next.find(entry=>entry.uid===scrollUid);
-  if(--used.count===0)next.splice(next.indexOf(used),1);
-  delete row.weaponBlessing;
-  if(!OwnedInventory.applyChange(next,{skipAutoSell:true}))return false;
-  const restored=OwnedInventory.items.find(entry=>entry.uid===targetUid);
-  toast('修復成功：'+OwnedInventory.displayName(restored)+' 已解除毀損。');
+
+ function batchTitle(k){return k===key?'賦予祝福':k===repairKey?'毀損修復':'';}
+ function eligible(k,e){return k===repairKey?canRepair(e):k===key&&!error(e);}
+ function processScroll(scrollUid,k,ids,single=false){
+  if(window.gameFlowState!=='playing'||CharacterActions.dead||!batchTitle(k))return false;
+  const targets=[...new Set(ids)],items=new Map(OwnedInventory.items.map(e=>[e.uid,e]));
+  const scroll=items.get(scrollUid),repairing=k===repairKey;
+  if(!targets.length||scroll?.key!==k||scroll.slot||scroll.count<targets.length){toast('可用卷軸不足。');return false;}
+  for(const uid of targets){
+   if(!eligible(k,items.get(uid))){toast(repairing?'請選擇因賦予祝福失敗而毀損的裝備。':error(items.get(uid)));return false;}
+  }
+  const next=OwnedInventory.snapshot,rows=new Map(next.map(e=>[e.uid,e])),used=rows.get(scrollUid);
+  used.count-=targets.length;
+  if(!used.count)next.splice(next.indexOf(used),1);
+  const totals=[0,0,0];
+  for(const uid of targets){
+   const row=rows.get(uid);
+   if(repairing){delete row.weaponBlessing;continue;}
+   const outcome=Math.floor(Math.random()*3);
+   totals[outcome]++;
+   if(outcome===0)row.weaponBlessing='blessed';
+   else if(outcome===2){row.weaponBlessing='damaged';row.slot=null;}
+  }
+  if(!OwnedInventory.applyChange(next,{skipAutoSell:repairing||!single}))return false;
+  if(!single)toast(repairing?'已修復 '+targets.length+' 件裝備。':'祝福成功 '+totals[0]+' 件、維持不變 '+totals[1]+' 件、毀損 '+totals[2]+' 件。');
+  else if(repairing)toast('修復成功：'+OwnedInventory.displayName(OwnedInventory.items.find(e=>e.uid===targets[0]))+' 已解除毀損。');
+  else{
+   const row=rows.get(targets[0]),target=items.get(targets[0]),outcome=totals.indexOf(1);
+   toast(outcome===0?'賦予祝福成功：'+OwnedInventory.displayName(row)+'，'+bonusText(target.item)+'。':outcome===1?'賦予祝福結果：裝備維持不變。':'賦予祝福失敗：'+target.item.name+' 已毀損，已卸下且無法再使用。');
+  }
   return true;
  }
+ const apply=(scroll,target)=>processScroll(scroll,key,[target],true);
+ const repair=(scroll,target)=>processScroll(scroll,repairKey,[target],true);
+ const batch=(scroll,k,ids)=>processScroll(scroll,k,ids);
  function use(uid){
   const scroll=OwnedInventory.items.find(e=>e.uid===uid);
   if(scroll?.key!==key&&scroll?.key!==repairKey)return null;
@@ -85,5 +93,5 @@ window.WeaponBlessing=(()=>{
   dialog.append(select,submit);
   content.replaceChildren(uiElement('h2','',title),dialog);overlay.scrollTop=0;return true;
  }
- return {id,key,present,use,apply,repair,error,bonusText};
+ return {id,key,present,use,apply,repair,batchTitle,eligible,batch,error,bonusText};
 })();

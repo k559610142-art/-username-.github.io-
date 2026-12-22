@@ -251,3 +251,46 @@ test('60 級以上一般怪物 0.3%、BOSS 1% 掉落一張賦予祝福卷軸',()
   assert(!c.PlayerProgression.roll(mob).loot.some(drop=>drop.key==='etcitem:990201'));
  }
 });
+
+test('批量祝福獨立判定、重複選取只扣一次、毀損卸下',()=>{
+ const {c,bag,api}=fixture([{uid:'w',key:'weapon:1',slot:'weapon',count:1,enchant:7},{uid:'a',key:'armor:10',count:1},{uid:'b',key:'armor:12',count:1},{uid:'s',key:'etcitem:990201',count:3}]);
+ const rolls=[.9,.1,.5];c.Math.random=()=>rolls.shift();
+ assert.equal(api.batch('s',api.key,['w','a','a','b']),true);
+ assert.equal(bag.items.length,3);
+ const get=id=>bag.items.find(e=>e.uid===id);
+ assert.equal(get('w').slot,null);assert.equal(get('w').weaponBlessing,'damaged');
+ assert.equal(get('a').weaponBlessing,'blessed');assert.equal(get('b').weaponBlessing,undefined);
+});
+test('批量修復保留強化，數量不足、錯誤卷軸、存檔失敗均不變更背包',()=>{
+ for(const [count,fail] of [[1,false],[2,true],[2,false]]){
+  const {bag,api}=fixture([{uid:'w',key:'weapon:1',count:1,weaponBlessing:'damaged',enchant:7,soul:{id:42,lv:2}},{uid:'a',key:'armor:12',count:1,weaponBlessing:'damaged'},{uid:'r',key:'etcitem:990202',count}],fail);
+  const before=JSON.stringify(bag.snapshot);
+  assert.equal(api.batch('r',api.key,['w']),false);
+  assert.equal(api.batch('r','etcitem:990202',['a','missing']),false);
+  assert.equal(JSON.stringify(bag.snapshot),before);
+  const ok=count===2&&!fail;
+  assert.equal(api.batch('r','etcitem:990202',new Set(['w','a'])),ok);
+  if(!ok)assert.equal(JSON.stringify(bag.snapshot),before);
+  else{
+   assert.equal(bag.items.length,2);assert.ok(bag.items.every(e=>!e.weaponBlessing));
+   const w=bag.items.find(e=>e.uid==='w');assert.equal(w.enchant,7);assert.equal(w.soul.lv,2);
+  }
+ }
+});
+
+test('兩種卷軸批量面板可勾選、限制張數並確認',()=>{
+ for(const repair of [false,true]){
+  const key=repair?'etcitem:990202':'etcitem:990201';
+  const {c,bag}=fixture([{uid:'w',key:'weapon:1',count:1,...(repair?{weaponBlessing:'damaged'}:{})},{uid:'s',key,count:1}]);
+  c.uiElement=(tag,cls,textContent)=>({tag,cls,textContent,children:[],append(...nodes){this.children.push(...nodes)},setAttribute(){}});
+  c.InventoryTools={selecting:false};c.FloatingWindows={refreshInventory(){}};
+  const src=fs.readFileSync(path.join(__dirname,'../data/classic-panels.js'),'utf8');
+  vm.runInContext(src.slice(src.indexOf('let lastInventoryTap='),src.indexOf('const bagEnchantStyle=')),c);
+  assert.equal(c.beginBagEnchant(bag.items.find(e=>e.uid==='s'),true),true);
+  const mode=c.activeBagEnchant(),bar=c.makeBagEnchantBar(mode,()=>{}),submit=bar.children.at(-1).children[0];
+  assert.ok(submit.disabled);mode.selected.add('w');bar.updateSelection();assert.equal(submit.disabled,false);
+  mode.selected.add('other');bar.updateSelection();assert.ok(submit.disabled);
+  mode.selected.delete('other');bar.updateSelection();submit.onclick();
+  assert.equal(c.activeBagEnchant(),null);assert.equal(bag.items.length,1);
+ }
+});

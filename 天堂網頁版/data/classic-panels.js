@@ -146,6 +146,11 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
   batch.onclick=()=>{if(goal.reportValidity())beginBagEnchant(entry,true,goal.valueAsNumber);};
   detail.append(label,batch);
  }
+ const scrollTitle=!entry.slot&&window.WeaponBlessing?.batchTitle?.(entry.key);
+ if(scrollTitle){
+  const button=uiElement('button','classic-use','批量'+scrollTitle);
+  button.type='button';button.onclick=()=>beginBagEnchant(entry,true);detail.append(button);
+ }
  if(slotForItem(item))detail.append(uiElement('p','classic-weapon-soul','鑲嵌孔：'+(entry.socketCount||0)+'/3 洞　'+'◯ '.repeat(entry.socketCount||0)));
  if(entry.awakening)detail.append(uiElement('p','classic-weapon-soul','覺醒：'+Awakening.describe(entry)));
  if(entry.weaponBlessing)detail.append(uiElement('p','classic-weapon-blessing',entry.weaponBlessing==='blessed'?'賦予祝福：'+WeaponBlessing.bonusText(item)+'（不能重複祝福）':'毀損：無法裝備或使用。'));
@@ -178,11 +183,14 @@ function defaultEnchantGoal(entry,kind){
  return kind==='attribute'?5:kind==='meisterEarring'?8:6;
 }
 function beginBagEnchant(entry,batch=false,goal){
- const kind=window.ItemEffects?.upgradeKind(entry.key);
+ const scrollTitle=batch&&window.WeaponBlessing?.batchTitle?.(entry.key);
+ const kind=scrollTitle||window.ItemEffects?.upgradeKind(entry.key);
  if(!kind||entry.slot)return OwnedInventory.use(entry.uid);
  if(window.gameFlowState!=='playing'||CharacterActions.dead||InventoryTools.selecting)return false;
- if(!OwnedInventory.items.some(target=>!ItemEffects.upgradeError(entry,target))){toast('背包沒有可用這張卷軸強化的裝備。');return false;}
- bagEnchant={owner:window.activeCharacterId,scroll:entry,kind,batch,goal:goal??defaultEnchantGoal(entry,kind),selected:new Set()};
+ if(scrollTitle){
+  if(!OwnedInventory.items.some(e=>WeaponBlessing.eligible(entry.key,e))){toast('沒有可'+scrollTitle+'的裝備。');return false;}
+ }else if(!OwnedInventory.items.some(target=>!ItemEffects.upgradeError(entry,target))){toast('背包沒有可用這張卷軸強化的裝備。');return false;}
+ bagEnchant={owner:window.activeCharacterId,scroll:entry,scrollTitle,kind,batch,goal:goal??defaultEnchantGoal(entry,kind),selected:new Set()};
  lastInventoryTap=null;
  catalogKind='all';catalogQuery='';catalogPage=0;
  window.BagDetails?.hide();
@@ -192,12 +200,26 @@ function beginBagEnchant(entry,batch=false,goal){
 function makeBagEnchantBar(mode,refresh){
  const bar=uiElement('div','bag-enchant-bar');
  if(!mode?.batch){bar.hidden=true;return bar;}
- const prompt=uiElement('p','','批量強化 · 僅顯示可強化裝備。超過安定值可能使裝備消失。');
+ const prompt=uiElement('p','',mode.scrollTitle?'批量'+mode.scrollTitle+' · 每件消耗 1 張。'+(mode.scrollTitle==='賦予祝福'?'成功、不變、毀損各 1/3。毀損會自動卸下。':'僅顯示毀損裝備，修復保留原有強化。'):'批量強化 · 僅顯示可強化裝備。超過安定值可能使裝備消失。');
  prompt.setAttribute('role','status');bar.append(prompt);
  const actions=uiElement('div','bag-enchant-actions');
  const cancel=uiElement('button','','取消');cancel.type='button';
  cancel.onclick=()=>{bagEnchant=null;refresh();};
- if(mode.batch){
+ if(mode.scrollTitle){
+  const submit=uiElement('button'),stock=uiElement('span');
+  submit.type='button';bar.append(stock);actions.append(submit);
+  bar.updateSelection=()=>{
+   const count=mode.selected.size,available=OwnedInventory.items.find(e=>e.uid===mode.scroll.uid)?.count||0;
+   stock.textContent='需 '+count+' 張／持有 '+available+' 張'+(count>available?'（不足）':'');
+   submit.disabled=!count||count>available;
+   submit.textContent='確認'+mode.scrollTitle+'（'+count+' 件）';
+  };
+  bar.updateSelection();
+  submit.onclick=()=>{
+   if(activeBagEnchant()!==mode||submit.disabled)return;
+   if(WeaponBlessing.batch(mode.scroll.uid,mode.scroll.key,mode.selected)){bagEnchant=null;refreshBagEnchant();}
+  };
+ }else if(mode.batch){
   const goal=uiElement('input');goal.type='number';goal.step='1';goal.required=true;goal.value=mode.goal;
   goal.setAttribute('aria-label','停止強化階級');
   if(mode.kind==='attribute'||mode.kind==='meisterEarring'){goal.min='1';goal.max=mode.kind==='attribute'?'5':'8';}
@@ -267,7 +289,7 @@ function renderInventoryPane(){
    b.append(mark);
   }
   if(mode){
-   const error=ItemEffects.upgradeError(mode.scroll,entry);
+   const error=mode.scrollTitle?(WeaponBlessing.eligible(mode.scroll.key,entry)?'':'不適用'):ItemEffects.upgradeError(mode.scroll,entry);
    b.disabled=!!error;
    if(error)b.title+=' · '+error;
    else if(mode.batch){
