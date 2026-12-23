@@ -1,7 +1,5 @@
-// 單品圖鑑列出全部武器與防具，開圖只作收藏；能力加成只來自 EquipmentSets 的 22 組配對。
-// 打洞器不是裝備；GM 戒指與沒有正式名稱（$編號）的資料不列入，已持有或已開圖者仍顯示。
-const isCatalogEquipment=item=>!item.drillRate&&!/^(\$\d|GM)/.test(item.name);
-// 目前實際接入的取得管道，用來標示現在無法取得的單品。
+// 單品圖鑑只列出目前遊戲內有取得管道的武器與防具，並保留角色持有及已開圖的舊道具。
+// 開圖只作收藏，能力加成只來自 EquipmentSets 的 22 組配對。
 let equipmentCatalogSources;
 function obtainableEquipmentIds(){
   if(equipmentCatalogSources)return equipmentCatalogSources;
@@ -35,10 +33,15 @@ function obtainableEquipmentIds(){
     for(const target of quest.targets)if(target.drop>0)add(target.item);
   }
   for(const recipe of DBGameRules.craftRecipes()){
-    if(String(recipe.materials).split(',').every(id=>known.has(Number(id))))add(recipe.new_item);
+    if(String(recipe.materials).split(',').every(id=>known.has(Number(id)))){
+      add(recipe.new_item);
+      if(recipe.residue_item)add(recipe.residue_item);
+      if(recipe.bonus_item)add(recipe.bonus_item);
+    }
   }
   for(const product of window.DIAMOND_SHOP_PRODUCTS||[])add(product.itemId);
   for(const product of window.MERCENARY_RULES?.shop||[])addKey(product.key);
+  for(const id of window.FakePlayers?.stallItemIds||[])add(id);
   const boxRewards=new Map();
   for(const row of [...DBGameRules.rows('etcitem_box').filter(row=>row.random>0),...DBGameRules.rows('etcitem_boxs').filter(row=>row.count>0&&row.use_type)]){
     if(!boxRewards.has(row.box_item_id))boxRewards.set(row.box_item_id,[]);
@@ -48,12 +51,14 @@ function obtainableEquipmentIds(){
   for(const id of ids){
     if(ids.has(49092))add(DBGameRules.unlockedChest(id));
     for(const reward of boxRewards.get(id)||[])add(reward);
+    const upgraded=window.ItemEffects?.nextEarringId(id);
+    if(upgraded)add(upgraded);
   }
   return equipmentCatalogSources=ids;
 }
 
 function renderEquipmentCollection(sidebar,results,cards,detail,search,referenceSets,initialTab='weapon') {
-  const gear = INTERFACE_CATALOG.items.filter(item=>item.kind==='weapon'||item.kind==='armor');
+  const gear = INTERFACE_CATALOG.items.filter(item=>(item.kind==='weapon'||item.kind==='armor')&&!item.drillRate); // 打洞器不是裝備
   const key = item => item.kind+':'+item.id;
   const byKey = new Map(gear.map(item=>[key(item),item]));
   const collectionKey = OwnedInventory.collectionKey;
@@ -67,7 +72,7 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
   const held=new Set([...OwnedInventory.items,...(OwnedInventory.storedItems||[])].map(item=>collectionKey(item.key)));
   const baseGear=[];
   for(const [family,members] of variants){
-    if(held.has(family)||OwnedInventory.hasCollection(family)||members.some(isCatalogEquipment)){
+    if(held.has(family)||OwnedInventory.hasCollection(family)||members.some(item=>obtainable.has(item.id))){
       baseGear.push(byKey.get(family)||members[0]);
     }
   }
@@ -127,8 +132,6 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
     const register=catalogButton(unlocked?'已加入圖鑑':'加入圖鑑',async()=>{const result=window.OwnedInventory?.collect(candidate?.uid);if(result===true||await result)refresh();});
     register.disabled=unlocked||!candidate;
     detail.append(uiElement('p','',unlocked?'已開圖 · 收藏永久保留':'未開圖 · 加入時消耗 1 件未穿戴道具'),register);
-    if(obtainable.size&&!owned&&!unlocked&&!(variants.get(collectionKey(key(row)))||[]).some(item=>obtainable.has(item.id)))
-      detail.append(uiElement('small','','目前遊戲內沒有取得方式。'));
     const sets=rows.sets.filter(set=>set.keys.some(required=>collectionKey(required)===collectionKey(key(row))));
     for(const set of sets)if(set.collectionOnly)detail.append(uiElement('strong','',(unlocked?'已開圖加成　':'開圖加成　')+EquipmentSets.label(set.bonus)));
     if(!sets.some(set=>set.collectionOnly))detail.append(uiElement('small','',sets.length?'單品開圖不增加能力，套裝全部開圖後才有加成。':'單品開圖不增加能力。'));

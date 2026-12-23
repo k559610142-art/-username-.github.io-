@@ -41,6 +41,8 @@ const ItemEffects=(()=>{
   const base=meisterEarringBases.find(start=>id>=start&&id<start+9);
   return base===undefined?-1:id-base;
  };
+ // 圖鑑用：可再強化一階的麥斯特耳環，回傳下一階的編號。
+ const nextEarringId=id=>{const stage=meisterEarringStage(id);return stage>=0&&stage<meisterEarringRates.length?id+1:null;};
  const enchantKind=key=>key.startsWith('etcitem:')?({
   40074:'armor',140074:'armor',240074:'armor',40087:'weapon',140087:'weapon',240087:'weapon',
   49147:'accessory',49148:'accessory',60231:'meisterEarring'
@@ -270,5 +272,5 @@ const ItemEffects=(()=>{
   if(p.kind==='removeCurse')return removeCurse(e);
   return p.kind==='exp'?useExp(e,p):useScroll(e,p);}
  const expRate=()=>Number(window.activePotionBuffs?.exp)>Date.now()?Number(window.activePotionBuffs.expRate)||1:1;
- return {use,parse,upgradeKind,upgradeError,upgradeLevel,applyEnchant,batchEnchant,maxEquipmentEnchant,equipmentEnchantLimit,expRate,elementInfo,elementalHit,isExp:e=>parse(e)?.kind==='exp'};
+ return {nextEarringId,use,parse,upgradeKind,upgradeError,upgradeLevel,applyEnchant,batchEnchant,maxEquipmentEnchant,equipmentEnchantLimit,expRate,elementInfo,elementalHit,isExp:e=>parse(e)?.kind==='exp'};
 })();window.ItemEffects=ItemEffects;
