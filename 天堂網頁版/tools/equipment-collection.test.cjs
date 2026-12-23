@@ -103,3 +103,42 @@ test('雲端開圖須經伺服器核准，失敗不扣件',async()=>{
  assert.equal(await f.api.collect('a'),false);
  assert.deepEqual(calls,[['a','weapon:1']]);assert.equal(f.api.items.length,1);assert.equal(f.api.hasCollection('weapon:1'),false);
 });
+
+test('單品圖鑑只列可取得、持有或已開圖的裝備，排除打洞器，開圖不加能力',()=>{
+ const f=fixture(),gear=f.c.INTERFACE_CATALOG.items;
+ for(const [id,extra] of [[29001,{drillRate:5}],[70220],[70221],[29002]])gear.push({...gear[1],id,name:'armor'+id,...extra});
+ for(const item of gear)f.c.ITEM_USE_RULES.definitions[item.kind+':'+item.id]??={stackable:false,minLevel:0,handler:'none'};
+ Object.assign(f.c,{islandMonsterSpawns:[],islandNpcServiceData:{shop:[[1],[70220],[29001]]},LEVEL_QUESTS:[],
+  FakePlayers:{stallItemIds:[20012]},ItemEffects:{elementInfo:()=>null,nextEarringId:id=>id===70220?70221:null}});
+ f.c.CreationRules.jobs=[];
+ Object.assign(f.c.DBGameRules,{craftRecipes:()=>[{materials:'1',new_item:20111,residue_item:29002}],rows:()=>[]});
+ f.api.activate([]);
+ const node=(tag='div',className='',text='')=>({className,textContent:text,children:[],style:{},value:'',isConnected:true,append(...c){this.children.push(...c)},replaceChildren(...c){this.children=c},setAttribute(){},classList:{add(){},toggle(){}}});
+ Object.assign(f.c,{uiElement:node,catalogButton:(text,onclick,cls)=>Object.assign(node('button',cls,text),{onclick}),itemIcon:()=>node('img')});f.c.document.createTextNode=text=>node('text','',text);
+ vm.runInContext(read('equipment-collection.js'),f.c);
+ const tabs=()=>{const sidebar=node(),detail=node();f.c.renderEquipmentCollection(sidebar,node(),node(),detail,node(),[]);assert(detail.children.some(n=>n.textContent==='單品開圖不增加能力。'));return sidebar.children.map(b=>b.textContent).slice(0,3);};
+ // 防具：耳環兩階、攤位、製作成品、失敗殘留物；沒有來源的裝備與打洞器不列。
+ assert.deepEqual(tabs(),['武器區（1）','防具區（5）','套裝配對（22）']);
+ const before=plain(f.c.profile.read());
+ f.api.activate([f.row('old','armor:20001')],[],undefined,['weapon:1','armor:20090']);
+ assert.deepEqual(plain(f.c.profile.read()),before);
+ assert.deepEqual(tabs(),['武器區（1）','防具區（7）','套裝配對（22）']);
+});
+
+test('伺服器未安裝開圖函式時改用本機開圖，等待期間變更的道具不誤扣',async()=>{
+ const f=fixture();f.api.activate([f.row('a','weapon:1'),f.row('b','armor:20001')]);
+ f.c.TmCloud={signedIn:true,collectEquipment:async()=>null};
+ assert.equal(await f.api.collect('a'),true);
+ assert(f.api.hasCollection('weapon:1'));assert.deepEqual(plain(f.api.snapshot).map(i=>i.uid),['b']);
+ const pending=f.api.collect('b');f.api.activate([f.row('b','armor:20001','helm')]);
+ assert.equal(await pending,false);assert.equal(f.api.snapshot.length,1);assert(!f.api.hasCollection('armor:20001'));
+});
+
+test('雲端開圖：只有找不到函式才交回本機，其他錯誤仍拒絕',async()=>{
+ const source=read('cloud-account.js').replaceAll('\r',''),start=source.indexOf(' async function collectEquipment('),end=source.indexOf(' async function applyCloudBagReward(',start);
+ const c={toast(){},signedInCharacter:()=>true};c.window=c;vm.createContext(c);
+ const run=error=>{c.applyCloudBagReward=async()=>{throw error};return vm.runInContext('('+source.slice(start,end).trim()+')',c)('a','weapon:1');};
+ assert.equal(await run({code:'PGRST202',message:'missing'}),null);
+ assert.equal(await run({code:'P0001',message:'TM_COLLECTION_ITEM'}),false);
+ assert.equal(await run(Error('Failed to fetch')),false);
+});

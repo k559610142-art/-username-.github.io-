@@ -483,7 +483,13 @@ window.OwnedInventory=(()=>{
   if(entry.key===OilParasolRules.weaponKey){toast('青楓油傘是新手武器，無法加入圖鑑。');return false;}
   if(entry.slot){toast('請先卸下裝備，再加入圖鑑。');return false;}
   if(hasCollection(entry.key)){toast('這件物品已開圖，不需重複加入。');return false;}
-  if(window.TmCloud?.signedIn)return TmCloud.collectEquipment(uid,entry.key);
+  if(window.TmCloud?.signedIn)return TmCloud.collectEquipment(uid,entry.key).then(result=>result===null?collectLocal(uid):result);
+  return collectLocal(uid);
+ }
+ function collectLocal(uid){
+  // 等待伺服器期間背包可能變更，扣件前重新確認。
+  const entry=entries.find(e=>e.uid===uid),item=entry&&definition(entry);
+  if(!entry||entry.slot||hasCollection(entry.key))return false;
   const next=clone(entries);if(!deduct(next,uid,1))return false;
   if(!transact(next,{collection:[...collection,collectionKey(entry.key)]}))return false;
   window.refreshEquipmentCollection?.();
