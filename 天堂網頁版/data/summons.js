@@ -137,7 +137,7 @@ const Summons=(()=>{
   if(deathKey)try{localStorage.setItem(deathKey,deathRecord);}catch{/* The live request can still save the cooldown. */}
   shopOperation(async()=>{
    const xp=mob.shopProfile.xp;
-   if(action==='gain'&&xp>=MonsterPetCollars.maxXp)return;
+   if(action==='gain'&&xp>=MonsterPetCollars.maxXpOf(mob.shopProfile))return;
    let rows;
    try{rows=await shopPetRpc(character,action,id,lease,xp);}
    catch{rows=await shopPetRpc(character,action,id,lease,xp);}
@@ -252,14 +252,16 @@ const Summons=(()=>{
   const id=mob.spawn.npcId,npc=mob.spawn.npc;
   const profile=mob.shopProfile||mob.previewProfile;
   const stats=profile?MythicPets.stats(id,profile):MonsterPetCollars.stats(id,window.TdjSystems.petProfile(id));
-  const gainedHp=stats.maxHp-npc.hp;
-  mob.hp=Math.max(1,Math.min(stats.maxHp,mob.hp+gainedHp));
-  npc.hp=stats.maxHp;
+  const gainedHp=stats.maxHp-(mob.petStats?.maxHp??npc.hp);
+  npc.hp=Math.max(stats.maxHp,window.PetSkills?.bodyMax(mob)||0);
+  mob.hp=Math.max(1,Math.min(npc.hp,mob.hp+gainedHp));
   npc.petAttack=stats.physicalAttack;
   npc.petCriticalRate=stats.criticalRate;
   npc.petAccuracy=stats.accuracy;
   npc.level=stats.level;
   mob.petStats=stats;
+  mob.petName=(profile||window.TdjSystems.petProfile(id))?.name||npc.name;
+  mob.petLabel=mob.petName+(stats.star?' ★'+stats.star:'');
  }
  function useCollar(uid,key){
   const pet=MonsterPetCollars.byKey.get(key);
@@ -285,7 +287,7 @@ const Summons=(()=>{
   const pet=MonsterPetCollars.template(npcId);
   if(current?.mob.spawn.npcId===npcId){
    if(!window.TdjSystems.setPetActive(npcId,false))return false;
-   release(ally=>ally===current);window.AssistSystem?.rememberPet?.(npcId,true);toast('已收回 '+pet.name+'。');return true;
+   release(ally=>ally===current);window.AssistSystem?.rememberPet?.(npcId,true);toast('已收回 '+(current.mob.petName||pet.name)+'。');return true;
   }
 
   if(petCooldown(npcId)){toast('寵物仍在召喚冷卻中。');return false;}
@@ -297,7 +299,7 @@ const Summons=(()=>{
 
   IslandMonsters.playEffect(169,ally.mob.x,ally.mob.y,now());
   window.AssistSystem?.rememberPet?.(npcId);
-  toast('已召喚寵物 '+pet.name+'。');
+  toast('已召喚寵物 '+(ally.mob.petName||pet.name)+'。');
   return true;
  }
  function hatch(uid,key){
@@ -437,12 +439,12 @@ const Summons=(()=>{
    let grew=false;
    if(pet.shopProfile)recordShopPet(pet,'gain');
    else if(pet.previewProfile){
-    if(pet.previewProfile.xp<MonsterPetCollars.maxXp){pet.previewProfile.xp++;grew=true;}
+    if(pet.previewProfile.xp<MonsterPetCollars.maxXpOf(pet.previewProfile)){pet.previewProfile.xp++;grew=true;}
    }else grew=window.TdjSystems.updatePet(pet.spawn.npcId,null,()=>window.GameEntry.saveActive());
    if(grew){
     applyPetGrowth(pet);
     const level=pet.petStats.level;
-    if(level>previous)toast(ally.mob.spawn.npc.name+' 升到 '+level+' 級。');
+    if(level>previous)toast(pet.petName+' 升到 '+level+' 級。');
    }
   }
   delete mob.petGrowthAttackers;
@@ -487,7 +489,7 @@ const Summons=(()=>{
    action.released=true;
    if(!target.spawn.resident&&!target.allyTarget)target.allyTarget=mob;
    const before=target.hp;
-   const damage=window.ClassBuffs?.allyOut?.(mob,skill.damage)??skill.damage;
+   const base=window.ClassBuffs?.allyOut?.(mob,skill.damage)??skill.damage,damage=window.PetSkills?.damage(mob,base,target)??base;
    if(damage>0&&mob.petStats)(target.petGrowthAttackers??=new Set()).add(mob);
    IslandMonsters.damage(target,damage);
    if(target.hp<before)mob.lastPetSkillHit={name:skill.name,damage:before-target.hp};
@@ -511,13 +513,13 @@ const Summons=(()=>{
     if(t<(mob.ready||0))return;
     faceEnemy(mob,target);
     const duration=(npc.attack||1000)*((window.ClassBuffs?.allyHasted?.(mob,t)??mob.petHasteUntil>t)?.755:1);mob.action={clip:'attack',start:t,end:t+duration};mob.ready=t+duration;
-    const r=NativeCombatRules.physical(npc,{ac:target.spawn.npc.ac||0,dodge:0,reduction:0,role:''});
+    const r=NativeCombatRules.physical(window.PetSkills?.attacker(npc)??npc,{ac:target.spawn.npc.ac||0,dodge:0,reduction:0,role:''});
     setTimeout(()=>{
      if(mob.summonMode==='stay'||mob.summonMode==='follow'||!target.hp||!mob.hp||!allies.some(a=>a.mob===mob))return;
      if(!target.spawn.resident&&!target.allyTarget)target.allyTarget=mob;
      if(r.hit&&r.damage>0){
       const before=target.hp;
-      const damage=window.ClassBuffs?.allyOut?.(mob,r.damage)??r.damage;
+      const base=window.ClassBuffs?.allyOut?.(mob,r.damage)??r.damage,damage=window.PetSkills?.damage(mob,base,target)??base;
       if(damage>0&&mob.petStats)(target.petGrowthAttackers??=new Set()).add(mob);
       IslandMonsters.damage(target,damage);
       if(mob.spawn.petPreview&&target.hp<before)target.petImpactAt=now();
@@ -568,9 +570,10 @@ const Summons=(()=>{
   return true;
  }
  function hurt(mob,amount){
+  if(window.PetSkills?.evades(mob))return;
   amount=window.ClassBuffs?.allyIn?.(mob,amount)??amount;if(!(amount>0))return;
   mob.hp=Math.max(0,mob.hp-amount);window.CombatSound?.monsterHit?.(mob);
-  if(!mob.hp){IslandMonsters.playEffect(169,mob.x,mob.y,now());window.toast?.(mob.spawn.npc.name+' 倒下了。');killed(mob);}
+  if(!mob.hp){IslandMonsters.playEffect(169,mob.x,mob.y,now());window.toast?.((mob.petName||mob.spawn.npc.name)+' 倒下了。');killed(mob);}
  }
 
  // ---- follow the player across maps, expire, reset per character ----
@@ -597,6 +600,10 @@ const Summons=(()=>{
   }
   const expired=a=>t>=a.until||!a.mob.hp||a.kind==='collar'&&!window.TdjSystems?.petActives.includes(a.mob.spawn.npcId);
   if(allies.some(expired))release(expired);
+  for(const {kind,mob} of allies){
+   if(kind!=='collar'&&kind!=='shopPet')continue;
+   window.PetSkills?.tick(mob,mob.spawn.mapId===(window.activeMapId||0)&&!!enemyFor(mob),t);
+  }
  }
  setInterval(tick,500);
  function snapshot(){const t=now();return allies.filter(a=>a.kind!=='shadow'&&a.kind!=='pet'&&a.kind!=='petReference'&&a.kind!=='shopPet'&&a.mob.hp).map(a=>({npcId:a.mob.spawn.npcId,hp:a.mob.hp,cost:a.cost,kind:a.kind,left:a.until===Infinity?null:Math.max(0,Math.round(a.until-t))}));}
@@ -625,8 +632,21 @@ const Summons=(()=>{
    return installShopPets(character,rows);
   });
  }
+ // 主寵或材料含商城寵物時，由伺服器一次扣除兩種寵物與費用。
+ function promoteCloudPet(id,star,sources){
+  return shopOperation(async character=>{
+   if(character!==window.activeCharacterId)return false;
+   return installShopPets(character,await window.TmCloud.promoteCloudPet(id,star,sources));
+  });
+ }
+ function renameShopPet(id,name){
+  return shopOperation(async character=>{
+   if(character!==window.activeCharacterId)return false;
+   return installShopPets(character,await window.TmCloud.renameShopPet(character,id,name));
+  });
+ }
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
  return {capacity,managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
- get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
+ get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,promoteCloudPet,renameShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
  get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get hudMobs(){return owner===window.activeCharacterId?allies.map(a=>a.mob):[];},get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;

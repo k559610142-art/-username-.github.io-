@@ -267,7 +267,7 @@ const FakePlayers=(()=>{
   }
   const merc=profile.mercCombat;
   const hitBonus=merc?(n.ranged>1?merc.rangedHitBonus:merc.meleeHitBonus):profile.attack.hit+Math.floor((weapon?.enchant||0)/2)+Math.floor(n.level/6);
-  const hitChance=clamp((n.level+hitBonus+(mob.fp.partyOwner&&mob.fp.jobUntil?.get(89)>movementTime()?3:0)+10+(t.ac||0))*5,5,95);
+  const hitChance=clamp((n.level+hitBonus+(mob.fp.partyOwner&&mob.fp.jobUntil?.get(89)>movementTime()?3:0)+10+(t.ac||0))*5+(mob.fp.partyOwner?window.PetSkills?.teamHit()||0:0),5,95);
   if(Math.random()*100>=hitChance)return 0;
   const max=Math.max(1,weapon?.item.damage?.[t.size==='large'?1:0]||5);
   const baseDamage=merc?(n.ranged>1?merc.rangedBonus:merc.meleeBonus):Math.max(2,Math.floor(n.level*.65))+profile.attack.damage+(weapon?.enchant||0);

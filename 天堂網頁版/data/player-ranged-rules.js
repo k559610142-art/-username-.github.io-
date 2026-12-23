@@ -13,9 +13,9 @@ window.PlayerRangedRules=(()=>{
   const n=Number(value)||0;
   return n-Math.min(Math.max(0,n),window.activeTransformCard?.specialBonuses?.[key]||0);
  }
- function meleeChance(profile,mob){const n=window.ClassBuffs?.targetNpc?.(mob)||mob?.spawn?.npc||{};return clamp((Number(profile.level)+Number(profile.meleeHitBonus||0)+10+Number(n.ac||0)-avoidance(n.dodge??n.raw?.dodge,'ignoreDodge'))*5+(window.activeTransformCard?.specialBonuses?.accuracy||0),5,95);}
+ function meleeChance(profile,mob){const n=window.ClassBuffs?.targetNpc?.(mob)||mob?.spawn?.npc||{};return clamp((Number(profile.level)+Number(profile.meleeHitBonus||0)+10+Number(n.ac||0)-avoidance(n.dodge??n.raw?.dodge,'ignoreDodge'))*5+(window.activeTransformCard?.specialBonuses?.accuracy||0)+(window.PetSkills?.teamHit()||0),5,95);}
  function meleeHits(profile,mob,rng=Math.random){return Math.floor(rng()*20)+1>20-meleeChance(profile,mob)/5;}
- function chance(profile,mob){const n=window.ClassBuffs?.targetNpc?.(mob)||mob?.spawn?.npc||{};return clamp((Number(profile.level)+Number(profile.rangedHitBonus||0)+10+Number(n.ac||0)-avoidance(n.er??n.raw?.er,'ignoreEr'))*5+(window.activeTransformCard?.specialBonuses?.accuracy||0),5,95);}
+ function chance(profile,mob){const n=window.ClassBuffs?.targetNpc?.(mob)||mob?.spawn?.npc||{};return clamp((Number(profile.level)+Number(profile.rangedHitBonus||0)+10+Number(n.ac||0)-avoidance(n.er??n.raw?.er,'ignoreEr'))*5+(window.activeTransformCard?.specialBonuses?.accuracy||0)+(window.PetSkills?.teamHit()||0),5,95);}
  function hits(profile,mob,rng=Math.random){return Math.floor(rng()*20)+1>20-chance(profile,mob)/5;}
  const arrowMin=new Map([[40744,1],[40746,5],[40747,5],[40748,10],[84077,5],[84078,5],[84079,5],[84080,5]]
   .map(([id,min])=>['etcitem:'+id,min]));

@@ -27,7 +27,8 @@ const PartyHud=(()=>{
    const selected=window.IslandMonsters?.support===m;
    const fast=window.ClassBuffs?.allyHasted?.(m);
    if(!summonIds.has(m))summonIds.set(m,++serial);
-   const member={instance:summonIds.get(m),id:String(m.spawn.npcId),name:m.spawn.npc.name,hp:m.hp,maxHp:m.spawn.npc.hp,label:fast?'加速中':'召喚',online:true,selected};
+   const member={instance:summonIds.get(m),id:String(m.spawn.npcId),name:m.petLabel||m.spawn.npc.name,hp:m.hp,maxHp:m.spawn.npc.hp,label:fast?'加速中':m.petStats?.type||'召喚',online:true,selected,
+    ...(m.petState?{petMp:m.petState.mp,petMaxMp:m.petStats.maxMp,petSkills:PetSkills.activeNames(m)}:{})};
    actors.set(member,m);return member;
   });
   return {party,summons};
@@ -44,6 +45,15 @@ const PartyHud=(()=>{
   const name=el('span','',member.name||member.id),type=el('small','',member.online===false?'離線':member.label);name.title=(member.name||'')+'｜ID：'+member.id;line.append(name,type);box.append(line);
   const known=Number.isFinite(member.hp)&&Number.isFinite(member.maxHp)&&member.maxHp>0,hp=known?Math.max(0,Math.min(member.maxHp,Math.ceil(member.hp))):0,max=known?Math.ceil(member.maxHp):0;
   const bar=el('div','party-hud-bar'),fill=el('i',''),text=el('span','',known?hp+' / '+max:'HP 資料待同步');fill.style.width=(known?hp/max*100:0)+'%';bar.append(fill,text);bar.setAttribute('role','meter');bar.setAttribute('aria-label',(member.name||member.id)+' 血量');if(known){bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(max));bar.setAttribute('aria-valuenow',String(hp));}box.append(bar);
+  if(member.petMaxMp){
+   const mana=el('div','party-hud-bar party-hud-mana'),level=el('i','');
+   level.style.width=member.petMp/member.petMaxMp*100+'%';
+   mana.append(level,el('span','','MP '+member.petMp+' / '+member.petMaxMp));
+   mana.setAttribute('role','meter');mana.setAttribute('aria-label',member.name+' 魔力');
+   mana.setAttribute('aria-valuemin','0');mana.setAttribute('aria-valuemax',String(member.petMaxMp));mana.setAttribute('aria-valuenow',String(member.petMp));
+   box.append(mana);
+   if(member.petSkills.length)box.append(el('small','party-hud-skills','施放中：'+member.petSkills.join('、')));
+  }
   const b=actors.get(member);
   if(b&&member.selected!==undefined&&window.IslandMonsters?.setSupport){
    const pick=el('button','party-hud-toggle',member.selected?'已選取 · 切回自己':'設為輔助目標');

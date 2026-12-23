@@ -36,6 +36,10 @@
 
 [tianmo-collection-guard.sql](tianmo-collection-guard.sql) 提供 `tm_collect_equipment`，並阻擋未經審核的收藏寫入。它也會改由伺服器計算傭兵登記能力。請在帳號共用收藏、線上帳號安全檢查及傭兵每日登記的 SQL 之後執行。尚未執行時，前端沿用本機開圖與資產同步。裝備或套裝資料變更後，用 `node tools/build-collection-guard.cjs` 重新產生。
 
+### 商城寵物晉級與更名
+
+在 [tianmo-shop-pets.sql](tianmo-shop-pets.sql) 及 [tianmo-offline-hunt.sql](tianmo-offline-hunt.sql) 之後執行 [tianmo-pet-promotion.sql](tianmo-pet-promotion.sql)。它新增星級與名字欄位、調整各星級的經驗上限，並提供 `tm_promote_shop_pet` 和 `tm_rename_shop_pet`。前者的主寵與材料可混用商城寵物和項圈寵物。既有寵物保留等級、經驗與資質，預設 0 星、原名。可重複執行。之後若重跑前兩個檔案，需再執行一次本檔。
+
 ### 鑽石百貨的伺服器結算
 
 測試資料庫先具備第一階段名冊，再依序執行 [tianmo-phase2.sql](tianmo-phase2.sql) 和 [tianmo-phase2-pools.sql](tianmo-phase2-pools.sql)。後者使用現在遊戲的三個獎池。變更獎池時，需一併更新前端與這份種子資料。

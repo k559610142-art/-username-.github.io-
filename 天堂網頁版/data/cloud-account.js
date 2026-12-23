@@ -811,7 +811,7 @@ const TmCloud=(()=>{
    return false;
   }
  }
- async function applyCloudBagReward(receive){
+ async function applyCloudBagReward(receive,commit=(result,apply)=>apply()){
   if(!assetsEnabled||!signedInCharacter()||offlineOnly||gmMailClaimOwner)throw Error('目前無法領取，請確認雲端角色已同步。');
   const account=accountKey(),character=window.activeCharacterId;
   const current=()=>user&&accountKey()===account&&signedInCharacter()&&window.activeCharacterId===character;
@@ -825,7 +825,7 @@ const TmCloud=(()=>{
    const run=async()=>{
     const result=await receive({p_character_id:character,p_assets_revision:Number(localStorage.getItem(revisionKey))||null});
     if(result.alreadyClaimed||result.granted===false||!current())return result;
-    if(Array.isArray(result.inventory)&&!OwnedInventory.applyChange(result.inventory,{skipAutoSell:true,gmMailClaim:true,...(result.collectionKey?{collection:[...new Set([...OwnedInventory.collection,result.collectionKey])]}:{})}))
+    if(Array.isArray(result.inventory)&&!commit(result,()=>OwnedInventory.applyChange(result.inventory,{skipAutoSell:true,gmMailClaim:true,...(result.collectionKey?{collection:[...new Set([...OwnedInventory.collection,result.collectionKey])]}:{})})))
      throw Error('背包已在雲端更新，請重新進入角色同步。');
     if(Number.isSafeInteger(result.diamonds)){
      const entries=CharacterStore.load(account).map(row=>row?.id===character?{...row,diamonds:result.diamonds}:row);
@@ -838,6 +838,8 @@ const TmCloud=(()=>{
      const acknowledged=JSON.parse(assetBaseline);
      if(Number.isSafeInteger(result.diamonds))acknowledged.characters[character].diamonds=result.diamonds;
      if(Array.isArray(result.inventory))acknowledged.characters[character].inventory=result.inventory;
+     if(result.petRecords)for(const asset of Object.values(acknowledged.characters))
+      if(asset.tdj)asset.tdj.pets={...asset.tdj.pets,...result.petRecords};
      if(result.collectionKey)for(const asset of Object.values(acknowledged.characters))
       asset.collection=[...new Set([...asset.collection,result.collectionKey])];
      assetBaseline=JSON.stringify(acknowledged);
@@ -1204,6 +1206,25 @@ const TmCloud=(()=>{
   if(!user||offlineOnly||character!==window.activeCharacterId)throw Error('請登入雲端角色。');
   return rpc('tm_absorb_shop_pet',{p_character_id:character,p_target:id,p_source:source});
  }
+ const petUpgradeErrors={TM_PET_INVALID:'材料或主寵狀態已變更，請重新開啟寵物欄。',TM_PET_BUSY:'寵物正在出戰或由其他角色使用。',
+  TM_PET_COST:'金幣或魔法娃娃成長藥劑不足。',TM_PET_SYNC:'背包已變更，請重新進入角色同步。',TM_PET_NAME:'名稱最多 12 個字，不能使用特殊符號。',TM_PET_NOT_OWNED:'尚未取得這隻寵物。'};
+ function petUpgradeError(error){
+  return Error(error.code==='PGRST202'?'含商城寵物的晉級與商城寵物更名尚未在雲端開放。':petUpgradeErrors[error.message]||error.message);
+ }
+ // 伺服器在同一筆交易扣除材料寵物、金幣與藥劑，再回傳新背包。
+ async function promoteCloudPet(id,star,sources){
+  try{
+   const result=await applyCloudBagReward(({p_character_id,p_assets_revision})=>rpc('tm_promote_shop_pet',{
+    p_character_id,p_target:id,p_star:star,p_sources:sources,p_assets_revision}),
+    (result,apply)=>TdjSystems.installPetRecords(result.petRecords,apply));
+   return result.pets;
+  }catch(error){throw petUpgradeError(error);}
+ }
+ async function renameShopPet(character,id,name){
+  if(!user||offlineOnly||character!==window.activeCharacterId)throw Error('請登入雲端角色。');
+  try{return await rpc('tm_rename_shop_pet',{p_character_id:character,p_pet_id:id,p_name:name});}
+  catch(error){throw petUpgradeError(error);}
+ }
  async function shopPetState(action='list',id=null,lease=null,xp=null,characterId=window.activeCharacterId){
   if(!user||offlineOnly||!characterId)throw Error('請登入雲端角色。');
   try{
@@ -1331,7 +1352,7 @@ const TmCloud=(()=>{
   },
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
-  absorbShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
+  absorbShopPet,promoteCloudPet,renameShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
   collectEquipment,getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

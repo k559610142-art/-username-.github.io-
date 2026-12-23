@@ -22,7 +22,41 @@ const MonsterPetCollars=(()=>{
   [10,3,3],[14,4,2],[8,2,4],[15,5,1],[8,4,4],[7,3,4],[18,3,1],[17,2,2],[22,3,1],[18,4,1],
   [12,3,2],[9,3,4],[8,4,3],[10,4,2],[10,5,2],[20,4,1],[9,2,4],[18,5,1],[10,3,2],[18,5,2],[11,4,3]
  ];
- const maxLevel=50,maxXp=12250,deathCooldownMs=10*60*1000;
+ const deathCooldownMs=10*60*1000;
+ // 各星級的等級上限。升星保留等級與經驗，等級成長只算一次，再乘上星級加成。
+ const starCaps=[50,50,50,55,60,65,80],maxStar=starCaps.length-1;
+ const promotions=[
+  {count:3,gold:10000000,potions:100},{count:2,gold:10000000,potions:100},{count:3,gold:20000000,potions:200},
+  {count:4,gold:30000000,potions:500},{count:5,gold:40000000,potions:1000},{count:6,gold:50000000,potions:3000,minAptitude:80}
+ ];
+ const starOf=record=>Number.isInteger(record?.star)&&record.star>0?Math.min(maxStar,record.star):0;
+ const maxXpOf=record=>{const level=starCaps[starOf(record)];return 5*level*(level-1);};
+ const goldKey='etcitem:40308',potionKey='etcitem:60219';
+ const held=(rows,key)=>rows.reduce((sum,row)=>sum+(row.key===key&&!row.slot?row.count:0),0);
+ function payPromotion(rows,rule){
+  const next=rows.map(row=>({...row}));
+  for(let [key,left] of [[goldKey,rule.gold],[potionKey,rule.potions]]){
+   for(const row of next){
+    if(!left)break;
+    if(row.key!==key||row.slot)continue;
+    const taken=Math.min(left,row.count);
+    row.count-=taken;left-=taken;
+   }
+   if(left)return null;
+  }
+  return next.filter(row=>row.count>0);
+ }
+ // 材料須與主寵同星級並達到該星級的等級上限，不限種類。
+ function canSacrifice(target,record){
+  const star=starOf(target),rule=promotions[star];
+  return !!rule&&!!record&&!record.absorbed&&starOf(record)===star&&record.xp>=maxXpOf(record)&&record.aptitude>=(rule.minAptitude||0);
+ }
+ const canPromote=record=>!!promotions[starOf(record)]&&!record.absorbed&&record.xp>=maxXpOf(record);
+ // 回傳空字串代表恢復原名，null 代表名稱無效。
+ function cleanName(value){
+  const name=String(value??'').trim().replace(/\s+/g,' ');
+  return Array.from(name).length<=12&&!/[<>&^|"'\\\p{C}]/u.test(name)?name:null;
+ }
  const remainingCooldown=profile=>Math.max(0,(profile?.cooldownUntil||0)-Date.now());
  const normalize=name=>String(name||'').replace(/\s+/g,'');
  const byKey=new Map(),byNpc=new Map(),byName=new Map();
@@ -67,13 +101,15 @@ const MonsterPetCollars=(()=>{
    if(!Number.isInteger(record?.aptitude)||record.aptitude<1||record.aptitude>100||
     !Number.isInteger(record.xp)||record.xp<0)continue;
    const {cooldownUntil}=record;
-   valid[id]={aptitude:record.aptitude,xp:Math.min(maxXp,record.xp),
+   const star=starOf(record),name=typeof record.name==='string'&&cleanName(record.name);
+   valid[id]={aptitude:record.aptitude,xp:Math.min(maxXpOf(record),record.xp),
+    ...(star?{star}:{}),...(name?{name}:{}),
     ...(Number.isSafeInteger(cooldownUntil)&&cooldownUntil>0?{cooldownUntil}:{})};
   }
   return valid;
  }
  function calculateStats(pet,record={aptitude:50,xp:0},id=record.id??pet.npcId??pet.id){
-  const {aptitude,xp}=record;
+  const {aptitude,xp}=record,star=starOf(record),maxLevel=starCaps[star];
   const level=Math.min(maxLevel,Math.floor((1+Math.sqrt(1+4*xp/5))/2));
   const multiplier=150+aptitude;
   // 個體編號與升級次數決定固定亂數序列。重登、離線補級及吸收資質都沿用原分配。
@@ -94,11 +130,14 @@ const MonsterPetCollars=(()=>{
    const bonus=pet.shop?3*Math.floor(at/5):0;
    return [scale(pet.growth[0]*steps),scale(fixed+extraAttack)+bonus,scale(fixed+steps-extraAttack)+bonus];
   }
-  const [hp,attack,hit]=bonuses(level);
-  const [maxHp,physicalAttack,accuracy]=pet.base.map((amount,index)=>amount+[hp,attack,hit][index]);
-  return {aptitude,level,hp,attack,hit,maxHp,physicalAttack,accuracy,criticalRate:pet.shop?8:5,multiplier:multiplier/200,
+  // 每星最大 HP、命中 +5%，普攻 +2%。
+  const starPercent=[5,2,5].map(percent=>100+percent*star);
+  const totals=at=>bonuses(at).map((grown,index)=>Math.floor((pet.base[index]+grown)*starPercent[index]/100));
+  const current=totals(level),start=totals(1);
+  const [maxHp,physicalAttack,accuracy]=current,[hp,attack,hit]=current.map((value,index)=>value-start[index]);
+  return {star,maxLevel,maxMp:50+level+star*20,type:pet.growth[2]>pet.growth[1]?'補助型':'戰鬥型',aptitude,level,hp,attack,hit,maxHp,physicalAttack,accuracy,criticalRate:pet.shop?8:5,multiplier:multiplier/200,
    progress:xp-5*level*(level-1),required:level===maxLevel?0:10*level,
-   next:level===maxLevel?null:bonuses(level+1).map((value,index)=>value-[hp,attack,hit][index])};
+   next:level===maxLevel?null:totals(level+1).map((value,index)=>value-current[index])};
  }
- return {species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record,id),maxXp};
+ return {promotions,maxStar,starCaps,starOf,maxXpOf,held,goldKey,potionKey,payPromotion,canSacrifice,canPromote,cleanName,species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record,id)};
 })();window.MonsterPetCollars=MonsterPetCollars;

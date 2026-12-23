@@ -631,3 +631,18 @@ NPC 穿衣服（2026-11-13）：
 - data/equipment-sets.js 維持 22 組，其餘 56 組的套裝效果已移除。單品開圖不加能力，變形怪首領之戒（左、右）、變形怪首領項鍊、軍馬頭盔的單件加成保留。
 - 雲端帳號開圖原本一律呼叫 tm_collect_equipment，線上資料庫尚未安裝時全部失敗。TmCloud.collectEquipment 遇到 PGRST202 回傳 null，OwnedInventory.collectLocal 重新確認道具後改用本機開圖，再隨資產同步上傳。其他錯誤仍拒絕，不扣道具。
 - 執行 tools/supabase/tianmo-collection-guard.sql 後自動改走伺服器審核。測試：tools/equipment-collection.test.cjs、tools/collection-guard.test.cjs（後者需要 @electric-sql/pglite）。
+
+【2026-12-23 寵物晉級、更名、MP 與星級技能（v20261223b）】
+- data/monster-pet-collars.js：規則來源。starCaps（0～6 星等級上限 50/50/50/55/60/65/80）、promotions（材料數、金幣、藥劑、資質）、calculateStats、cleanName、canPromote、canSacrifice、payPromotion。
+  材料：0→1 星 3 隻＋1000 萬＋100 瓶；1→2 星 2 隻＋1000 萬＋100 瓶；2→3 星 3 隻＋2000 萬＋200 瓶；3→4 星 4 隻＋3000 萬＋500 瓶；4→5 星 5 隻＋4000 萬＋1000 瓶；5→6 星 6 隻（資質 80 以上）＋5000 萬＋3000 瓶。
+  材料須與主寵同星級且滿級，不限種類，項圈寵物與商城寵物可混用。金幣與藥劑（etcitem:60219）只計算背包。
+  晉級保留等級與經驗。能力＝（基礎＋等級成長）×星級加成，每星最大 HP、命中 +5%，普攻 +2%（無條件捨去），由星級推算，不另存數值。數值壓低是因為多數 BOSS 只有數萬 HP，且玩家可帶 3 隻寵物。
+- 存檔：tdj.pets[id] 新增選填的 star、name，缺欄位視為 0 星、原名。account-collections.js 合併時星級、經驗各取較高者。
+- data/tdj-systems.js：promotePet、renamePet，寵物、金幣、藥劑同一次存檔，失敗全部還原。
+- data/pet-skills.js（PetSkills，載入在 summons.js 前）：MP 上限 50＋等級＋星級×20，每秒回復 2。分類依成長值，命中成長高於普攻成長為補助型，其餘戰鬥型，目前只供顯示與篩選。
+  霸体（3 星、MP 20、CD 40 秒）30 秒內 HP 變 2 倍，結束回滿；遊龍（4 星、MP 20、CD 40 秒）30 秒閃避 +50%；神準（5 星、MP 30、CD 40 秒）30 秒全隊命中率 +50 個百分點（角色上限仍為 95%），寵物命中值 ×1.5；
+  神隕（6 星、MP 40、CD 60 秒）HP 30% 以下觸發，20 秒傷害 ×4（對 BOSS ×2），全隊同時只能 1 隻，每秒扣最大 HP 1%，最低留 1 HP。冷卻從施放時起算，收回再召喚不重置。
+- 掛接：summons.js（施放、傷害、閃避、命中）、player-ranged-rules.js 與 fake-players.js（隊伍命中）、party-hud.js（MP 條與施放中技能）、offline-idle.js（各星級經驗上限）。
+- 全部是項圈寵物時在本機晉級（TdjSystems.promotePet）。主寵或材料含商城寵物時走 Summons.promoteCloudPet → tm_promote_shop_pet，伺服器同一筆交易扣除資料表內的商城寵物、帳號資產 tdj.pets 的項圈寵物、金幣與藥劑，回傳 petRecords 由 TdjSystems.installPetRecords 與背包一起寫回。
+- 商城寵物：TmCloud.promoteCloudPet／renameShopPet 呼叫 tools/supabase/tianmo-pet-promotion.sql 的 RPC，未安裝時提示尚未開放。
+- 測試：tools/pet-promotion.test.cjs（SQL 部分需要 @electric-sql/pglite）。

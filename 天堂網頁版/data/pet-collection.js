@@ -76,6 +76,60 @@ window.PetCollection=(()=>{
   },500);
   box.addEventListener('close',()=>{clearInterval(timer);box.remove();manager=null;onClose?.();},{once:true});
  }
+ const starText=star=>'★'.repeat(star||0);
+ // 晉級視窗：勾選材料、核對費用，最後再確認一次。
+ function openPromotion({pet,label,materials,promote}){
+  const M=MonsterPetCollars,owner=window.activeCharacterId;
+  const star=M.starOf(pet.profile),rule=M.promotions[star],level=M.starCaps[star];
+  const box=el('dialog','diamond-commerce daily-check-in');
+  box.setAttribute('aria-label','寵物晉級');
+  const heading=el('div','dc-heading'),close=el('button','dc-close','✕');
+  close.type='button';close.setAttribute('aria-label','關閉寵物晉級');close.onclick=()=>box.close();
+  heading.append(el('strong','','寵物晉級'),close);
+  const body=el('div','dc-body'),notice=el('p','dc-notice'),list=el('div','pet-materials');
+  notice.setAttribute('role','status');
+  const before=M.calculateStats(pet,pet.profile,pet.npcId);
+  const after=M.calculateStats(pet,{...pet.profile,star:star+1},pet.npcId);
+  const learned=window.PetSkills?.skills.find(skill=>skill.star===star+1);
+  const bag=OwnedInventory.snapshot,gold=M.held(bag,M.goldKey),potions=M.held(bag,M.potionKey);
+  const affordable=gold>=rule.gold&&potions>=rule.potions;
+  body.append(el('h3','',label(pet)+'　'+star+' 星 → '+(star+1)+' 星'),
+   el('p','','最大 HP '+before.maxHp+' → '+after.maxHp+' ／ 普攻 '+before.physicalAttack+' → '+after.physicalAttack+' ／ 命中 '+before.accuracy+' → '+after.accuracy),
+   el('p','dc-muted','等級、經驗與資質保留，等級上限 '+after.maxLevel+'。'+(learned?'習得「'+learned.name+'」：'+learned.text:'')));
+  if(rule.gold)body.append(el('p',affordable?'':'pet-lacking','金幣 '+gold.toLocaleString()+'／'+rule.gold.toLocaleString()+'　魔法娃娃成長藥劑 '+potions.toLocaleString()+'／'+rule.potions.toLocaleString()+'（計算背包內數量）'));
+  const need=(star?star+' 星 ':'')+'Lv.'+level+(rule.minAptitude?'、資質 '+rule.minAptitude+' 以上':'')+'的寵物';
+  const count=el('p',''),go=el('button','dc-button','確認晉級');
+  const selected=new Set();
+  let busy=false;
+  const update=()=>{
+   count.textContent='選擇材料 '+selected.size+'／'+rule.count+'（'+need+'，項圈與商城寵物皆可）';
+   go.disabled=busy||!affordable||selected.size!==rule.count;
+   for(const input of list.querySelectorAll('input'))input.disabled=busy||!input.checked&&selected.size>=rule.count;
+  };
+  for(const other of materials){
+   const row=el('label',''),input=el('input'),stats=M.calculateStats(other,other.profile,other.npcId);
+   input.type='checkbox';
+   input.onchange=()=>{if(input.checked)selected.add(other.npcId);else selected.delete(other.npcId);update();};
+   row.append(input,el('span','',label(other)+(other.shop?'（商城）':'')+' '+starText(stats.star)+' Lv.'+stats.level+' 資質 '+stats.aptitude));
+   list.append(row);
+  }
+  if(!materials.length)list.append(el('p','dc-muted','目前沒有符合條件的材料。出戰中、使用中的寵物不會列出。'));
+  go.type='button';
+  go.onclick=async()=>{
+   if(busy||selected.size!==rule.count||owner!==window.activeCharacterId)return;
+   const names=materials.filter(other=>selected.has(other.npcId)).map(other=>label(other)+'（'+(other.shop?'商城，':'')+'資質 '+other.profile.aptitude+'）').join('、');
+   if(!confirm('確定將「'+label(pet)+'」晉級為 '+(star+1)+' 星嗎？\n永久消耗：'+names+(rule.gold?'\n金幣 '+rule.gold.toLocaleString()+'、魔法娃娃成長藥劑 '+rule.potions+' 瓶':'')+'\n消耗的寵物無法復原。'))return;
+   busy=true;update();notice.textContent='晉級中…';
+   try{
+    if(!await promote([...selected]))throw Error('晉級未完成，請確認材料未出戰且背包可存檔。');
+    toast(label(pet)+' 晉級為 '+(star+1)+' 星！');box.close();
+   }catch(error){busy=false;notice.textContent=error.message||'晉級未完成。';update();}
+  };
+  body.append(count,list,go,notice);box.append(heading,body);game.append(box);update();box.showModal();
+  const timer=setInterval(()=>{if(owner!==window.activeCharacterId||window.gameFlowState!=='playing')box.close();},500);
+  box.addEventListener('close',()=>{clearInterval(timer);box.remove();},{once:true});
+ }
+ let typeFilter='';
  function open(){
   if(window.gameFlowState!=='playing'||panel?.open)return;
   const owner=window.activeCharacterId;
@@ -106,9 +160,7 @@ window.PetCollection=(()=>{
    const team=AssistSystem.snapshot.petTeam;
    const active=id=>Summons.activePetIds().includes(id);
    const reserved=p=>p.shop?p.profile.characterId&&p.profile.characterId!==window.activeCharacterId:AccountCollections.reserved('pets',p.npcId);
-   const counts=new Map();
-   for(const p of pets){p.number=(counts.get(p.id)||0)+1;counts.set(p.id,p.number);}
-   const label=p=>p.name+' #'+p.number;
+   const label=p=>p.profile.name||p.name;
    list.replaceChildren();
    if(loading)list.append(el('p','dc-muted','讀取商城寵物中…'));
    if(shopError){
@@ -117,6 +169,9 @@ window.PetCollection=(()=>{
    }
    if(!pets.length&&!loading&&!shopError)list.append(el('p','dc-empty','尚未登記寵物。使用背包裡的寵物項圈即可登記。'));
    for(const pet of pets){
+    const stats=pet.shop?MythicPets.stats(pet.npcId,pet.profile):
+     MonsterPetCollars.stats(pet.npcId,pet.profile);
+    if(typeFilter&&stats.type!==typeFilter)continue;
     const card=el('article','dc-product'),action=el('button','dc-button');
     action.type='button';
     const updateButton=()=>{
@@ -129,7 +184,7 @@ window.PetCollection=(()=>{
      action.disabled=Boolean(busy||remaining||taken);
      if(action.textContent===label)return;
      action.textContent=label;
-     action.setAttribute('aria-label',label+' '+pet.name);
+     action.setAttribute('aria-label',label+' '+(pet.profile.name||pet.name));
     };
     updateButtons.push(updateButton);
     updateButton();
@@ -140,15 +195,23 @@ window.PetCollection=(()=>{
      catch(error){toast(error.message);await load();}
      finally{busy=false;if(box.open)render();}
     };
-    const stats=pet.shop?MythicPets.stats(pet.npcId,pet.profile):
-     MonsterPetCollars.stats(pet.npcId,pet.profile);
     const labels=(hp,attack,hit)=>'最大 HP +'+hp+' ／ 普攻 +'+attack+' ／ 命中 +'+hit;
     card.style.gap='6px';
-    card.append(MythicPets.portrait(pet.shop?pet.id:MonsterPetCollars.species(pet.npcId),pet.name),el('h3','',label(pet)+(pet.shop?'（商城）':'')),el('p','', 'Lv.'+stats.level+'　資質 '+stats.aptitude+'／100'),
+    const title=el('h3','pet-title',label(pet)+(pet.shop?'（商城）':''));
+    if(stats.star){
+     const stars=el('span','pet-stars',starText(stats.star));
+     stars.setAttribute('role','img');stars.setAttribute('aria-label',stats.star+' 星');
+     title.append(stars);
+    }
+    card.append(MythicPets.portrait(pet.shop?pet.id:MonsterPetCollars.species(pet.npcId),pet.name),title,el('p','', 'Lv.'+stats.level+'　資質 '+stats.aptitude+'／100　'+stats.type),
      el('p','', (stats.required?'經驗 '+stats.progress+'／'+stats.required:'已達最高等級')+'　成長倍率 '+(stats.multiplier*100).toFixed(1).replace(/\.0$/,'')+'%'),
-     el('p','', '最大 HP '+stats.maxHp+' ／ 普攻 '+stats.physicalAttack+' ／ 命中 '+stats.accuracy),
+     el('p','', '最大 HP '+stats.maxHp+' ／ 普攻 '+stats.physicalAttack+' ／ 命中 '+stats.accuracy+' ／ 最大 MP '+stats.maxMp),
      el('p','dc-muted','升級累計 '+labels(stats.hp,stats.attack,stats.hit)));
     if(stats.next)card.append(el('p','dc-muted','下次升級 '+labels(...stats.next)));
+    for(const skill of window.PetSkills?.learned(stats.star)||[]){
+     const line=el('p','pet-skill',skill.name+'（MP '+skill.mp+'・冷卻 '+skill.cooldown/1000+' 秒）'+skill.text);
+     card.append(line);
+    }
     for(const line of card.querySelectorAll("p,h3"))line.style.margin="2px 0";
     const check=el('input'),deploy=el('label','',' 出戰');
     check.type='checkbox';check.checked=team.includes(pet.npcId);check.disabled=busy||!!reserved(pet)&&!check.checked;
@@ -173,7 +236,7 @@ window.PetCollection=(()=>{
     for(const other of pets){
      if(other.id!==pet.id||other.profile.aptitude<=pet.profile.aptitude||reserved(other)||other.profile.characterId||active(other.npcId)||team.includes(other.npcId))continue;
      const level=MonsterPetCollars.calculateStats(other,other.profile,other.npcId).level;
-     sources.add(new Option(label(other)+' Lv.'+level+' 資質 '+other.profile.aptitude,other.npcId));
+     sources.add(new Option(label(other)+(other.profile.star?' '+starText(other.profile.star):'')+' Lv.'+level+' 資質 '+other.profile.aptitude,other.npcId));
     }
     absorb.disabled=busy||!!reserved(pet)||!sources.length;
     absorb.onclick=async()=>{
@@ -187,7 +250,46 @@ window.PetCollection=(()=>{
      }catch{toast('吸收失敗，請確認來源寵物未出戰且資質較高。');}
      finally{busy=false;if(box.open)render();}
     };
-    card.append(deploy,action);
+    const rename=el('button','dc-button','更名');
+    rename.type='button';rename.disabled=busy||!!reserved(pet);
+    rename.setAttribute('aria-label','更名 '+label(pet));
+    rename.onclick=async()=>{
+     if(busy||owner!==window.activeCharacterId)return;
+     const value=prompt('輸入寵物名字（最多 12 個字，留空恢復原名「'+pet.name+'」）',pet.profile.name||'');
+     if(value===null)return;
+     const name=MonsterPetCollars.cleanName(value);
+     if(name===null){report('名稱最多 12 個字，不能使用特殊符號。');return;}
+     if(name===(pet.profile.name||''))return;
+     busy=true;render();
+     try{
+      if(!(pet.shop?await Summons.renameShopPet(pet.npcId,name):TdjSystems.renamePet(pet.npcId,name)))throw Error('更名未完成，請確認存檔狀態。');
+      if(!pet.shop)Summons.refreshPetGrowth(pet.npcId);
+      report('已更名為「'+(name||pet.name)+'」。');
+     }catch(error){report(error.message);}
+     finally{busy=false;if(box.open)render();}
+    };
+    const promote=el('button','dc-button','晉級');
+    const top=stats.star>=MonsterPetCollars.maxStar;
+    promote.type='button';promote.disabled=busy||!!reserved(pet)||!MonsterPetCollars.canPromote(pet.profile);
+    promote.textContent=top?'已達最高 '+stats.star+' 星':MonsterPetCollars.canPromote(pet.profile)?'晉級為 '+(stats.star+1)+' 星':'Lv.'+stats.maxLevel+' 可晉級';
+    promote.setAttribute('aria-label',label(pet)+' '+promote.textContent);
+    promote.onclick=()=>openPromotion({pet,label,
+     materials:pets.filter(other=>other!==pet&&MonsterPetCollars.canSacrifice(pet.profile,other.profile)&&
+      !reserved(other)&&!other.profile.characterId&&!active(other.npcId)&&!team.includes(other.npcId)),
+     promote:async sources=>{
+      const cloud=pet.shop||pets.some(other=>other.shop&&sources.includes(other.npcId));
+      busy=true;render();
+      try{
+       const ok=cloud?await Summons.promoteCloudPet(pet.npcId,stats.star,sources):TdjSystems.promotePet(pet.npcId,sources);
+       if(ok&&!pet.shop)Summons.refreshPetGrowth(pet.npcId);
+       return ok;
+      }catch(error){
+       // 回應中斷時重讀雲端結果，避免畫面停在舊星級。
+       if(cloud)await load();
+       throw error;
+      }finally{busy=false;if(box.open)render();}
+     }});
+    card.append(deploy,action,promote,rename);
     if(pet.shop&&pet.profile.characterId===window.activeCharacterId&&!active(pet.npcId)){
      const recall=el('button','dc-button','解除雲端出戰');
      recall.type='button';recall.disabled=busy;
@@ -212,7 +314,7 @@ window.PetCollection=(()=>{
       report('請先取消出戰並收回寵物，解除使用後才能放生。');return;
      }
      const name=label(pet)+(pet.shop?'（商城）':'');
-     if(!confirm('確定要放生「'+name+'」嗎？\nLv.'+stats.level+'　資質 '+stats.aptitude+'／100\n放生後寵物將永久消失，無法復原。'))return;
+     if(!confirm('確定要放生「'+name+'」嗎？\n'+(stats.star?stats.star+' 星　':'')+'Lv.'+stats.level+'　資質 '+stats.aptitude+'／100\n放生後寵物將永久消失，無法復原。'))return;
      busy=true;render();
      try{
       const ok=pet.shop?await Summons.releaseShopPet(pet.npcId):TdjSystems.releasePet(pet.npcId);
@@ -236,7 +338,18 @@ window.PetCollection=(()=>{
    catch(error){shopError=error.message;}
    finally{loading=false;if(box.open)render();}
   }
-  body.append(el('p','dc-notice','最多出戰 3 隻，每隻占用 6 點魅力。勾選出戰會啟用自動召喚，取消勾選會收回該隻寵物。'),list);box.append(heading,result,body);game.append(box);panel=box;
+  const filter=el('div','pet-types');
+  for(const [value,text] of [['','全部'],['戰鬥型','戰鬥型'],['補助型','補助型']]){
+   const button=el('button','dc-button',text);
+   button.type='button';button.setAttribute('aria-pressed',String(typeFilter===value));
+   button.onclick=()=>{
+    typeFilter=value;
+    for(const other of filter.children)other.setAttribute('aria-pressed',String(other===button));
+    render();
+   };
+   filter.append(button);
+  }
+  body.append(result,el('p','dc-notice','最多出戰 3 隻，每隻占用 6 點魅力。勾選出戰會啟用自動召喚，取消勾選會收回該隻寵物。'),filter,list);box.append(heading,body);game.append(box);panel=box;
   refresh=render;
   const timer=setInterval(()=>{
    if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId){box.close();return;}

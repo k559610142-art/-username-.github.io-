@@ -486,7 +486,7 @@ const IslandMonsters = (() => {
       pen.lineWidth=3;
       pen.strokeStyle='#171510';
       pen.fillStyle=town(mob.spawn.npc.gfx)?'#ebdcb6':'#ffdd9a';
-      const name=mob.spawn.npc.name.replace('^',' · ')+(window.MonsterPetCollars?.eligiblePet(mob.spawn)?' 🥚':'');
+      const name=(mob.petLabel||mob.spawn.npc.name.replace('^',' · '))+(window.MonsterPetCollars?.eligiblePet(mob.spawn)?' 🥚':'');
       if(mob.spawn.bot){
         const labelTop=window.FakePlayers?.label(pen,mob,left+width/2,top-5,now);
         if(mob.fp?.stall&&Number.isFinite(labelTop)){

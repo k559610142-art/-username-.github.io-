@@ -31,7 +31,9 @@
    const old=pets[id];
    if(old?.absorbed||pet.absorbed){pets[id]={absorbed:true};continue;}
    const cooldownUntil=Math.max(old?.cooldownUntil||0,pet.cooldownUntil||0);
+   const star=Math.max(old?.star||0,pet.star||0),name=old?.name||pet.name;
    pets[id]={aptitude:Math.max(old?.aptitude||0,pet.aptitude),xp:Math.max(old?.xp||0,pet.xp),
+    ...(star?{star}:{}),...(name?{name}:{}),
     ...(cooldownUntil?{cooldownUntil}:{})};
   }
   return pets;

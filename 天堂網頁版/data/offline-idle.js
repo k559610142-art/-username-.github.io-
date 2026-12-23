@@ -349,7 +349,7 @@ const OfflineIdle=(()=>{
    const count=duration>0?Math.floor(record.kills*Math.max(0,huntingMs-delay)/duration):0;
    if(window.MythicPets?.template(id)){shopKills[id]=count;continue;}
    if(!window.Summons?.registeredPet(id))continue;
-   const gain=Math.min(count,MonsterPetCollars.maxXp-(TdjSystems.petProfile(id)?.xp||0));
+   const gain=Math.min(count,MonsterPetCollars.maxXpOf(TdjSystems.petProfile(id))-(TdjSystems.petProfile(id)?.xp||0));
    if(gain>0)gains.push({id,gain});
   }
   return {support:window.PartySupport?.replay(record,huntingMs),gains,shopKills,kills,dailyKills,experience,loot:[...loot.values()],...supplies};
@@ -370,7 +370,7 @@ const OfflineIdle=(()=>{
  }
  function petLine(result){
   const line=window.PartySupport?.settle(result.support);
-  return [...(line?[uiElement('p','',line)]:[]),...result.gains.map(({id,gain})=>uiElement('p','',MonsterPetCollars.template(id).name+' 經驗 +'+gain.toLocaleString()+'（最高 50 級）'))];
+  return [...(line?[uiElement('p','',line)]:[]),...result.gains.map(({id,gain})=>uiElement('p','',(TdjSystems.petProfile(id)?.name||MonsterPetCollars.template(id).name)+' 經驗 +'+gain.toLocaleString()+'（最高 '+MonsterPetCollars.stats(id,TdjSystems.petProfile(id)).maxLevel+' 級）'))];
  }
  function incomeLine({income,expense,net}){
   return uiElement('p','','天幣收入 '+income.toLocaleString()+'，支出 '+expense.toLocaleString()+'，淨收益 '+net.toLocaleString()+' 天幣。');

@@ -83,6 +83,31 @@ window.TdjSystems = (() => {
     if(donor.aptitude<=target.aptitude)return false;
     return commitPetState({...state,pets:{...state.pets,[id]:{...target,aptitude:donor.aptitude},[source]:{absorbed:true}}});
   }
+  function promotePet(id,sources){
+    if(!playing()||!Array.isArray(sources)||!Summons.registeredPet(id)||AccountCollections.reserved('pets',id))return false;
+    const target=state.pets[id]||{aptitude:50,xp:0},star=MonsterPetCollars.starOf(target),rule=MonsterPetCollars.promotions[star];
+    if(!MonsterPetCollars.canPromote(target)||sources.length!==rule.count||new Set([id,...sources]).size!==rule.count+1)return false;
+    const team=AssistSystem.snapshot.petTeam;
+    if(!sources.every(n=>Summons.registeredPet(n)&&MonsterPetCollars.canSacrifice(target,state.pets[n])&&
+      !state.petActives.includes(n)&&!team.includes(n)&&!AccountCollections.reserved('pets',n)))return false;
+    const rows=MonsterPetCollars.payPromotion(OwnedInventory.snapshot,rule);
+    if(!rows)return false;
+    const pets={...state.pets,[id]:{...target,star:star+1}};
+    for(const n of sources)pets[n]={absorbed:true};
+    // 寵物、金幣與藥劑一起存檔，任何一項失敗都會還原。
+    return commitPetState({...state,pets},()=>OwnedInventory.applyChange(rows,{skipAutoSell:true}));
+  }
+  // 伺服器已扣除項圈寵物時，連同新背包一起寫回本機。
+  function installPetRecords(records,apply){
+    if(!playing())return false;
+    return commitPetState({...state,pets:{...state.pets,...MonsterPetCollars.profiles(records)}},apply);
+  }
+  function renamePet(id,value){
+    const name=MonsterPetCollars.cleanName(value);
+    if(name===null||!playing()||!Summons.registeredPet(id))return false;
+    const {name:previous,...profile}=state.pets[id]||{aptitude:50,xp:0};
+    return commitPetState({...state,pets:{...state.pets,[id]:name?{...profile,name}:profile}});
+  }
   function markPetDead(id){
     if(!playing()||!state.petActives.includes(id))return false;
     const profile=state.pets[id]||{aptitude:50,xp:0};
@@ -90,8 +115,8 @@ window.TdjSystems = (() => {
     const next={...state,petActives:state.petActives.filter(n=>n!==id),pets:{...state.pets,[id]:{...profile,cooldownUntil}}};
     return commitPetState(next);
   }
-  function commitPetState(next){
-    if(!window.AccountCollections.commit('tdj',owner,next,()=>window.GameEntry.saveActive()))return false;
+  function commitPetState(next,apply=()=>window.GameEntry.saveActive()){
+    if(!window.AccountCollections.commit('tdj',owner,next,apply))return false;
     state=next;
     return true;
   }
@@ -101,7 +126,7 @@ window.TdjSystems = (() => {
     for(const {id,gain} of gains){
       const profile=pets[id]||{aptitude:50,xp:0};
       if(profile.absorbed||!Summons.registeredPet(id)||!Number.isSafeInteger(gain)||gain<1)return false;
-      pets[id]={...profile,xp:Math.min(MonsterPetCollars.maxXp,profile.xp+gain)};
+      pets[id]={...profile,xp:Math.min(MonsterPetCollars.maxXpOf(profile),profile.xp+gain)};
     }
     const next={...state,pets};
     if(!AccountCollections.commit('tdj',owner,next,apply))return false;
@@ -113,8 +138,8 @@ window.TdjSystems = (() => {
     const previous=state.pets[id];
     if(aptitude!==null&&(!Number.isInteger(aptitude)||aptitude<1||aptitude>100||previous&&aptitude<=previous.aptitude))return false;
     const xp=previous?.xp||0;
-    if(aptitude===null&&(xp>=MonsterPetCollars.maxXp||!Number.isSafeInteger(gain)||gain<1))return false;
-    const pet={...previous,aptitude:aptitude??previous?.aptitude??50,xp:Math.min(MonsterPetCollars.maxXp,xp+(aptitude===null?gain:0))};
+    if(aptitude===null&&(xp>=MonsterPetCollars.maxXpOf(previous)||!Number.isSafeInteger(gain)||gain<1))return false;
+    const pet={...previous,aptitude:aptitude??previous?.aptitude??50,xp:Math.min(MonsterPetCollars.maxXpOf(previous),xp+(aptitude===null?gain:0))};
     const next={...state,pets:{...state.pets,[id]:pet}};
     if(!window.AccountCollections.commit('tdj',owner,next,apply))return false;
     state=next;
@@ -1325,7 +1350,7 @@ window.TdjSystems = (() => {
   }
   const get = () => (ensure(), state);
   return {
-    petProfile,creditPetTeam,updatePet,addPet,absorbPet,releasePet,setPetActive,markPetDead,
+    petProfile,creditPetTeam,updatePet,addPet,absorbPet,promotePet,installPetRecords,renamePet,releasePet,setPetActive,markPetDead,
     get petIds(){return ensure()?Object.keys(state.pets).map(Number).filter(id=>!state.pets[id].absorbed):[];},
     get petActives(){return ensure()?state.petActives.slice():[];},
     useItem,
