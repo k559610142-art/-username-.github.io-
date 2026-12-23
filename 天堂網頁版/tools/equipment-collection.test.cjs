@@ -103,3 +103,37 @@ test('雲端開圖須經伺服器核准，失敗不扣件',async()=>{
  assert.equal(await f.api.collect('a'),false);
  assert.deepEqual(calls,[['a','weapon:1']]);assert.equal(f.api.items.length,1);assert.equal(f.api.hasCollection('weapon:1'),false);
 });
+
+test('單品圖鑑列出未持有的武器與防具，排除打洞器與 GM 資料，開圖不加能力',()=>{
+ const f=fixture(),gear=f.c.INTERFACE_CATALOG.items;
+ gear.push({...gear[1],id:29001,name:'打洞器',drillRate:5},{...gear[1],id:29002,name:'GM戒指'},{...gear[1],id:29003,name:'$261'});
+ f.api.activate([]);
+ const node=(tag='div',className='',text='')=>({className,textContent:text,children:[],style:{},value:'',isConnected:true,append(...c){this.children.push(...c)},replaceChildren(...c){this.children=c},setAttribute(){},classList:{add(){},toggle(){}}});
+ Object.assign(f.c,{uiElement:node,catalogButton:(text,onclick,cls)=>Object.assign(node('button',cls,text),{onclick}),itemIcon:()=>node('img')});f.c.document.createTextNode=text=>node('text','',text);
+ vm.runInContext(read('equipment-collection.js'),f.c);
+ const sidebar=node(),detail=node();
+ f.c.renderEquipmentCollection(sidebar,node(),node(),detail,node(),[]);
+ assert.deepEqual(sidebar.children.map(b=>b.textContent),['武器區（1）','防具區（8）','套裝配對（22）','卡片收藏（0）']);
+ assert(detail.children.some(n=>n.textContent==='單品開圖不增加能力。'));
+ const before=plain(f.c.profile.read());
+ f.api.activate([],[],undefined,['weapon:1','armor:20001','armor:20090']);
+ assert.deepEqual(plain(f.c.profile.read()),before);
+});
+
+test('伺服器未安裝開圖函式時改用本機開圖，等待期間變更的道具不誤扣',async()=>{
+ const f=fixture();f.api.activate([f.row('a','weapon:1'),f.row('b','armor:20001')]);
+ f.c.TmCloud={signedIn:true,collectEquipment:async()=>null};
+ assert.equal(await f.api.collect('a'),true);
+ assert(f.api.hasCollection('weapon:1'));assert.deepEqual(plain(f.api.snapshot).map(i=>i.uid),['b']);
+ const pending=f.api.collect('b');f.api.activate([f.row('b','armor:20001','helm')]);
+ assert.equal(await pending,false);assert.equal(f.api.snapshot.length,1);assert(!f.api.hasCollection('armor:20001'));
+});
+
+test('雲端開圖：只有找不到函式才交回本機，其他錯誤仍拒絕',async()=>{
+ const source=read('cloud-account.js').replaceAll('\r',''),start=source.indexOf(' async function collectEquipment('),end=source.indexOf(' async function applyCloudBagReward(',start);
+ const c={toast(){},signedInCharacter:()=>true};c.window=c;vm.createContext(c);
+ const run=error=>{c.applyCloudBagReward=async()=>{throw error};return vm.runInContext('('+source.slice(start,end).trim()+')',c)('a','weapon:1');};
+ assert.equal(await run({code:'PGRST202',message:'missing'}),null);
+ assert.equal(await run({code:'P0001',message:'TM_COLLECTION_ITEM'}),false);
+ assert.equal(await run(Error('Failed to fetch')),false);
+});

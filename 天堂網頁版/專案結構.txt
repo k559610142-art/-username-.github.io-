@@ -624,3 +624,9 @@ NPC 穿衣服（2026-11-13）：
 - data/offline-idle.js onKill 在夢幻之島（Map 303）的本機離線紀錄增加每種怪物的 levels 等級擊殺次數；不變更角色或背包存檔。
 - offlineMonster 在結算前還原該島怪物來源及首領旗標，新紀錄按實際擊殺等級比例取樣。舊紀錄缺少等級時，小怪按既有 6～70 等範圍重新取樣，首領固定 70 等。無法還原舊紀錄實際擊殺的等級比例。
 - simulate 仍共用 PlayerProgression.roll；賦予祝福卷軸維持怪物 60 等以上、一般怪 0.3%、首領 1%，其他地圖保留原結算流程。index.html 更新離線功能快取版本，更新說明併入 v20261206a。
+
+【2026-12-23 單品圖鑑補齊與雲端開圖修正】
+- data/equipment-collection.js：武器區 489 種、防具區 1623 種全部列出，不再只顯示可取得的裝備。obtainableEquipmentIds 改用來標示「目前遊戲內沒有取得方式」。
+- data/equipment-sets.js 維持 22 組，其餘 56 組的套裝效果已移除。單品開圖不加能力，變形怪首領之戒（左、右）、變形怪首領項鍊、軍馬頭盔的單件加成保留。
+- 雲端帳號開圖原本一律呼叫 tm_collect_equipment，線上資料庫尚未安裝時全部失敗。TmCloud.collectEquipment 遇到 PGRST202 回傳 null，OwnedInventory.collectLocal 重新確認道具後改用本機開圖，再隨資產同步上傳。其他錯誤仍拒絕，不扣道具。
+- 執行 tools/supabase/tianmo-collection-guard.sql 後自動改走伺服器審核。測試：tools/equipment-collection.test.cjs、tools/collection-guard.test.cjs（後者需要 @electric-sql/pglite）。

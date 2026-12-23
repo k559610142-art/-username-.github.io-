@@ -32,6 +32,10 @@
 
 此功能保存的是本機測試資產。雲端鑽石百貨使用另一組伺服器帳本，單機存檔不會匯入或改寫它。啟用正式雲端經濟時，測試資產同步會停用。
 
+### 開圖的伺服器審核
+
+[tianmo-collection-guard.sql](tianmo-collection-guard.sql) 提供 `tm_collect_equipment`，並阻擋未經審核的收藏寫入。它也會改由伺服器計算傭兵登記能力。請在帳號共用收藏、線上帳號安全檢查及傭兵每日登記的 SQL 之後執行。尚未執行時，前端沿用本機開圖與資產同步。裝備或套裝資料變更後，用 `node tools/build-collection-guard.cjs` 重新產生。
+
 ### 鑽石百貨的伺服器結算
 
 測試資料庫先具備第一階段名冊，再依序執行 [tianmo-phase2.sql](tianmo-phase2.sql) 和 [tianmo-phase2-pools.sql](tianmo-phase2-pools.sql)。後者使用現在遊戲的三個獎池。變更獎池時，需一併更新前端與這份種子資料。

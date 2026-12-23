@@ -805,6 +805,8 @@ const TmCloud=(()=>{
    toast('已加入圖鑑，消耗 1 件。');
    return true;
   }catch(error){
+   // 伺服器尚未安裝 tianmo-collection-guard.sql：回傳 null，由背包改用本機開圖再同步。
+   if(error.code==='PGRST202')return null;
    toast(({TM_COLLECTION_SYNC:'背包已變更，請重新同步。',TM_COLLECTION_ITEM:'這件裝備無法開圖。',TM_COLLECTION_DUPLICATE:'已加入圖鑑。'})[error.message]||'開圖未確認，請重新同步背包。');
    return false;
   }
