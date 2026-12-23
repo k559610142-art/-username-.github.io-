@@ -63,3 +63,15 @@ assert.equal(ctx.careForPets(300106,true),false);
 ctx.PlayerSkills.knows=id=>id===1;
 assert.ok(ctx.careForPets(300107,false));assert.equal(healed,b);
 console.log('Summon healing checks passed');
+{
+ // 召喚物喝綠水與寵物開關各自獨立，只照顧同地圖且存活的召喚物。
+ for(const key of Object.keys(state))state[key]=false;
+ const now=900000,elemental=pet(50,100),zombie=pet(50,100),dead=pet(0,100),other=pet(50,100),own=pet(50,100);
+ other.spawn.mapId=4;ctx.Summons.battlePets=[own];ctx.Summons.healingSummons=[elemental,zombie,dead,other];
+ gold=1000;ctx.careForPets(now,true);assert.equal(gold,1000);
+ state.summonGreen=true;ctx.careForPets(now,true);assert.equal(gold,600);
+ assert.deepEqual([elemental,zombie,dead,other,own].map(m=>m.petHasteUntil),[now+300000,now+300000,undefined,undefined,undefined]);
+ ctx.careForPets(now+299999,true);assert.equal(gold,600);
+ gold=300;ctx.careForPets(now+300000,true);assert.equal(gold,100);assert.equal(zombie.petHasteUntil,now+300000);
+ state.summonGreen=false;state.petGreen=true;gold=200;ctx.careForPets(now,true);assert.equal(gold,0);assert.equal(own.petHasteUntil,now+300000);
+}

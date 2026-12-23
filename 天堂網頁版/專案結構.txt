@@ -632,6 +632,10 @@ NPC 穿衣服（2026-11-13）：
 - 雲端帳號開圖原本一律呼叫 tm_collect_equipment，線上資料庫尚未安裝時全部失敗。TmCloud.collectEquipment 遇到 PGRST202 回傳 null，OwnedInventory.collectLocal 重新確認道具後改用本機開圖，再隨資產同步上傳。其他錯誤仍拒絕，不扣道具。
 - 執行 tools/supabase/tianmo-collection-guard.sql 後自動改走伺服器審核。測試：tools/equipment-collection.test.cjs、tools/collection-guard.test.cjs（後者需要 @electric-sql/pglite）。
 
+【2026-12-23 召喚物自動喝綠水（v20261223d）】
+- data/assist-system.js：state.summonGreen（預設關閉，與 petGreen 各自獨立），careForPets 對同地圖的 Summons.healingSummons 呼叫 drinkPet(40013)，每隻依商店單價扣金幣，寫入 mob.petHasteUntil。
+- 加速沿用 ClassBuffs.allyHasted（移動與普攻間隔 ×0.755）。測試：tools/pet-care.test.cjs。
+
 【2026-12-23 寵物晉級、更名、MP 與星級技能（v20261223b）】
 - data/monster-pet-collars.js：規則來源。starCaps（0～6 星等級上限 50/50/50/55/60/65/80）、promotions（材料數、金幣、藥劑、資質）、calculateStats、cleanName、canPromote、canSacrifice、payPromotion。
   材料：0→1 星 3 隻＋1000 萬＋100 瓶；1→2 星 2 隻＋1000 萬＋100 瓶；2→3 星 3 隻＋2000 萬＋200 瓶；3→4 星 4 隻＋3000 萬＋500 瓶；4→5 星 5 隻＋4000 萬＋1000 瓶；5→6 星 6 隻（資質 80 以上）＋5000 萬＋3000 瓶。
