@@ -60,6 +60,7 @@ const IslandMonsters = (() => {
     const ready=()=>decodedSheets.add(image);
     image.onload=()=>{if(image.decode)image.decode().then(ready,ready);else ready();};
     sheets.set(file,touch(image));
+    if(/^mythic-pet-hd-/.test(file))image.onerror=()=>MythicPets.useOriginalArt(file);
     const src=(typeof nativeMonsterFiles!=='undefined'&&nativeMonsterFiles.has(file)?'assets/native-monsters/':'assets/island-monsters-v2/')+file+(/^monster-(layer|death)-1820-/.test(file)?'?v=screen-body2':/^dungeon-mob-(?:1321|1571)-\d+\.png$/.test(file)?'?v=ivory-alpha1':/^dungeon-mob-2975-\d+\.png$/.test(file)?'?v=dream-ghost-body1':/^dungeon-mob-(?:2727|2752|297[2-5])-\d+\.png$/.test(file)?'?v=dream-glow1':'');
     if(file!=='island-mob-1820-0.webp'&&!/^dungeon-mob-(?:1791|2738|2741|2747|2749|4017|4024|4025|4028|4029|4030)-\d+\.png$/.test(file)){
       image.src=src;
@@ -411,8 +412,9 @@ const IslandMonsters = (() => {
     for(const [mob,x,y,phase] of visible.sort((a,b)=>a[2]-b[2])){
       let [[file,fx,fy,sw,sh,,sx,sy],[cx,cy]]=spriteFrame(mob,now,phase);
       let sheet=loadSheet(file);
-      if(!sheet.complete||!sheet.naturalWidth||!decodedSheets.has(sheet)){if(!mob.lastDrawn)continue;({sheet,fx,fy,sw,sh,sx,sy,cx,cy}=mob.lastDrawn);}
-      else mob.lastDrawn={sheet,fx,fy,sw,sh,sx,sy,cx,cy};
+      if(!sheet.complete||!sheet.naturalWidth||!decodedSheets.has(sheet)){if(!mob.lastDrawn)continue;({file,sheet,fx,fy,sw,sh,sx,sy,cx,cy}=mob.lastDrawn);}
+      else mob.lastDrawn={file,sheet,fx,fy,sw,sh,sx,sy,cx,cy};
+      const density=mob.spawn.petPreview?MythicPets.density(file):1;
       const spriteScale=scale*(mob.spawn.shadow?window.OilParasolAppearance.renderScale:mob.fp?.look?.renderScale??1);
       const flight=mob.hp&&mob.spawn.petPreview&&islandMonsterFrames[mob.spawn.npc.gfx]['d'+mob.heading+'/fly'];
       let lift=0;
@@ -445,7 +447,11 @@ const IslandMonsters = (() => {
         strikeX=(px-ox)/length*distance*spriteScale;
         strikeY=(py-oy)/length*distance*spriteScale;
       }
-      pen.drawImage(sheet,sx,sy,sw,sh,left+strikeX,top+strikeY,width,height); // 紅名只有名字紅色，身體不染色（使用者 2026-11-14）
+      if(density>1){ // 商城寵物 2 倍圖集：平滑縮放才不會出現鋸齒
+        pen.imageSmoothingEnabled=true;pen.imageSmoothingQuality='high';
+        pen.drawImage(sheet,sx*density,sy*density,sw*density,sh*density,left+strikeX,top+strikeY,width,height);
+        pen.imageSmoothingEnabled=false;
+      }else pen.drawImage(sheet,sx,sy,sw,sh,left+strikeX,top+strikeY,width,height); // 紅名只有名字紅色，身體不染色（使用者 2026-11-14）
       if(mob.spawn.shadow)pen.restore();
       if(mob.spawn.petPreview&&mob.action?.clip==='cast'&&now<mob.action.end){
         const [tx,ty]=project(mob.action.target.x,mob.action.target.y);

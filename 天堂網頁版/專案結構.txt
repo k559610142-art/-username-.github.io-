@@ -632,6 +632,12 @@ NPC 穿衣服（2026-11-13）：
 - 雲端帳號開圖原本一律呼叫 tm_collect_equipment，線上資料庫尚未安裝時全部失敗。TmCloud.collectEquipment 遇到 PGRST202 回傳 null，OwnedInventory.collectLocal 重新確認道具後改用本機開圖，再隨資產同步上傳。其他錯誤仍拒絕，不扣道具。
 - 執行 tools/supabase/tianmo-collection-guard.sql 後自動改走伺服器審核。測試：tools/equipment-collection.test.cjs、tools/collection-guard.test.cjs（後者需要 @electric-sql/pglite）。
 
+【2026-12-23 商城寵物 1 星高解析造型（v20261223e）】
+- 0 星用 mythic-pet-motion-*.webp（外觀編號 980801～980808），1 星起用 pet.star（外觀編號 980811～980818）。summons.js applyPetGrowth 依星級以 MythicPets.gfxOf 設定 npc.gfx，附近玩家經由 gfx 同步。portrait 第三個參數為星級。項圈寵物外觀不變。
+- 圖檔（assets/native-monsters，不進 git，需上傳 Storage 的 tianmo-assets）：mythic-pet-hd-1～8.webp（2816×1248，16×8 格，每格 176×156）、mythic-pet-cards.webp（2048×256，八隻卡片圖）。由 tools/pet-hd-art.cjs 從原始大圖製作。
+- data/mythic-pets.js：新造型影格座標維持邏輯尺寸 88×78，MythicPets.density(file) 回傳 2 時由 island-monsters.js 乘上密度並平滑縮放；nearby-players.js 以 backgroundSize 自動適用。portrait 在 1 星以上讀卡片圖。
+- 後備：卡片圖或圖集讀取失敗時 useOriginalArt 就地改寫影格，改用原造型。測試：tools/pet-hd-art.test.cjs。
+
 【2026-12-23 召喚物自動喝綠水（v20261223d）】
 - data/assist-system.js：state.summonGreen（預設關閉，與 petGreen 各自獨立），careForPets 對同地圖的 Summons.healingSummons 呼叫 drinkPet(40013)，每隻依商店單價扣金幣，寫入 mob.petHasteUntil。
 - 加速沿用 ClassBuffs.allyHasted（移動與普攻間隔 ×0.755）。測試：tools/pet-care.test.cjs。

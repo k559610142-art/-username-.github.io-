@@ -259,6 +259,7 @@ const Summons=(()=>{
   npc.petCriticalRate=stats.criticalRate;
   npc.petAccuracy=stats.accuracy;
   npc.level=stats.level;
+  if(profile)npc.gfx=MythicPets.gfxOf(id,stats.star);
   mob.petStats=stats;
   mob.petName=(profile||window.TdjSystems.petProfile(id))?.name||npc.name;
   mob.petLabel=mob.petName+(stats.star?' ★'+stats.star:'');

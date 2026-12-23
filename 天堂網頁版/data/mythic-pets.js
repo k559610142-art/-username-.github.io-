@@ -31,6 +31,8 @@ const MythicPets = (() => {
   const pets = names.map((name,index) => {
     const id = 980801 + index;
     const file = 'mythic-pet-motion-' + (index + 1) + '.webp';
+    // 1 星起換成高解析造型，另用一個外觀編號，附近玩家也看得到。
+    const star = {gfx:id+10,file:'mythic-pet-hd-'+(index+1)+'.webp',frames:{}};
     const frames = {};
     for (let heading = 0; heading < 8; heading++) {
       const row = heading;
@@ -38,19 +40,35 @@ const MythicPets = (() => {
         frames['d'+heading+'/'+clip] = poses.map(pose =>
           [file,frame.left-stride/2,frame.top-frame.foot,frame.width,frame.height,ms,
             pose*stride+frame.left,row*stride+frame.top,stride*atlasColumns]);
+        star.frames['d'+heading+'/'+clip] = poses.map(pose =>
+          [star.file,frame.left-stride/2,frame.top-frame.foot,frame.width,frame.height,ms,
+            pose*frame.width,row*frame.height,frame.width*atlasColumns]);
       }
     }
     const [skillName,color,shape,range,damage] = skills[index];
     const skill = {name:skillName,color,shape,range,damage,artIndex:index};
     const npc = {name,gfx:id,kind:'L1Monster',level:30,hp:300,mp:0,ac:-15,str:16,ranged:1,attack:800,walk:420,petSkill:skill};
     const [base,growth]=attributes[index];
-    return {id,name,file,npc,frames,base,growth,shop:true};
+    return {id,name,file,npc,frames,star,base,growth,shop:true};
   });
+  // 2 倍圖集沿用邏輯座標，繪圖時再乘上密度。
+  const density = file => /^mythic-pet-hd-/.test(file) ? 2 : 1;
+  const cardFile = 'assets/native-monsters/mythic-pet-cards.webp', cardSize = 256;
+  // 新造型讀取失敗時改用原造型，影格陣列就地改寫，所有繪圖處同步生效。
+  function useOriginalArt(file){
+    const pet=pets.find(row=>row.star.file===file);
+    if(!pet)return null;
+    pet.star.file=pet.file;
+    for(const [clip,poses] of Object.entries(pet.star.frames))
+      poses.forEach((pose,index)=>Object.assign(pose,pet.frames[clip][index]));
+    return pet.file;
+  }
   const byId = new Map(pets.map(pet => [pet.id,pet]));
   // 新商城個體的末位 1～8 對應原本的八種寵物。
   const species=id=>id>=1000000?980800+id%10:id;
   const template=id=>byId.get(species(id));
-  function portrait(id,name){
+  const gfxOf=(id,star)=>{const pet=template(id);return star>0?pet.star.gfx:pet.npc.gfx;};
+  function portrait(id,name,star=0){
     const shop=byId.get(Number(id));
     const clips=shop?.frames||islandMonsterFrames[islandMonsterTemplates[id]?.gfx];
     const pose=clips?.['d4/idle']?.[0]||clips?.['d4/walk']?.[0]||clips?.['d0/idle']?.[0]||clips?.['d0/walk']?.[0];
@@ -60,6 +78,14 @@ const MythicPets = (() => {
     canvas.setAttribute('aria-label',name);
     canvas.style.cssText='position:static;display:block;width:96px;height:96px;flex:none;margin:auto;background:radial-gradient(ellipse,#70532a66,transparent 72%)';
     const failed=()=>canvas.replaceWith(document.createTextNode('圖片無法載入'));
+    if(shop&&star>0){
+      const ctx=canvas.getContext('2d'),card=new Image(),index=pets.indexOf(shop);
+      ctx.imageSmoothingQuality='high';
+      card.onload=()=>ctx.drawImage(card,index*cardSize,0,cardSize,cardSize,0,0,192,192);
+      card.onerror=()=>canvas.replaceWith(portrait(id,name));
+      card.src=cardFile;
+      return canvas;
+    }
     if(!pose)return document.createTextNode('圖片無法載入');
     const [file,,,w,h,,x=0,y=0]=pose;
     const image=new Image();
@@ -80,12 +106,18 @@ const MythicPets = (() => {
   let spellArt;
   function register() {
     if(spellArt)return;
-    for (const {id,file,npc,frames} of pets) {
+    for (const {id,file,npc,frames,star} of pets) {
       if (islandMonsterTemplates[id] || islandMonsterFrames[id]) throw new Error('Pet ID already in use: '+id);
       islandMonsterTemplates[id] = npc;
       islandMonsterFrames[id] = frames;
       nativeMonsterFiles.add(file);
+      islandMonsterFrames[star.gfx] = star.frames;
+      nativeMonsterFiles.add(star.file);
     }
+    // 卡片圖與圖集同批上傳，讀不到就全部改用原造型，附近玩家的寵物也適用。
+    const probe = new Image();
+    probe.onerror = () => pets.forEach(pet=>useOriginalArt(pet.star.file));
+    probe.src = cardFile;
     spellArt = new Image();
     spellArt.decoding = 'async';
     spellArt.src = 'assets/interface/pets/mythic-skill-effects-v3.webp';
@@ -210,7 +242,7 @@ const MythicPets = (() => {
     pen.strokeText(skill.name,x,y-77*scale);pen.fillText(skill.name,x,y-77*scale);
     pen.restore();
   }
-  return {pets,byId,species,template,portrait,rollProfile,stats,register,paintCast,get spellArtReady(){return !!spellArt?.naturalWidth;}};
+  return {pets,byId,species,template,gfxOf,density,useOriginalArt,portrait,rollProfile,stats,register,paintCast,get spellArtReady(){return !!spellArt?.naturalWidth;}};
 })();
 window.MythicPets=MythicPets;
 

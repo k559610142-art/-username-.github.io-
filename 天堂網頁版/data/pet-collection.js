@@ -93,7 +93,9 @@ window.PetCollection=(()=>{
   const learned=window.PetSkills?.learned(star+1,after.type).find(skill=>skill.star===star+1);
   const bag=OwnedInventory.snapshot,gold=M.held(bag,M.goldKey),potions=M.held(bag,M.potionKey);
   const affordable=gold>=rule.gold&&potions>=rule.potions;
-  body.append(el('h3','',label(pet)+'　'+star+' 星 → '+(star+1)+' 星'),
+  const looks=el('div','pet-looks');
+  if(pet.shop&&star===0)looks.append(MythicPets.portrait(pet.id,'目前樣貌'),el('strong','','→'),MythicPets.portrait(pet.id,'1 星樣貌',1));
+  body.append(el('h3','',label(pet)+'　'+star+' 星 → '+(star+1)+' 星'),looks,
    el('p','','最大 HP '+before.maxHp+' → '+after.maxHp+' ／ 普攻 '+before.physicalAttack+' → '+after.physicalAttack+' ／ 命中 '+before.accuracy+' → '+after.accuracy),
    el('p','dc-muted','等級、經驗與資質保留，等級上限 '+after.maxLevel+'。'+(learned?'習得「'+learned.name+'」：'+learned.text:'')));
   if(rule.gold)body.append(el('p',affordable?'':'pet-lacking','金幣 '+gold.toLocaleString()+'／'+rule.gold.toLocaleString()+'　魔法娃娃成長藥劑 '+potions.toLocaleString()+'／'+rule.potions.toLocaleString()+'（計算背包內數量）'));
@@ -203,7 +205,7 @@ window.PetCollection=(()=>{
      stars.setAttribute('role','img');stars.setAttribute('aria-label',stats.star+' 星');
      title.append(stars);
     }
-    card.append(MythicPets.portrait(pet.shop?pet.id:MonsterPetCollars.species(pet.npcId),pet.name),title,el('p','', 'Lv.'+stats.level+'　資質 '+stats.aptitude+'／100　'+stats.type),
+    card.append(MythicPets.portrait(pet.shop?pet.id:MonsterPetCollars.species(pet.npcId),pet.name,stats.star),title,el('p','', 'Lv.'+stats.level+'　資質 '+stats.aptitude+'／100　'+stats.type),
      el('p','', (stats.required?'經驗 '+stats.progress+'／'+stats.required:'已達最高等級')+'　成長倍率 '+(stats.multiplier*100).toFixed(1).replace(/\.0$/,'')+'%'),
      el('p','', '最大 HP '+stats.maxHp+' ／ 普攻 '+stats.physicalAttack+' ／ 命中 '+stats.accuracy+' ／ 最大 MP '+stats.maxMp),
      el('p','dc-muted','升級累計 '+labels(stats.hp,stats.attack,stats.hit)));
