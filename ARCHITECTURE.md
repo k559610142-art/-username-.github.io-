@@ -13,7 +13,7 @@ package.json          建置工具相依（terser、acorn；node_modules/ 與 di
 .github/workflows/pages.yml  GitHub Actions：main 有新提交 → node tools/build.js → 發佈 dist/ 到 GitHub Pages（Pages 來源需設為 GitHub Actions，第 72 節）
 tools/build.js        建置：data/*.js 打包進同一個函式範圍＋terser 混淆 → dist/（遊戲資料不再是全域變數；只公開事件用到的函式，第 72 節）
                       最後呼叫 屠龍勇者/tools/build.js 的 buildDragon，把黑暗大陸（另一款遊戲）也打包混淆進 dist/屠龍勇者/（2026-10-19；修仙的建置結果不變）
-CLAUDE.md             給 Claude 的工作規則（2026-10-03）：修改前先讀本檔、修改後同步更新本檔、回覆用繁體中文、驗證後自動開 PR 並合併進 main 發佈
+CLAUDE.md             給 Claude 的工作規則（2026-10-03）：修改前先讀本檔、修改後同步更新本檔、回覆用繁體中文、驗證後把變更留在本機，由使用者用 GitHub Desktop 提交並推送（第 88 節）
 gm.html               戰力榜 GM 後台（第 50 節）：只有 Firestore admins 名單內的 Google 帳號能刪除／封鎖／審核守城榜；不是遊戲頁面，遊戲內沒有連結
                       （載入 data/config-realms、config-leaderboard、config-bounty、bounty、config-defense.js）
 manifest.json         PWA 設定（名稱、圖示、standalone、底色 #05070c；第 64 節）
@@ -4580,9 +4580,9 @@ App 內建瀏覽器隱藏約 2 分鐘後降到每分鐘約 31 次（半速）；
 - 保留86節的跨格碎片修正。測試改從 `playerAttackTurn` 分別走普攻、靈力不足、成功技能與動畫節流，檢查24把生成／飛出／清理，而非把普攻當技能。
 
 
-## 88. GitHub Desktop同步交付偏好（2026-10-20）
+## 88. GitHub Desktop 手動提交流程（2026-10-20，2026-12-23 改版）
 
-使用者要求後續修改統一整理至同一個GitHub儲存庫，由使用者以GitHub Desktop手動Fetch origin與Pull origin同步；完成回報應提供版本與提交紀錄。雲端工作目錄不等於使用者電腦資料夾。規則同步至CLAUDE.md，不改遊戲行為。
+使用者 2026-12-23 改為手動提交：修改並驗證後留在本機 `main` 資料夾，不自動 commit、push 或開 PR。使用者在 GitHub Desktop 的 Changes 檢查，按 Commit to main，再按 Push origin 上線。動手前先確認本機沒有落後 origin/main。完成回報提供版本、變更檔案與 Summary 文字。這取代原本的工作分支→PR→main 流程，規則見 CLAUDE.md 第 4、6 條，不改遊戲行為。
 
 
 ## 89. 施法第7格左上方劍氣殘片（2026-10-20，20261020FG）
