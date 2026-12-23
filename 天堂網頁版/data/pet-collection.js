@@ -90,7 +90,7 @@ window.PetCollection=(()=>{
   notice.setAttribute('role','status');
   const before=M.calculateStats(pet,pet.profile,pet.npcId);
   const after=M.calculateStats(pet,{...pet.profile,star:star+1},pet.npcId);
-  const learned=window.PetSkills?.skills.find(skill=>skill.star===star+1);
+  const learned=window.PetSkills?.learned(star+1,after.type).find(skill=>skill.star===star+1);
   const bag=OwnedInventory.snapshot,gold=M.held(bag,M.goldKey),potions=M.held(bag,M.potionKey);
   const affordable=gold>=rule.gold&&potions>=rule.potions;
   body.append(el('h3','',label(pet)+'　'+star+' 星 → '+(star+1)+' 星'),
@@ -208,7 +208,7 @@ window.PetCollection=(()=>{
      el('p','', '最大 HP '+stats.maxHp+' ／ 普攻 '+stats.physicalAttack+' ／ 命中 '+stats.accuracy+' ／ 最大 MP '+stats.maxMp),
      el('p','dc-muted','升級累計 '+labels(stats.hp,stats.attack,stats.hit)));
     if(stats.next)card.append(el('p','dc-muted','下次升級 '+labels(...stats.next)));
-    for(const skill of window.PetSkills?.learned(stats.star)||[]){
+    for(const skill of window.PetSkills?.learned(stats.star,stats.type)||[]){
      const line=el('p','pet-skill',skill.name+'（MP '+skill.mp+'・冷卻 '+skill.cooldown/1000+' 秒）'+skill.text);
      card.append(line);
     }

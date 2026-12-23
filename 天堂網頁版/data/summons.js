@@ -571,7 +571,9 @@ const Summons=(()=>{
  }
  function hurt(mob,amount){
   if(window.PetSkills?.evades(mob))return;
-  amount=window.ClassBuffs?.allyIn?.(mob,amount)??amount;if(!(amount>0))return;
+  amount=window.ClassBuffs?.allyIn?.(mob,amount)??amount;
+  if(mob.petStats)amount=window.PetSkills?.guarded(amount)??amount;
+  if(!(amount>0))return;
   mob.hp=Math.max(0,mob.hp-amount);window.CombatSound?.monsterHit?.(mob);
   if(!mob.hp){IslandMonsters.playEffect(169,mob.x,mob.y,now());window.toast?.((mob.petName||mob.spawn.npc.name)+' 倒下了。');killed(mob);}
  }

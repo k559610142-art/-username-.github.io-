@@ -642,6 +642,10 @@ NPC 穿衣服（2026-11-13）：
 - data/pet-skills.js（PetSkills，載入在 summons.js 前）：MP 上限 50＋等級＋星級×20，每秒回復 2。分類依成長值，命中成長高於普攻成長為補助型，其餘戰鬥型，目前只供顯示與篩選。
   霸体（3 星、MP 20、CD 40 秒）30 秒內 HP 變 2 倍，結束回滿；遊龍（4 星、MP 20、CD 40 秒）30 秒閃避 +50%；神準（5 星、MP 30、CD 40 秒）30 秒全隊命中率 +50 個百分點（角色上限仍為 95%），寵物命中值 ×1.5；
   神隕（6 星、MP 40、CD 60 秒）HP 30% 以下觸發，20 秒傷害 ×4（對 BOSS ×2），全隊同時只能 1 隻，每秒扣最大 HP 1%，最低留 1 HP。冷卻從施放時起算，收回再召喚不重置。
+- 2026-12-23（v20261223c）補助型改用 PetSkills.supportSkills，不再學上列四個戰鬥型技能：
+  回春（3 星、MP 20、CD 20 秒）任一隊員 HP 低於 70% 時，角色與出戰寵物回復最大 HP 10%；守護（4 星、MP 30、CD 40 秒）20 秒內角色與出戰寵物受傷 -15%；
+  庇佑（5 星、MP 40、CD 60 秒）角色受傷後 HP 低於 30% 時給予最大 HP 20% 的護盾 10 秒；涅槃（6 星、MP 50、CD 300 秒）角色受致命傷害時 HP 改為最大值 30%，不觸發死亡與經驗懲罰。
+  冷卻以角色為單位共用（teamReady），同技能不疊加；施放者須存活、同地圖且 MP 足夠。角色受傷順序：守護 → 油紙傘護盾 → 庇佑 → 扣血 → 涅槃，接在 CharacterActions.damage；寵物減傷接在 summons.js hurt。
 - 掛接：summons.js（施放、傷害、閃避、命中）、player-ranged-rules.js 與 fake-players.js（隊伍命中）、party-hud.js（MP 條與施放中技能）、offline-idle.js（各星級經驗上限）。
 - 全部是項圈寵物時在本機晉級（TdjSystems.promotePet）。主寵或材料含商城寵物時走 Summons.promoteCloudPet → tm_promote_shop_pet，伺服器同一筆交易扣除資料表內的商城寵物、帳號資產 tdj.pets 的項圈寵物、金幣與藥劑，回傳 petRecords 由 TdjSystems.installPetRecords 與背包一起寫回。
 - 商城寵物：TmCloud.promoteCloudPet／renameShopPet 呼叫 tools/supabase/tianmo-pet-promotion.sql 的 RPC，未安裝時提示尚未開放。

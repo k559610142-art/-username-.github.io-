@@ -217,3 +217,36 @@ test('遊戲與 SQL 的材料數、金幣、藥劑一致',()=>{
  const rules=session().MonsterPetCollars.promotions,text=sql('tianmo-pet-promotion');
  for(const key of ['count','gold','potions'])assert.ok(text.includes('(array['+Array.from(rules,rule=>rule[key]).join(',')+'])[p_star+1]'),key);
 });
+test('補助型四技能：回春、守護、庇佑、涅槃，共用冷卻且不疊加',()=>{
+ const make=(star,count=1)=>{
+  const ctx=session(),P=ctx.PetSkills;
+  Object.assign(ctx,{hp:1000,maxHp:1000,updateReferenceHud(){},toast(){}});
+  const pets=Array.from({length:count},(_,i)=>({hp:1000,x:0,y:0,spawn:{npcId:i+1,npc:{hp:1000,name:'狐狸'}},petStats:{star,type:'補助型',maxHp:1000,maxMp:200}}));
+  ctx.Summons={battlePets:pets};
+  const source=read('character-actions'),i=source.indexOf(' damage(amount,{animate=true}'),method=source.slice(i,source.indexOf('\n',i)).trim().replace(/,$/,'');
+  ctx.deaths=0;Object.assign(ctx,{characterDead:false,CombatSound:{playerHit(){}},stats(){},playCharacterAction(){},PlayerProgression:{applyDeathPenalty(){ctx.deaths++;return 0}}});
+  vm.runInContext('var hero={'+method+'}',ctx);
+  return {ctx,P,pets,hit:n=>ctx.hero.damage(n),at(t,fighting=true){ctx.t=t;for(const pet of pets)P.tick(pet,fighting,t)}};
+ };
+ for(const [star,names] of [[2,[]],[3,['回春']],[4,['回春','守護']],[5,['回春','守護','庇佑']],[6,['回春','守護','庇佑','涅槃']]])
+  assert.deepEqual(plain(session().PetSkills.learned(star,'補助型').map(s=>s.name)),names);
+ {const q=make(3,3);q.ctx.hp=700;q.at(1000);assert.equal(q.ctx.hp,700);
+  q.ctx.hp=699;q.pets[1].hp=950;q.pets[2].hp=0;q.at(1500);
+  assert.equal(q.ctx.hp,799);assert.equal(q.pets[1].hp,1000);assert.equal(q.pets[2].hp,0);
+  q.ctx.hp=100;q.at(21499);assert.equal(q.ctx.hp,100);q.at(21500);assert.equal(q.ctx.hp,200);
+  q.ctx.hp=0;q.at(60000);assert.equal(q.ctx.hp,0);}
+ {const q=make(4,3);q.at(1000,false);q.hit(100);assert.equal(q.ctx.hp,900);
+  q.at(1500);q.hit(100);assert.equal(q.ctx.hp,815);assert.equal(q.P.guarded(1),1);
+  assert.equal(q.pets.filter(pet=>q.P.active(pet,'guard')).length,1);
+  q.ctx.t=21500;assert.equal(q.P.guarded(100),100);}
+ {const q=make(5);q.pets[0].petStats.type='戰鬥型';q.at(1000,false);q.hit(750);q.hit(50);assert.equal(q.ctx.hp,200);}
+ {const q=make(5);q.at(1000,false);q.hit(750);assert.equal(q.ctx.hp,250);
+  q.hit(150);assert.equal(q.ctx.hp,250);q.hit(100);assert.equal(q.ctx.hp,200);assert.equal(q.P.active(q.pets[0],'shield'),false);
+  q.hit(50);assert.equal(q.ctx.hp,150);
+  q.ctx.t=61000;q.hit(10);assert.equal(q.ctx.hp,140);q.ctx.t=71000;q.hit(10);assert.equal(q.ctx.hp,130);}
+ {const q=make(6,3);q.at(1000,false);q.hit(5000);
+  assert.equal(q.ctx.hp,300);assert.equal(q.ctx.characterDead,false);assert.equal(q.ctx.deaths,0);
+  q.ctx.t=300999;q.hit(5000);assert.equal(q.ctx.hp,0);assert.equal(q.ctx.characterDead,true);assert.equal(q.ctx.deaths,1);}
+ {const q=make(6);q.at(1000,false);q.pets[0].petState.mp=49;q.hit(5000);assert.equal(q.ctx.hp,0);}
+ {const q=make(6);q.at(1000,false);q.pets[0].hp=0;q.hit(5000);assert.equal(q.ctx.hp,0);}
+});
