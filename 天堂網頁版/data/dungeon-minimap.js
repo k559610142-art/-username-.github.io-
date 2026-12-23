@@ -1,10 +1,11 @@
 // 地監小地圖與樓梯標示（使用者 2026-11-17：騎士洞穴沒有樓梯、小地圖沒有場地縮圖）。
 //  小地圖：Map 0／4 以外的地圖改畫 tools/native-map/minimap.js 產生的 assets/native-world/<id>/minimap.png（data/dungeon-minimaps.js 給原生像素範圍），
+//   第五欄為 1 的地圖改讀 assets/native-world/minimap-<id>.png（檔名不重複，可一次上傳）。
 //   並在小地圖上標出樓梯／出入口（金色點）。
 //  樓梯：DB dungeon 表的出入口（DungeonPortals.sources）在地監裡沒有樓梯圖時看不出位置，地上畫一圈發光法陣＋目的地名稱，踩上去就傳送。
 //  載入順序：reference-hud.js（paintMini）、dungeon-portals.js、dungeon-minimaps.js 之後。
 (()=>{
- const images=new Map(),img=id=>{if(!images.has(id)){const i=new Image();i.src='assets/native-world/'+id+'/minimap.png?v=1';images.set(id,i);}return images.get(id);};
+ const images=new Map(),img=id=>{if(!images.has(id)){const i=new Image();i.onload=()=>{if(dungeon()===id)paintMini();};i.src='assets/native-world/'+(DUNGEON_MINIMAPS[id][4]?'minimap-'+id+'.png':id+'/minimap.png?v=1');images.set(id,i);}return images.get(id);};
  const dungeon=()=>{const id=window.activeMapId||0;return id!==0&&id!==4&&window.DUNGEON_MINIMAPS?.[id]?id:null;};
  const MAIN={0:'說話之島',4:'大陸'},targetName=(m,x,y)=>{const p=window.DungeonPortals?.portalAt(m,x,y),t=p?.targets?.[0];if(!t)return '出口';return MAIN[t[0]]||window.NATIVE_DUNGEON_MAPS?.[t[0]]?.name||'出口';};
  const basePaint=paintMini;

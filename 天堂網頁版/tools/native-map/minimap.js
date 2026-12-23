@@ -1,6 +1,6 @@
 // 地監／室內地圖的小地圖縮圖（使用者 2026-11-17：小地圖沒有場地縮圖）。
 // 讀 assets/native-world/<id>/*.json 的地板、補塊與物件，用 atlas64 圖塊在 1/4 解析度合成，再縮成 1/16 存成
-// assets/native-world/<id>/minimap.png，並把座標寫進 data/dungeon-minimaps.js（原點與原生像素尺寸）。
+// assets/native-world/minimap-<id>.png（舊圖為 <id>/minimap.png），並把座標寫進 data/dungeon-minimaps.js（原點與原生像素尺寸）。
 // 座標與 data/native-world.js 的 pixel() 相同：px=(a+b+x-floor(x/2)+y)*24、py=(b-a+width+y-floor(x/2))*12-12。
 // Usage: node tools/native-map/minimap.js [mapId ...]（不給就全部）
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
@@ -54,8 +54,8 @@ for (const id of list) {
     for (let y = 0; y < S; y++) { const Y = by + y; if (Y < 0 || Y >= H) continue; for (let x = 0; x < S; x++) { const X = bx + x; if (X < 0 || X >= W) continue; const o = (y * S + x) * 4, al = s[o + 3]; if (!al) continue; const d = (Y * W + X) * 3; buf[d] = s[o] * al + buf[d] * (1 - al); buf[d + 1] = s[o + 1] * al + buf[d + 1] * (1 - al); buf[d + 2] = s[o + 2] * al + buf[d + 2] * (1 - al); } } }
   const w = Math.ceil(W / OUT), h = Math.ceil(H / OUT), px = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let r = 0, g = 0, b = 0, n = 0; for (let yy = 0; yy < OUT; yy++) for (let xx = 0; xx < OUT; xx++) { const X = x * OUT + xx, Y = y * OUT + yy; if (X >= W || Y >= H) continue; const d = (Y * W + X) * 3; r += buf[d]; g += buf[d + 1]; b += buf[d + 2]; n++; } const o = (y * w + x) * 4; px[o] = r / n; px[o + 1] = g / n; px[o + 2] = b / n; px[o + 3] = 255; }
-  fs.writeFileSync(path.join(NW, String(id), 'minimap.png'), rgbaPng(w, h, px));
-  index[id] = [minX, minY, maxX - minX, maxY - minY];
+  fs.writeFileSync(path.join(NW, 'minimap-' + id + '.png'), rgbaPng(w, h, px)); // 檔名含地圖編號，方便一次上傳
+  index[id] = [minX, minY, maxX - minX, maxY - minY, 1];
   console.log(id, w + 'x' + h, 'pages', pages.size);
   if (pages.size > 400) pages.clear();
 }
