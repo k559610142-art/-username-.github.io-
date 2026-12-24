@@ -148,10 +148,10 @@ window.MonsterCardsUI=(()=>{
  const rows=()=>MonsterCards.all.map(id=>{const p=MonsterCards.parse(id);return {cardId:id,id:'No.'+p.card.no,name:MonsterCards.name(id),
   search:[p.card.name,p.card.slot,p.card.race,MonsterCards.tierName[p.card.tier],MonsterCards.finishName[p.finish]+'卡',effects(id)].join(' ')};});
  function tile(node,row){
-  const got=MonsterCards.seen(row.cardId),n=MonsterCards.counts()[row.cardId]||0;
+  const got=MonsterCards.seen(row.cardId),n=MonsterCards.counts()[row.cardId]||0,worn=(MonsterCards.owned()[row.cardId]||0)-n;
   node.classList.add('mc-tile',got?'collection-unlocked':'collection-locked');node.classList.toggle('mc-locked',!got);
   node.setAttribute('aria-label',row.name+(got?'，已收集':'，未收集'));
-  node.append(face(row.cardId),el('strong','',row.name),el('small','',got?(n?'持有 '+n:'已收集'):'未收集'));
+  node.append(face(row.cardId),el('strong','',row.name),el('small','',got?[n?'持有 '+n:'',worn?'已鑲嵌 '+worn:''].filter(Boolean).join('・')||'已收集':'未收集'));
  }
  function detail(node,row){
   const {card,finish}=MonsterCards.parse(row.cardId),got=MonsterCards.seen(row.cardId),n=MonsterCards.counts()[row.cardId]||0;

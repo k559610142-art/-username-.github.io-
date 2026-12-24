@@ -39,3 +39,4 @@
 .mc-remover-icon{display:block;width:64px;height:64px;object-fit:contain}
 .mc-dialog .mc-remover-line{display:flex;align-items:center;gap:8px}.mc-remover-line .mc-remover-icon{flex:none;width:40px;height:40px}
 .mc-gear{border-top:1px solid #475865}.mc-gear .mc-sockets{grid-template-columns:repeat(3,minmax(0,130px));justify-content:start}
+.mc-owned-toggle{display:block;width:100%;min-height:40px;margin:6px 0}.mc-owned-toggle[hidden]{display:none}

@@ -125,6 +125,12 @@ window.MonsterCards=(()=>{
   for(const c of freeCards())out[c.card]=(out[c.card]||0)+c.count;
   return out;
  }
+ // 擁有的卡：卡片冊加上已鑲在裝備上的，寄賣中的不算。
+ function owned(){
+  const out={};
+  if(ledger.ready&&online())for(const c of ledger.cards)out[c.card]=(out[c.card]||0)+c.count;
+  return out;
+ }
  const seen=id=>state.seen.includes(id)||ledger.cards.some(c=>c.card===id);
  // 可寄賣的卡：每種列一張，交給後台核對。
  const sellable=()=>{const by=new Map(freeCards().map(c=>[c.card,c]));return all.filter(id=>by.has(id)).map(id=>({uid:by.get(id).id,key:lootPrefix+id,count:1}));};
@@ -323,6 +329,6 @@ window.MonsterCards=(()=>{
  if(typeof setInterval==='function'){setInterval(tickPoison,250);setInterval(flushClaims,20000);}
  return {defs,all,parse,name,effects:id=>{const p=parse(id);return p?[...p.card.eff.map(e=>e.t),...(p.finish?[finishName[p.finish]+'：'+bonusText(id)]:[])].join('、'):'';},bonusText,tierName,finishName,category,socketed,has,active,value,stats:()=>active().stats,equipError,insertError,
   restore,snapshot,touch,sellable,reload,get state(){return state;},install(next){state=next;touch();},
-  load,resetLedger,flushClaims,insert,remove,buyRemover,counts,seen,get removers(){return ledger.removers;},get ready(){return online()&&ledger.ready;},get busy(){return busy;},get pendingClaims(){return state.claims.length;},
+  load,resetLedger,flushClaims,insert,remove,buyRemover,counts,owned,seen,get removers(){return ledger.removers;},get ready(){return online()&&ledger.ready;},get busy(){return busy;},get pendingClaims(){return state.claims.length;},
   isLoot,roll,dropList,credit,race,outgoing,strike,incoming,afterHit,tickPoison,onKill,revive,scale,expRate,syncPets,limits:{boss:bossLimit,finish:finish.limit,removerCost}};
 })();

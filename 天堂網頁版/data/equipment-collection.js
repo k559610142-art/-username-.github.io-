@@ -87,12 +87,14 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
   pager.setAttribute('aria-label','收藏分頁');
   results.append(pager);
   const pageSize=36;
-  let tab=initialTab,page=0,selected=null;
+  let tab=initialTab,page=0,selected=null,ownedOnly=false;
+  const ownedButton=catalogButton('',()=>{ownedOnly=!ownedOnly;page=0;selected=null;refresh();},'mc-owned-toggle');
+  if(window.MonsterCardsUI)search.after(ownedButton);
   function show(row,items) {
     selected=row;
     detail.replaceChildren();
     for(const button of cards.children)button.setAttribute('aria-pressed',String(button.collectionRow===row));
-    if(!row){if(tab!=='references'||rows.references.length)detail.append(uiElement('p','','沒有符合條件的項目。'));return;}
+    if(!row){if(tab!=='references'||rows.references.length)detail.append(uiElement('p','',tab==='references'&&ownedOnly&&!search.value.trim()?'目前沒有擁有的卡片。擊敗怪物有機會掉落。':'沒有符合條件的項目。'));return;}
     detail.append(uiElement('h3','',row.name));
     if(tab==='sets'){
       const progress=EquipmentSets.progress(row,items);
@@ -144,7 +146,11 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
     search.hidden=tab==='references'&&!rows.references.length;
     const items=window.OwnedInventory?.items||[];
     const query=search.value.trim().toLowerCase();
+    const cardPage=tab==='references'&&!!window.MonsterCardsUI,mine=cardPage?MonsterCards.owned():{};
+    ownedButton.hidden=!cardPage;
+    ownedButton.textContent=ownedOnly?'顯示全部卡片':'顯示擁有卡片（'+Object.values(mine).reduce((n,v)=>n+v,0)+' 張）';
     const visible=rows[tab].filter(row=>{
+      if(cardPage&&ownedOnly&&!mine[row.cardId])return false;
       const aliases=variants.get(collectionKey(key(row)))||[];
       const terms=[row.name,row.id,row.search||'',...aliases.flatMap(item=>[item.name,item.id]),...(row.required||[]),...(row.keys||[]).map(k=>byKey.get(k)?.name)];
       return terms.join(' ').toLowerCase().includes(query);
