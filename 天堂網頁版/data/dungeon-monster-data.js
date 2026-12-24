@@ -177,3 +177,9 @@ for(const [gfx,source]of Object.entries({}))if(!islandMonsterFrames[gfx]&&island
 for(const s of islandMonsterSpawns){
  if(s.mapId===410&&!s.group&&!s.boss&&!s.resident&&!s.quest&&!s.decoration&&s.npc?.kind==='L1Monster')s.respawn=[30,60];
 }
+// Incremental native map monsters: 82
+Object.assign(dungeonMonsterFrames,{});
+for(const [g,clips]of Object.entries({}))islandMonsterFrames[g]=clips;
+for(const f of [])nativeMonsterFiles.add(f);
+for(const s of [{"mapId":82,"spawnId":801511894,"zone":"影魔","count":40,"npcId":45162,"group":0,"point":[32698,32823],"random":[0,0],"bounds":[32640,32768,32767,32895],"heading":5,"respawn":[60,120],"movement":50},{"mapId":82,"spawnId":801511895,"zone":"死神","count":40,"npcId":45221,"group":0,"point":[32698,32823],"random":[0,0],"bounds":[32640,32768,32767,32895],"heading":5,"respawn":[60,120],"movement":50},{"mapId":82,"spawnId":801511896,"zone":"活鎧甲","count":40,"npcId":45322,"group":0,"point":[32698,32823],"random":[0,0],"bounds":[32640,32768,32767,32895],"heading":5,"respawn":[60,120],"movement":50},{"mapId":82,"spawnId":801511897,"zone":"鋼鐵高崙","count":40,"npcId":45372,"group":0,"point":[32698,32823],"random":[0,0],"bounds":[32640,32768,32767,32895],"heading":5,"respawn":[60,120],"movement":50},{"mapId":82,"spawnId":801511898,"zone":"魂的捕食者","count":2,"npcId":46041,"group":0,"point":[32703,32831],"random":[0,0],"bounds":[32640,32768,32767,32895],"heading":0,"respawn":[60,120],"movement":50}]){dungeonMonsterSpawns.push(s);islandMonsterSpawns.push({...s,npc:islandMonsterTemplates[s.npcId]});}
+for(const [gfx,source]of Object.entries({}))if(!islandMonsterFrames[gfx]&&islandMonsterFrames[source])islandMonsterFrames[gfx]=islandMonsterFrames[source];
