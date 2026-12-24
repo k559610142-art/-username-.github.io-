@@ -413,27 +413,32 @@ const Mercenary=(()=>{
   }
   render();
  }
+ // 點數商店的道具格：一排 4 個，窄畫面一排 2 個。
+ function shopItem(grid,{image,name,cost,note,action}){
+  const card=el('article','dc-product merc-card'),art=el('img');art.alt='';art.src=image;
+  card.append(art,el('h3','',name),el('span','dc-price','⚔ '+cost+' 點'));
+  if(note)card.append(el('p','merc-meta',note));
+  card.append(action);grid.append(card);
+  return card;
+ }
  function cloudShopView(body){
-  const pending=window.TmCloud.pendingMercTicket();
-  const card=el('article','dc-product merc-card');
-  const buy=button(pending?'確認上次兌換':'兌換',()=>redeemCloudTicket());
-  buy.disabled=busy||(!pending&&(cloudPoints??0)<300);
-  card.append(el('h3','','鑽石抽獎卷 ×1'),el('p','merc-meta','300 傭兵點數'),
-   el('p','merc-meta',cloudPoints===null?'讀取雲端點數…':'雲端傭兵點數 '+cloudPoints.toLocaleString()),buy);
+  const pending=window.TmCloud.pendingMercTicket(),bar=el('div','merc-shop-bar'),grid=el('div','dc-products merc-grid merc-shop-grid');
+  bar.append(el('strong','',cloudPoints===null?'讀取雲端點數…':'雲端傭兵點數 '+cloudPoints.toLocaleString()));
   if(!window.TmCloud.economyEnabled){
    const recover=button('領取先前入帳的抽獎卷',()=>redeemCloudTicket(true));
    recover.disabled=busy||pending;
-   card.append(recover);
+   bar.append(recover);
   }
-  body.append(card);
+  const buy=button(pending?'確認上次兌換':'兌換',()=>redeemCloudTicket());
+  buy.disabled=busy||(!pending&&(cloudPoints??0)<300);
+  shopItem(grid,{image:'assets/interface/items/diamond-raffle.webp',name:'鑽石抽獎卷 ×1',cost:300,action:buy});
   if(window.MonsterCards){
-   const cost=MonsterCards.limits.removerCost,tool=el('article','dc-product merc-card');
-   const get=button('兌換',buyCardRemover);get.disabled=busy||!MonsterCards.ready||(cloudPoints??0)<cost;
-   const art=el('img','mc-remover-icon');art.alt='';art.src=MonsterCardsUI.removerIcon;tool.append(art,el('h3','','卡片移除道具 ×1'),el('p','merc-meta',cost+' 傭兵點數'),
-    el('p','merc-meta','移除裝備上的 1 張卡片，可指定要移除哪張，卡片會回到卡片冊。'),
-    el('p','merc-meta',MonsterCards.ready?'目前持有 '+MonsterCards.removers+' 個':'後台尚未開放'),get);
-   body.append(tool);
+   const cost=MonsterCards.limits.removerCost,get=button('兌換',buyCardRemover);
+   get.disabled=busy||!MonsterCards.ready||(cloudPoints??0)<cost;
+   shopItem(grid,{image:MonsterCardsUI.removerIcon,name:'卡片移除道具 ×1',cost,note:MonsterCards.ready?'目前持有 '+MonsterCards.removers+' 個':'後台尚未開放',action:get})
+    .title='移除裝備上的 1 張卡片，可指定要移除哪張，卡片會回到卡片冊。';
   }
+  body.append(bar,grid);
  }
  async function buyCardRemover(){
   if(busy)return;
@@ -524,7 +529,7 @@ const Mercenary=(()=>{
  }
  function shopView(body){
   const c=me();body.append(el('p','dc-muted','傭兵點數由傭兵公會發放：你的角色登記成傭兵並被雇用就會得到，雇用時間越長點數越多。'));
-  const grid=el('div','dc-products merc-grid');
+  const grid=el('div','dc-products merc-grid merc-shop-grid');
   for(const s of R.shop){const item=itemOf(s.key),card=el('article','dc-product merc-card'),img=el('img','merc-item-icon');img.alt='';if(item?.icon)img.src=item.icon;
    const buy=button('兌換',()=>run('/api/merc/shop',{itemId:s.id},'已兌換 '+(item?.name||s.key)+' × '+s.count+'。'));buy.disabled=busy||(c?.mercPoints||0)<s.cost;
    card.append(img,el('h3','',(item?.name||s.key)+' × '+s.count),el('span','dc-price','⚔ '+s.cost+' 點'),buy);grid.append(card);}
@@ -598,11 +603,14 @@ const Mercenary=(()=>{
  .merc-hired-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:8px 0;padding:6px 0;border-block:1px solid #59462b;text-align:center;font-size:13px}
  .merc-hired-stats dt{color:#bda580}
  .merc-hired-stats dd{margin:2px 0 0;color:#f3dfa6;font-weight:600;font-variant-numeric:tabular-nums}
-  .mercenary-window .merc-board-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-  .merc-board-grid .merc-card{min-width:0}
+  .mercenary-window :is(.merc-board-grid,.merc-shop-grid){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  :is(.merc-board-grid,.merc-shop-grid) .merc-card{min-width:0}
+  .merc-shop-grid .merc-card{padding:14px 8px}
+  .merc-shop-grid .merc-card>img{width:64px;height:64px;image-rendering:auto}
+  .merc-shop-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:12px;color:#f0c674}
   .merc-board-grid .dc-button{max-width:100%;white-space:normal}
   @container (max-width:640px){
-   .mercenary-window .merc-board-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .mercenary-window :is(.merc-board-grid,.merc-shop-grid){grid-template-columns:repeat(2,minmax(0,1fr))}
   }
  `;
  document.head.append(style);

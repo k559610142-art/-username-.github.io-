@@ -678,6 +678,7 @@ NPC 穿衣服（2026-11-13）：
 - 規則：部位須相符（手套歸盔甲，臂甲歸盾牌，耳環、戒指、項鍊、腰帶歸飾品）；同一種怪物全身只能一張；BOSS 最多 3 張；閃光與鑽石加成最多 6 張。
 - 掉落率（使用者 2026-12-24 定案；數值在 monster-cards.js 的 dropRate）：普通 1/5,000（閃光 1/50,000）、稀有 1/10,000（特別版 1/100,000）、英雄 1/20,000（鑽石 1/200,000）、BOSS 1/200（鑽石 1/2,000）。離線掛機同步適用。
 - 移除道具：後台計數，傭兵商店 50 點，以單號防止斷線重複扣款。背包「全部／道具」第一格由 MonsterCardsUI.bagTile 顯示圖示與數量，不計入背包格數，不能丟棄或交易；點選後 openRemover() 列出所有鑲有卡片的裝備。裝備介紹的「移除卡片」只列該件裝備，沒有道具時按鈕停用。按兩次才扣道具。圖示為 monster-cards-ui.js 內嵌 SVG，不需上傳。
+- 傭兵點數商店版面：mercenary.js 的 cloudShopView 以 shopItem() 加入道具格，merc-shop-grid 一排 4 個（視窗寬 640px 以下一排 2 個）。新增道具時再呼叫一次 shopItem()。
 - 掛接：equipment-sets.js（一般能力合計）、owned-inventory.js（交易、穿戴、獎勵）、player-progression.js（掉落、經驗、金幣、擊殺回復）、island-combat.js（傷害、命中後效果）、player-ability-rules.js 與 class-buffs.js（技能傷害、抗性、負重）、island-npc-ai.js（減傷）、character-actions.js（攻速、復活）、movement-config.js（移速）、summons.js（寵物）、cloud-account.js（同步、RPC）、mercenary.js（商店）。
 - 改動卡片 HP／MP 時，確認合計不超過 SQL 的 tm_card_vital_allowance（2400／1000，現有最高 2280／890）。
 - 傭兵登記的戰力由後端重算，不含卡片能力。
