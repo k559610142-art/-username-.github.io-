@@ -4,6 +4,7 @@ window.BossCombat=(()=>{
  const is=m=>!!m?.spawn&&!m.spawn.ally&&!m.spawn.bot&&!m.spawn.minion&&(m.spawn.boss||/BOSS/i.test(m.spawn.npc?.name||''));
  const rage=m=>is(m)&&m.hp>0&&m.hp*10<m.spawn.npc.hp*3;
  function scale(m,k,amount){
+  if(m?.spawn?.arena)amount*=m.spawn.arena.power; // 無限大賽每輪提高攻擊
   if(!is(m)||amount<=0)return amount;
   const level=m.spawn.npc.level,dragon=dragons.get(m.spawn.npcId);
   const factors=dragon||(level<50?[1.3,1.2,1.1]:level<70?[1.6,1.4,1.2]:level<90?[2,1.6,1.3]:level<110?[2.3,1.8,1.4]:level>=170?[1.8,1.35,1.12]:[2,1.5,1.2]);
@@ -85,5 +86,5 @@ window.BossCombat=(()=>{
    if(r.hit)Summons.hurt(a,scale(m,k,r.damage));
   }
  }
- return {is,rage,scale,active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
+ return {is,rage,scale,radius:k=>radii[k.id]||Math.max(...(k.area||[]),0),active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
 })();

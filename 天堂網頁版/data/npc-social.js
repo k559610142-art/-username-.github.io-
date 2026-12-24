@@ -59,7 +59,7 @@ const NpcSocial=(()=>{
   whisper(b,'要不要組隊一起打怪？密我「好，組隊」，或到選單 → 社交接受邀請。');render();return true;
  }
  function join(b){
-  if(!checkOwner()||!usable(b)||b.fp.social==='leaving'||party.size>=3)return false;
+  if(!checkOwner()||window.Colosseum?.inside||!usable(b)||b.fp.social==='leaving'||party.size>=3)return false;
   if(deal?.bot===b){whisper(b,'先完成這筆交易，再一起練功吧。');return false;}
   if(!adopt(b))return false;
   invite=null;remember(b);whisper(b,'組好了！你帶路，我會跟著你、幫打你正在打的怪。');render();return true;
@@ -267,6 +267,11 @@ const NpcSocial=(()=>{
  function tick(){
   if(!checkOwner())return;
   for(const b of IslandMonsters.botList)remember(b);
+  if(window.Colosseum?.inside){ // 競技場內不可帶假人隊友
+   if(invite){invite=null;render();}
+   for(const b of [...party]){party.delete(b);b.fp.partyOwner=null;release(b);if(!b.fp.merc)message(b.spawn.npc.name+' 不能進入競技場，已離隊。');render();}
+   return;
+  }
   if(invite&&now()>invite.until){invite=null;render();}
   if(deal){
    if(now()>deal.until||CharacterActions.dead){cancelDeal('等不到你，這次先取消交易。');}

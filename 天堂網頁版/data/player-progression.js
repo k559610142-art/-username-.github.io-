@@ -28,6 +28,7 @@ const PlayerProgression = (() => {
     return thresholds.find(([level])=>level===(character.level||1))?.[1]||0;
   }
   function applyDeathPenalty(){
+    if(window.ArenaBattle?.active)return 0; // 競技場內倒下不扣經驗
     const experience=window.activeCharacterExperience;
     if(!Number.isSafeInteger(experience)||experience<=0)return 0;
     const index=levelFor(experience)-1;
@@ -113,9 +114,9 @@ const PlayerProgression = (() => {
       document.querySelector('#log').textContent='獎勵尚未領取，請確認背包空間及本機存檔可用後再擊殺。';
       return false;
     }
-    window.MonsterCards?.onKill();window.MonsterCards?.flushClaims();
+    if(!mob.spawn.arena){window.MonsterCards?.onKill();window.MonsterCards?.flushClaims();}
     reward.claimed=true; // 同一條生命只發一次；儲存失敗仍可用原獎勵重試。
-    window.OfflineIdle?.onKill(mob); // 離線掛機：記錄掛機地圖的擊殺速度與怪物比例（offline-idle.js）
+    if(!mob.spawn.arena)window.OfflineIdle?.onKill(mob); // 離線掛機：記錄掛機地圖的擊殺速度與怪物比例（offline-idle.js）
     const text=['擊殺 '+mob.spawn.npc.name,'經驗 +'+reward.experience,...(window.activeCharacterLawful>lawfulBefore?['正義 +'+(window.activeCharacterLawful-lawfulBefore)]:[]),...reward.loot.map(item=>item.name+' × '+item.count)];
     if(window.activeCharacterLevel>before)text.push('升至 Lv. '+window.activeCharacterLevel);
     document.querySelector('#log').textContent=text.join(' · ');

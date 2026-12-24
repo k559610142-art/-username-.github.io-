@@ -572,7 +572,7 @@ const Mercenary=(()=>{
   const contracts=window.TmCloud?.offlineOnly?[]:cloudEconomy()?cloudContracts():[contract()].filter(Boolean);
   if(window.gameFlowState!=='playing'||!window.FakePlayers?.hireBot||!window.NpcSocial?.adopt){following.clear();return;}
   for(const k of contracts)notifyExpired(k);
-  const active=contracts.filter(k=>k.mode==='follow'&&k.until>Date.now());
+  const active=window.Colosseum?.inside?[]:contracts.filter(k=>k.mode==='follow'&&k.until>Date.now()); // 競技場內不可帶傭兵，離場後自動回來
   for(const [id,bot] of following){
    if(active.some(k=>k.id===id)&&IslandMonsters.botList.includes(bot))continue;
    if(IslandMonsters.botList.includes(bot)){NpcSocial.dismiss(bot);IslandMonsters.removeAlly(bot);}

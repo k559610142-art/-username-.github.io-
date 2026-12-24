@@ -170,7 +170,7 @@ const IslandNpcAi = (() => {
       mob.skillUse.set(skill.order, {count: (use?.count || 0) + 1, ready: now + Math.max(skill.reuse, skill.spell?.reuse || 0)});
       mob.mp -= skill.spell?.mp || 0;
     }
-    mob.action = {clip: skill?.type === 2 ? 'cast' : skill?.action === 30 ? 'special' : 'attack', start: now, end: now + duration};
+    mob.action = {clip: skill?.type === 2 ? 'cast' : skill?.action === 30 ? 'special' : 'attack', start: now, end: now + duration, order: skill?.order};
     CombatSound.monsterAttack(mob,skill,duration);
     return duration;
   }
@@ -186,7 +186,7 @@ const IslandNpcAi = (() => {
     }
     const gap = distance(mob.x, mob.y, worldX, worldY);
     const leash = mob.spawn.movement || 12;
-    if (gap > 18 || distance(mob.homeX, mob.homeY, worldX, worldY) > leash + 2) {
+    if (!mob.spawn.arena && (gap > 18 || distance(mob.homeX, mob.homeY, worldX, worldY) > leash + 2)) {
       calm(mob);
       return false;
     }
@@ -250,7 +250,7 @@ const IslandNpcAi = (() => {
     revive.hidden = true;
   };
   game.append(revive);
-  return {reset, pickSkill,beginAttack,castRange,playerActive, provoke, provokeBot, update, canFight,infectPoison,curePoison,cureStone,cureSlow,applyNegativeStatus,get lastControlResult(){return lastControlResult;},
+  return {reset, strike, pickSkill,beginAttack,castRange,playerActive, provoke, provokeBot, update, canFight,infectPoison,curePoison,cureStone,cureSlow,applyNegativeStatus,get lastControlResult(){return lastControlResult;},
     updateRevive(){revive.hidden = window.gameFlowState !== 'playing' || !CharacterActions.dead;},
     cure(){window.BossCombat?.clear();cureStone();cureSlow();curePoison();},
     get negativeEffects(){

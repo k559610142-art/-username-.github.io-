@@ -170,6 +170,7 @@ const FakePlayers=(()=>{
   if(window.gameFlowState!=='playing'||!sceneStarted||!looks.length)return;
   const time=movementTime(),map=window.activeMapId||0,all=IslandMonsters.botList;
   if(!enabled){for(const b of all){IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);}return;}
+  if(window.Colosseum?.inside){for(const b of all)if(!b.fp.stall&&(b.spawn.mapId||0)===4){IslandMonsters.removeAlly(b);used.delete(b.spawn.npc.name);}return;} // 競技場只留真人
   for(const [name,until]of recentlyDeparted)if(time>=until)recentlyDeparted.delete(name);
   for(const b of all){
    if(b.fp.stall||b.fp.social||b.fp.partyOwner)continue;

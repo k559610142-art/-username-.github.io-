@@ -239,7 +239,7 @@ const ClassBuffs=(()=>{
  const rooted=mob=>has(mob,'root');
  const slowed=mob=>has(mob,'slow');
  function stun(mob,ms){mob.ready=Math.max(mob.ready||0,now()+ms);}
- function mark(mob,id,ms){let d=debuffs.get(mob);if(!d){d={};debuffs.set(mob,d);}d[id]=now()+ms;}
+ function mark(mob,id,ms,shared){if(mob.spawn?.arena&&!shared)window.ArenaBattle?.mark(mob,id,ms);let d=debuffs.get(mob);if(!d){d={};debuffs.set(mob,d);}d[id]=now()+ms;}
  function targetDebuffActive(mob,id){return (debuffs.get(mob)?.[id]||0)>now();}
  // Extra effect after an attack skill cast by player-skills.js.
  function afterCast(id,mob){

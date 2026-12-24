@@ -11,7 +11,7 @@
  let session,flight=false,next=0,frame=0,lastOk=0,failures=0;
  const say=text=>window.GameChat?.say(text,'sys');
  function leave(){
-  const old=session;
+  const old=session;if(old?.arena)return;
   session=null;peers.clear();layer.replaceChildren();queue.length=0;heard.clear();next=failures=0;
   if(old)TmCloud.nearby(old.owner,old.id,null).catch(()=>{});
  }
@@ -42,6 +42,7 @@
  function receive(rows,t){
   const seen=new Set();
   for(const r of rows){
+   if(window.Colosseum?.hides(r?.name))continue;
    if(!r?.id||!r.name||!Number.isInteger(r.x)||!Number.isInteger(r.y))continue;
    const avatar=characterCatalog.jobs[r.role]?.[Number(r.gender)];
    if(!Object.hasOwn(fullCharacterAssets.avatars,avatar))continue;
@@ -87,7 +88,7 @@
  }
  function drawPeers(t){
   frame=0;if(!session||!peers.size)return;
-  if(!active()||session.map!==map()||session.owner!==active()){leave();return}
+  if(!active()||session.map!==map()||session.owner!==active()){if(!session.arena)leave();return}
   frame=requestAnimationFrame(drawPeers);
   const v=getRenderedSceneView(),s=characterRenderScale();
   for(const p of peers.values()){
@@ -118,8 +119,8 @@
  }
  async function tick(){
   const owner=active(),now=performance.now();
-  if(session&&(owner!==session.owner||session.map!==map()))leave();
-  if(!owner)return;
+  if(session&&!session.arena&&(owner!==session.owner||session.map!==map()||window.ArenaBattle?.active))leave();
+  if(!owner||window.ArenaBattle?.active)return; // 競技場改由 arena-battle.js 同步
   if(!session)session={owner,map:map(),id:crypto.randomUUID()};
   if(peers.size&&now-lastOk>6000)receive([],now);
   if(flight)return;
@@ -144,12 +145,18 @@
  }
  document.addEventListener('player-chat',e=>{
   const text=String(e.detail||'').trim();
-  if(!active()||!text||/^[/"／]/.test(text))return;
+  if(!active()||window.ArenaBattle?.active||!text||/^[/"／]/.test(text))return;
   if(queue.length>=4){say('附近訊息過多，請稍後再試。');return}
   if(session&&(session.map!==map()||session.owner!==active()))leave();
   queue.push(text.slice(0,60));next=Math.min(next,lastOk+400);tick();
  });
  document.addEventListener('visibilitychange',tick);
- window.addEventListener('pagehide',leave);
+ window.addEventListener('pagehide',()=>{if(!session?.arena)leave();});
+ function arena(rows){
+  if(!rows.length){if(session?.arena){session=null;peers.forEach(p=>{p.box.remove();for(const m of p.pets)m.node.remove();});peers.clear();heard.clear();}return;}
+  if(session&&!session.arena)leave();
+  const owner=active();if(!owner)return;session={owner,map:map(),arena:true};receive(rows,performance.now());
+ }
+ window.NearbyPlayers={snapshot,arena};
  setInterval(tick,150);
 })();

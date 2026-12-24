@@ -679,8 +679,35 @@ NPC 穿衣服（2026-11-13）：
 - 規則：部位須相符（手套歸盔甲，臂甲歸盾牌，耳環、戒指、項鍊、腰帶歸飾品）；同一種怪物全身只能一張；BOSS 最多 3 張；閃光與鑽石加成最多 6 張。
 - 掉落率（使用者 2026-12-24 定案；數值在 monster-cards.js 的 dropRate）：普通 1/5,000（閃光 1/50,000）、稀有 1/10,000（特別版 1/100,000）、英雄 1/20,000（鑽石 1/200,000）、BOSS 1/200（鑽石 1/2,000）。離線掛機同步適用。
 - 移除道具：後台計數，傭兵商店 50 點，以單號防止斷線重複扣款。背包「全部／道具」第一格由 MonsterCardsUI.bagTile 顯示圖示與數量，不計入背包格數，不能丟棄或交易；點選後 openRemover() 列出所有鑲有卡片的裝備。裝備介紹的「移除卡片」只列該件裝備，沒有道具時按鈕停用。按兩次才扣道具。圖示為 monster-cards-ui.js 內嵌 SVG，不需上傳。
+- 移除道具圖示（使用者 2026-12-24 提供）：160×160 WebP 內嵌在 monster-cards-ui.js 的 removerIcon，背包、商店、移除視窗共用，不需上傳。
 - 傭兵點數商店版面：mercenary.js 的 cloudShopView 以 shopItem() 加入道具格，merc-shop-grid 一排 4 個（視窗寬 640px 以下一排 2 個）。新增道具時再呼叫一次 shopItem()。
 - 掛接：equipment-sets.js（一般能力合計）、owned-inventory.js（交易、穿戴、獎勵）、player-progression.js（掉落、經驗、金幣、擊殺回復）、island-combat.js（傷害、命中後效果）、player-ability-rules.js 與 class-buffs.js（技能傷害、抗性、負重）、island-npc-ai.js（減傷）、character-actions.js（攻速、復活）、movement-config.js（移速）、summons.js（寵物）、cloud-account.js（同步、RPC）、mercenary.js（商店）。
 - 改動卡片 HP／MP 時，確認合計不超過 SQL 的 tm_card_vital_allowance（2400／1000，現有最高 2280／890）。
 - 傭兵登記的戰力由後端重算，不含卡片能力。
 - 測試：tools/monster-cards.test.cjs、tools/monster-cards-sql.test.cjs（需要 @electric-sql/pglite）。
+
+奇岩競技場（2026-12-25，v20261225c）：
+- data/colosseum.js（載入在 native-npc-dialogs.js 後）、data/colosseum.css：場地在 Map 4 的 33491～33519, 32721～32748，四周封閉、非安全區。
+- 入口：目錄「競技場」（reference-menu.js 的 arena）開啟報名視窗。圖示為內嵌 SVG，在 reference-skin.js。場外沒有傳送 NPC。
+- 後台：tools/supabase/tianmo-arena.sql 的 tm_arena(角色, 動作, 資料)，動作有 status／create／join／queue／cancel／leave／enter；資料表 tm_arena_players 只記錄報名狀態。前端由 TmCloud.arena 呼叫，每 2.5 秒查詢一次（報名中、場內或視窗開啟時）。尚未執行 SQL 時顯示「競技場報名尚未開放」。
+- 配對：單人或 2～4 人隊伍（4 位數房號），隊伍不拆開，湊滿剛好 4 人才成立，等最久的優先。成立後倒數 8 秒，四人依 seat 傳送到各自位置。12 秒沒有連線的隊伍不列入配對；未進場 90 秒、已進場 5 分鐘沒有連線會清除；成立 60 秒仍未進場視為放棄。
+- 限制：Colosseum.inside 為 true 時，mercenary.js 讓傭兵離開（離場後自動回來），npc-social.js 讓假人隊友離隊，fake-players.js 不產生路人；寵物與召喚物不受影響。nearby-players.js 只顯示同一場玩家。
+- 離場：場內競技場警衛 50008（33500,32747）或報名視窗「離開競技場」，傳到 33499,32766。離開場地就通知後台；沒有場次卻在場內會送回場外。
+- 測試：tools/colosseum.test.cjs、tools/arena-sql.test.cjs（需要 @electric-sql/pglite）。
+- 測試後台與遊戲同步時，兩個視窗都要曾切到前景，否則場景不會開始更新。
+
+無限大賽（2026-12-25，v20261225c）：
+- data/arena-battle.js（載入在 nearby-players.js 後）＋後台 tm_arena_sync（同一個 tools/supabase/tianmo-arena.sql）。每位玩家約每 0.3 秒同步一次，斷線會用同一序號重送，傷害不會重複計算。
+- 後台決定：怪物種類與血量、扣血、死亡、仇恨、關卡、時間與最佳紀錄（tm_arena_records）。資料表 tm_arena_matches／fighters／mobs 是暫存（unlogged）。
+- 每次同步都帶上次的 rev，後台只回傳之後有變動的怪物；新加入或重連時 rev 為 0，會收到全部。
+- 走位與攻擊：每隻怪物由「正被追打的玩家」的瀏覽器跑原本 AI 並回報，其他人照後台位置顯示。目標是傷害最高者（超過 25% 才換人）；倒下、斷線 3 秒會換人，隱身或切到背景排最後。
+- 怪物 spawn.arena＝{no,power}。island-monsters.js 的 advance／damage／botHit 遇到 arena 一律交給 ArenaBattle，不可在別處直接改 hp 或走位。召喚小怪在場內停用。
+- 場內怪物一格一隻（ArenaBattle.taken／detours）：前方被佔就繞到目標旁空位，四周 8 格站滿時在外圈等。
+- 減益由 ClassBuffs.mark 送出並共享；BOSS 範圍技由每位玩家各自判斷是否在範圍內並承受傷害。
+- 關卡：每 4 關一輪，前 3 關各 40 隻（限時 5 分鐘），第 4 關 BOSS（限時 8 分鐘），順序巴列斯、巨蟻女皇、巴風特、惡魔、不死鳥、巴拉卡斯。每輪一般怪血量 ×1.3、BOSS ×1.15、攻擊 +15%（最高 6 倍）。數值在 tm_arena_spawn，攻擊倍率在 arena-battle.js 的 create。
+- 每日次數：每個帳號每天一次，台灣時間 0 點重置，記在 tm_arena_days（每帳號一列）。第 1 關開打時 tm_arena_sync 為場上的人各記一次，晚到的人到場時記；重連不重複記。tm_arena 的 create／join／queue 檢查（TM_ARENA_DAILY），狀態的 daily 供視窗顯示。
+- 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家。全員倒下（斷線 30 秒視同倒下）或時間到就結束，15 秒後離場。
+- 獎勵：站著的玩家得到怪物原本的經驗，不掉落道具、卡片；場內倒下不扣經驗；不計入離線掛機紀錄。沒有報名費與過關獎勵。
+- 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。
+- 原版資料：spawnlist_ub（table-151，ub_id 1 為奇岩）、ub_settings（table-181）、ub_supplies（table-182）。
+- 測試：tools/arena-battle.test.cjs、tools/arena-sql.test.cjs。

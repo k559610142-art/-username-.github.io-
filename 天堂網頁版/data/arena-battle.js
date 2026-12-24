@@ -1,0 +1,158 @@
+// 無限大賽（使用者 2026-12-24）：4 位真人打同一批怪物。後台 tm_arena_sync 是裁判（tools/supabase/tianmo-arena.sql）。
+// 每隻怪物由「正被追打的玩家」的瀏覽器操作走位與攻擊，其他人照後台資料顯示；血量、死亡、過關只看後台。
+window.ArenaBattle=(()=>{
+ const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
+ const GAP=300,say=text=>window.GameChat?.say(text,'system');
+ const mobs=new Map(),chat=[];
+ let game=null,state=null,got=0,seq=0,flight=false,next=0,lastOk=0,sent=null,hits=new Map(),marks=[],moved=new Map(),actId=Date.now()%900000,hud=null,hudKey='',result=null,lostNote=false;
+ const current=()=>window.Colosseum?.battle||null;
+ const lap=()=>Math.floor(Math.max(0,state.stage-1)/4);
+ function clearMobs(){for(const m of mobs.values())IslandMonsters.removeAlly(m);mobs.clear();}
+ function reset(){
+  clearMobs();state=null;sent=null;hits=new Map();marks=[];moved=new Map();chat.length=0;lastOk=0;next=0;lostNote=false;
+  window.NearbyPlayers?.arena([]);if(hud)hud.hidden=true;hudKey='';
+ }
+ const pendingHp=no=>(hits.get(no)||0)+(sent?.h?.find(h=>h[0]===no)?.[1]||0);
+ // 自己打出的傷害先扣在畫面上，死亡一律等後台確認。
+ function hit(mob,amount){
+  const no=mob.spawn.arena.no;if(!game||!mob.hp||state?.phase!=='fight'||CharacterActions.dead)return false;
+  hits.set(no,Math.min(20000000,(hits.get(no)||0)+Math.max(1,Math.floor(amount))));mob.hp=Math.max(1,mob.serverHp-pendingHp(no));return true;
+ }
+ function mark(mob,id,ms){if(Number.isFinite(ms)&&marks.length<40)marks.push([mob.spawn.arena.no,Number(id),Math.round(Math.max(1,Math.min(60000,ms)))]);}
+ function create(row){
+  const [no,npcId,hp,max,x,y,dir]=row,base=islandMonsterTemplates[npcId];if(!base||!islandMonsterFrames[base.gfx])return null;
+  const power=Math.min(6,1+.15*lap());
+  const spawn={spawnId:960000000+no,npcId,mapId:4,zone:'無限大賽',count:1,group:0,point:[x,y],random:[0,0],bounds:[33491,32721,33519,32748],heading:dir,respawn:[0,0],movement:60,arena:{no,power},npc:{...base,hp:max,regeneration:base.regeneration&&{...base.regeneration,hp:0},aggressive:true}};
+  const mob=IslandMonsters.addArena(spawn,x,y);mob.serverHp=hp;mob.homeX=33504;mob.homeY=32738;mobs.set(no,mob);return mob;
+ }
+ function die(mob,rewarded){
+  if(!mob.hp)return;
+  if(rewarded&&!CharacterActions.dead){ // 每位站著的玩家都得到經驗；場內不掉落道具
+   mob.reward??={...PlayerProgression.roll(mob),loot:[]};PlayerProgression.award(mob);
+  }
+  window.Summons?.killed(mob);IslandMonsters.killArena(mob);
+ }
+ const steps=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
+ function play(mob,act,now){
+  const [id,clip,order,tx,ty]=act;if(mob.playedAct===id)return;const first=mob.playedAct===undefined;mob.playedAct=id;if(first&&!mob.seenAct)return;
+  const skill=mob.spawn.npc.skills.find(k=>k.order===order)||null,duration=(clip==='cast'?mob.spawn.npc.cast:0)||mob.spawn.npc.attack||1000;
+  mob.action={clip:['attack','cast','special'].includes(clip)?clip:'attack',start:now,end:now+duration};CombatSound.monsterAttack(mob,skill,duration);
+  if(!skill||!Number.isFinite(tx)||!Number.isFinite(ty))return;
+  const token=game;
+  setTimeout(()=>{
+   if(token!==game||!mob.hp)return;const self=skill.spell?.target==='none',cx=self?mob.x:tx,cy=self?mob.y:ty,t=movementTime();
+   IslandMonsters.playEffect(skill.gfx||skill.spell?.gfx,cx,cy,t,{heading:mob.heading});
+   // BOSS 範圍技：站在範圍內的每位玩家各自承受傷害
+   const radius=window.BossCombat?.is(mob)&&!BossCombat.special(skill)?BossCombat.radius(skill):0;
+   if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&IslandCombat.clearShot(mob.x,mob.y,worldX,worldY))IslandNpcAi.strike(mob,skill,t);
+  },duration*.45);
+ }
+ function receive(r){
+  const before=state,t=movementTime(),seen=new Set();state=r;got=performance.now();lastOk=got;lostNote=false;
+  if(!before||before.stage!==r.stage){if(r.phase==='fight'){hits=new Map();marks=[];moved=new Map();clearMobs();say('第 '+r.stage+' 關開始'+(r.stage%4?'。':'，BOSS 出現！'));window.toast?.('第 '+r.stage+' 關'+(r.stage%4?'':'　BOSS'));}}
+  for(const row of r.mobs){
+   const [no,,hp,max,x,y,dir,owner,act,fx]=row;seen.add(no);let mob=mobs.get(no);
+   if(!mob){if(hp<=0)continue;mob=create(row);if(!mob)continue;if(act)mob.playedAct=act[0];mob.seenAct=true;}
+   if(!mob.hp)continue;
+   if(hp<mob.serverHp){const mine=mob.acked||0,others=mob.serverHp-hp-mine;if(others>0){window.DamageNumbers?.add(mob,others,'hit');}}
+   mob.acked=0;mob.serverHp=hp;mob.spawn.npc.hp=max;
+   if(hp<=0){die(mob,r.stage===before?.stage);continue;}
+   mob.hp=Math.max(1,hp-pendingHp(no));
+   const own=owner===r.seat;
+   if(own!==mob.own){mob.own=own;mob.windup=null;mob.allyTarget=null;if(own){mob.sentKey=null;mob.alert=true;mob.ready=Math.max(mob.ready||0,t+300);}}
+   if(!own){mob.net=[x,y,dir];if(act)play(mob,act,t);}
+   else if(act&&mob.sentAct===undefined)mob.playedAct=act[0];
+   for(const [id,ms]of Object.entries(fx||{}))window.ClassBuffs?.mark(mob,id,ms,true);
+  }
+  // 後台只回傳有變動的怪物；其餘依最後血量與尚未送出的傷害顯示
+  for(const [no,mob]of mobs)if(!seen.has(no)&&mob.hp){mob.acked=0;mob.hp=Math.max(1,mob.serverHp-pendingHp(no));}
+  if(r.phase!=='fight'&&before?.phase==='fight'){
+   hits=new Map();marks=[];moved=new Map();
+   if(r.phase==='rest'){say('第 '+r.stage+' 關過關！8 秒後進入下一關。');}
+  }
+  if(r.phase==='end'&&before?.phase!=='end'){result={cleared:r.stage-1,best:r.best,players:r.players};showResult();}
+  window.NearbyPlayers?.arena(r.players.filter(p=>!p.me&&!p.lost));
+ }
+ // 由 island-monsters.js 每 0.1 秒呼叫：自己負責的怪物照原本 AI，其他人的怪物跟著後台位置走。
+ // 怪物一格一隻：前方被佔住時繞到目標旁的空位；目標四周站滿就在外圈等
+ function taken(mob,x,y){for(const m of mobs.values())if(m!==mob&&m.hp&&(m.step?m.step.x===x&&m.step.y===y:m.x===x&&m.y===y))return true;return false;}
+ function detours(mob,tx,ty,dirs){
+  const reach=(x,y)=>Math.max(Math.abs(x-tx),Math.abs(y-ty)),here=reach(mob.x,mob.y);
+  if(here<=2&&dirs.every(([dx,dy])=>taken(mob,tx+dx,ty+dy)))return [];
+  const ways=dirs.map(([dx,dy],way)=>({way,x:mob.x+dx,y:mob.y+dy})).filter(o=>reach(o.x,o.y)<=here&&!(mob.nav.from?.[0]===o.x&&mob.nav.from[1]===o.y))
+   .sort((a,b)=>Math.hypot(a.x-tx,a.y-ty)-Math.hypot(b.x-tx,b.y-ty));
+  mob.nav.from=[mob.x,mob.y];return ways.map(o=>o.way);
+ }
+ function advance(mob,now,think){
+  if(!mob.hp)return;
+  if(mob.own&&state?.phase==='fight'){
+   if(performance.now()-lastOk>3000){if(mob.step&&now>=mob.step.end){mob.x=mob.step.x;mob.y=mob.step.y;mob.step=null;}mob.windup=null;return;} // 斷線時停止，避免各看各的
+   const action=mob.action;think(mob,now);
+   if(mob.action&&mob.action!==action){const a=mob.allyTarget;mob.sentAct=mob.playedAct=game.seat*1e6+(++actId);mob.lastAct=[mob.sentAct,mob.action.clip,mob.action.order??null,Math.round(a?.x??worldX),Math.round(a?.y??worldY)];moved.set(mob.spawn.arena.no,mob);}
+   const [x,y]=mob.step?[mob.step.x,mob.step.y]:[mob.x,mob.y],key=x+','+y+','+mob.heading;if(key!==mob.sentKey){mob.sentKey=key;moved.set(mob.spawn.arena.no,mob);}
+   return;
+  }
+  if(mob.step){if(now<mob.step.end)return;mob.x=mob.step.x;mob.y=mob.step.y;mob.step=null;}
+  if(!mob.net)return;const [x,y,dir]=mob.net,dx=x-mob.x,dy=y-mob.y,far=Math.max(Math.abs(dx),Math.abs(dy));
+  if(!far){if(!(mob.action&&now<mob.action.end))mob.heading=dir;return;}
+  if(far>8){mob.x=x;mob.y=y;return;}
+  const heading=steps.findIndex(([a,b])=>a===Math.sign(dx)&&b===Math.sign(dy));if(heading>=0)mob.heading=heading;
+  const frames=islandMonsterFrames[mob.spawn.npc.gfx]['d'+mob.heading+'/walk'],walk=mob.spawn.npc.walk||frames?.reduce((s,f)=>s+f[5],0)||600;
+  mob.step={x:mob.x+Math.sign(dx),y:mob.y+Math.sign(dy),start:now,end:now+Math.min(walk,far>1?walk/far*1.2:walk),speed:1};
+ }
+ function message(){
+  const scene=window.NearbyPlayers?.snapshot()||{look:{},pets:[]},data={n:sent?.n||++seq,s:state?.stage||0,r:state?.rev||0,
+   p:{x:Math.round(worldX),y:Math.round(worldY),look:scene.look,pets:scene.pets,hp:Math.max(0,Math.round(hp)),max:Math.round(maxHp),down:!!CharacterActions.dead,hid:!!window.ClassBuffs?.invisible?.()||document.hidden||!sceneStarted}};
+  if(!sent){
+   sent={n:data.n,s:data.s,h:[...hits].slice(0,40),f:marks.splice(0,40),say:chat.shift()};for(const [no]of sent.h)hits.delete(no);
+  }
+  data.s=sent.s;data.h=sent.h;data.f=sent.f;if(sent.say)data.p.say=sent.say;
+  data.o=[...moved.values()].filter(m=>m.own&&m.hp).slice(0,40).map(m=>[m.spawn.arena.no,m.step?m.step.x:m.x,m.step?m.step.y:m.y,m.heading,m.lastAct||null]);moved=new Map();
+  return data;
+ }
+ async function sync(){
+  flight=true;const token=game,data=message();
+  try{
+   const r=await window.TmCloud.arenaSync(data,token.character);if(token!==game)return;
+   for(const [no,amount]of sent?.h||[]){const m=mobs.get(no);if(m)m.acked=amount;}sent=null;receive(r);next=performance.now()+GAP;
+  }catch(e){
+   if(token!==game)return;next=performance.now()+1000;for(const m of mobs.values())m.sentKey=null; // 位置下次重報
+   if(/TM_ARENA_GONE/.test(e?.message)){window.Colosseum?.refresh();next+=2000;}
+   else if(e?.code==='PGRST202'){next+=15000;if(!lostNote)say('無限大賽尚未開放，請稍後再試。');lostNote=true;}
+   else if(performance.now()-lastOk>3000&&lastOk&&!lostNote){lostNote=true;say('與競技場的連線中斷，正在重新連線。');}
+  }finally{flight=false;}
+ }
+ function revive(){if(state&&CharacterActions.dead&&state.phase!=='fight'&&state.phase!=='end'&&state.phase!=='wait'&&CharacterActions.revive()){IslandNpcAi.updateRevive();say('隊友過關，你已復活。');}}
+ const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+ function drawHud(){
+  if(!state){if(hud)hud.hidden=true;return;}
+  if(!hud){hud=el('section','arena-hud');hud.setAttribute('aria-label','無限大賽');document.querySelector('.game').append(hud);}
+  hud.hidden=false;const left=state.left-(performance.now()-got),alive=[...mobs.values()].filter(m=>m.hp>0).length;
+  const title=state.phase==='wait'?'等待隊友進場':state.phase==='rest'?(state.stage?'第 '+state.stage+' 關過關':'準備開始'):state.phase==='end'?'挑戰結束':'第 '+state.stage+' 關'+(state.stage%4?'':'　BOSS');
+  const info=performance.now()-lastOk>3000?'重新連線中…':state.phase==='fight'?'剩餘怪物 '+alive+'　'+clock(left):state.phase==='end'?clock(left)+' 後離場':clock(left);
+  const key=title+info+state.players.map(p=>p.name+p.damage+(p.hp||0)+p.down+p.lost).join()+hp;if(key===hudKey)return;hudKey=key;
+  const rows=state.players.map(p=>{const row=el('div','arena-mate'+(p.me?' me':'')),down=p.me?CharacterActions.dead:p.down,now=p.me?hp:Number(p.hp)||0,max=p.me?maxHp:Number(p.max)||1,bar=el('i'),fill=el('u');fill.style.width=Math.max(0,Math.min(100,now/max*100))+'%';bar.append(fill);
+   row.append(el('b','',p.name),bar,el('span','',p.lost?'斷線':down?'倒下':Number(p.damage).toLocaleString()));return row;});
+  hud.replaceChildren(el('strong','',title),el('em','',info),...rows);if(CharacterActions.dead&&state.phase==='fight')hud.append(el('p','','隊友過關後你會復活；按「回村復活」就會離場。'));
+ }
+ function showResult(){
+  const box=el('dialog','diamond-commerce daily-check-in arena-window arena-result'),head=el('div','dc-heading'),body=el('div','dc-body');box.setAttribute('aria-label','無限大賽結果');
+  const close=el('button','dc-close','✕');close.type='button';close.setAttribute('aria-label','關閉結果');close.onclick=()=>box.close();head.append(el('strong','','無限大賽結束'),close);
+  body.append(el('p','arena-status',result.cleared?'通過第 '+result.cleared+' 關':'未通過第 1 關'),el('p','arena-room','個人最佳　第 '+result.best+' 關'));
+  const grid=el('div','arena-seats');for(const p of [...result.players].sort((a,b)=>b.damage-a.damage)){const card=el('div','arena-seat filled'+(p.me?' me':''));card.append(el('b','',p.name),el('span','','總傷害 '+Number(p.damage).toLocaleString()));grid.append(card);}
+  const row=el('div','arena-actions'),out=el('button','dc-button arena-main','離開競技場');out.type='button';out.onclick=()=>{box.close();leave();};row.append(out);body.append(grid,row);box.append(head,body);
+  box.addEventListener('close',()=>box.remove());document.querySelector('.game').append(box);box.showModal();
+ }
+ function leave(){if(CharacterActions.dead){CharacterActions.revive();IslandNpcAi.updateRevive();}window.Colosseum?.quit();}
+ function tick(){
+  const now=current();
+  if(now?.id!==game?.id||now?.character!==game?.character){reset();game=now;if(game)seq=Date.now();}
+  if(!game)return;
+  revive();drawHud();
+  if(state?.phase==='end'&&performance.now()-got>state.left&&!flight){document.querySelector('.arena-result')?.close();leave();next=performance.now()+3000;return;}
+  if(!flight&&performance.now()>=next)sync();
+ }
+ document.addEventListener('player-chat',e=>{const text=String(e.detail||'').trim();if(game&&text&&!/^[/"／]/.test(text)&&chat.length<4)chat.push(text.slice(0,60));});
+ setInterval(tick,100);
+ return {taken,detours,hit,mark,advance,get active(){return !!game;},get state(){return state;},get mobs(){return [...mobs.values()];}};
+})();

@@ -1363,6 +1363,15 @@ const TmCloud=(()=>{
    if(!user||offlineOnly||scene&&(!signedInCharacter()||character!==window.activeCharacterId))return Promise.resolve([]);
    return rpc('tm_nearby',{p_character:character,p_session:session,p_scene:scene});
   },
+  // 競技場報名與配對（tools/supabase/tianmo-arena.sql）
+  arena(action,data,character){
+   if(!user||offlineOnly||!signedInCharacter()||character!==window.activeCharacterId)return Promise.reject(Error('請登入雲端帳號。'));
+   return rpc('tm_arena',{p_character_id:character,p_action:action,p_data:data});
+  },
+  arenaSync(data,character){
+   if(!user||offlineOnly||character!==window.activeCharacterId)return Promise.reject(Error('請登入雲端帳號。'));
+   return rpc('tm_arena_sync',{p_character_id:character,p_data:data});
+  },
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
   absorbShopPet,promoteCloudPet,renameShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,

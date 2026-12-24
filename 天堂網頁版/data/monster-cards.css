@@ -36,7 +36,7 @@
 .mc-market{width:min(110px,60%);margin:0 auto 6px}
 .mc-sell{display:block;min-height:40px;margin:6px 0;padding:6px 14px;color:#f7ecd0;background:#2c3f4e;border:1px solid #a48b5a;border-radius:6px;font:inherit;cursor:pointer}
 .mc-sell:focus-visible{outline:3px solid #ffe08a;outline-offset:2px}
-.mc-remover-icon{display:block;width:64px;height:64px;object-fit:contain}
+.mc-remover-icon{display:block;width:64px;height:64px;object-fit:contain;border-radius:6px}
 .mc-dialog .mc-remover-line{display:flex;align-items:center;gap:8px}.mc-remover-line .mc-remover-icon{flex:none;width:40px;height:40px}
 .mc-gear{border-top:1px solid #475865}.mc-gear .mc-sockets{grid-template-columns:repeat(3,minmax(0,130px));justify-content:start}
 .mc-owned-toggle{display:block;width:100%;min-height:40px;margin:6px 0}.mc-owned-toggle[hidden]{display:none}
