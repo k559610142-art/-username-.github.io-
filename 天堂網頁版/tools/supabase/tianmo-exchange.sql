@@ -1,4 +1,5 @@
 -- Apply after account trade safety and online account safety.
+-- 寄賣怪物卡片需先執行 tianmo-monster-cards.sql；未執行時只有卡片不能寄賣。
 begin;
 create table if not exists public.tm_exchange_listings(
  id uuid primary key, seller uuid not null, character_id text not null,
@@ -711,6 +712,7 @@ declare
  bag_path text[]:=array['characters',p_character_id,'inventory'];
  bag jsonb; goods jsonb; idx integer; qty integer; amount integer; stackable boolean;
  stamp timestamptz; output jsonb; diamond_path text[]:=array['characters',p_character_id,'diamonds']; balance bigint;
+ is_card boolean;
 begin
  if p_action is null or p_action not in ('board','list','buy','cancel','claim') then raise exception 'TM_FORMAT'; end if;
  if p_action not in ('cancel','board','claim') and not exists(select 1 from public.tm_character_progress
@@ -744,6 +746,7 @@ begin
    if sale.price is distinct from (p_data->>'price')::integer then raise exception 'TM_EXCHANGE_GONE';end if;
   end if;
  end if;
+ is_card:=coalesce(case when p_action='list' then p_data->>'key' else sale.item->>'key' end,'') like 'monster-card:%';
  select * into assets from public.tm_beta_account_assets where user_id=actor for update;
  bag:=assets.snapshot#>bag_path;
  if assets.revision is distinct from p_assets_revision or jsonb_typeof(bag) is distinct from 'array' then raise exception 'TM_EXCHANGE_SYNC';end if;
@@ -757,6 +760,28 @@ begin
  end if;
  if p_action='claim' then
   update public.tm_exchange_listings set state='paid' where id=sale.id;
+ elsif is_card and p_action='list' then
+  -- 卡片由後台保管：上架時鎖住該編號，成交時轉移持有人，不經過背包。
+  amount:=(p_data->>'price')::int;
+  if (p_data->>'count')::int is distinct from 1 or coalesce(amount,0)<1 or (p_data->>'requestId')::uuid is null then raise exception 'TM_FORMAT';end if;
+  update public.tm_monster_cards c set listing_id=(p_data->>'requestId')::uuid,gear_uid=null,updated_at=clock_timestamp()
+   where c.id=(p_data->>'itemUid')::uuid and c.user_id=actor and c.listing_id is null and 'monster-card:'||c.card=p_data->>'key'
+    and not exists(select 1 from (
+     select jsonb_array_elements(assets.snapshot->'warehouse') e
+     union all
+     select jsonb_array_elements(ch.value->'inventory') from jsonb_each(assets.snapshot->'characters') ch
+    ) items where e->>'uid'=c.gear_uid);
+  if not found then raise exception 'TM_EXCHANGE_ITEM';end if;
+  insert into public.tm_exchange_listings(id,seller,character_id,item,price,expires)
+   values((p_data->>'requestId')::uuid,actor,p_character_id,jsonb_build_object('key',p_data->>'key','count',1),amount,'infinity');
+ elsif is_card then
+  update public.tm_monster_cards set user_id=actor,character_id=p_character_id,listing_id=null,gear_uid=null,updated_at=clock_timestamp() where listing_id=sale.id;
+  if not found then raise exception 'TM_EXCHANGE_GONE';end if;
+  if p_action='buy' then
+   update public.tm_exchange_listings set state='sold',buyer=actor,buyer_character=p_character_id,closed_at=now() where id=sale.id;
+  else
+   update public.tm_exchange_listings set state='returned',closed_at=now() where id=sale.id;
+  end if;
  elsif p_action='list' then
   qty:=(p_data->>'count')::int;amount:=(p_data->>'price')::int;
   if coalesce(qty,0)<1 or coalesce(amount,0)<1 then raise exception 'TM_FORMAT';end if;

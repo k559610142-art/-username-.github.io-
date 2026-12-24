@@ -664,3 +664,20 @@ NPC 穿衣服（2026-11-13）：
 - 全部是項圈寵物時在本機晉級（TdjSystems.promotePet）。主寵或材料含商城寵物時走 Summons.promoteCloudPet → tm_promote_shop_pet，伺服器同一筆交易扣除資料表內的商城寵物、帳號資產 tdj.pets 的項圈寵物、金幣與藥劑，回傳 petRecords 由 TdjSystems.installPetRecords 與背包一起寫回。
 - 商城寵物：TmCloud.promoteCloudPet／renameShopPet 呼叫 tools/supabase/tianmo-pet-promotion.sql 的 RPC，未安裝時提示尚未開放。
 - 測試：tools/pet-promotion.test.cjs（SQL 部分需要 @electric-sql/pglite）。
+
+怪物卡片（2026-12-24）：
+- data/monster-cards-data.js：200 種怪物的卡片定義、閃光／鑽石加成（CARD_FINISH）。編號已進存檔與後台，只能往後新增，不可重排。
+- data/monster-cards.js（MonsterCards）：掉落、鑲嵌規則、能力合計、後台呼叫。代號 12＝一般、12F＝閃光、12D＝鑽石。
+- data/monster-cards-ui.js、monster-cards.css：卡面、鑲嵌視窗（背包詳情的「鑲嵌卡片」）、圖鑑「卡片收藏」400 張。
+- 素材 assets/monster-cards/（1～200.webp、frame-N/R/E/B/F/D.webp）；待上傳副本 assets/_upload-monster-cards/，上傳到 Storage 的 assets/monster-cards/。
+- 保存：每張卡只記在後台 tm_monster_cards，一張一個編號、一個持有人、一個位置（卡片冊／裝備／寄賣中），全帳號共用。角色存檔 monsterCards 只有 seen（圖鑑紀錄）、claims（待入帳單號）、removal（拔卡單據），隨 tdj.monsterCards 同步。裝備賣掉或消失時，卡片視為回到卡片冊。
+- 掉落先存 claims 單號再入帳，同一單號只入帳一次。每帳號 24 小時上限：一般 50、BOSS 10、閃光 10、鑽石 5，依最初掉落帳號（claimed_by）計算，超過留到之後。
+- 後台：tools/supabase/tianmo-monster-cards.sql。未安裝或未登入雲端時，卡片不掉落也不生效。
+- 鑽石寄賣：卡片收藏的「用鑽石寄賣」開啟鑽石交易所並選好該卡。tianmo-exchange.sql 的 tm_exchange 對 monster-card: 商品改為鎖定與轉移 tm_monster_cards 的編號，不經過背包；費用、稅率、名額、時限與其他商品相同。執行順序：tianmo-monster-cards.sql → tianmo-exchange.sql。
+- 規則：部位須相符（手套歸盔甲，臂甲歸盾牌，耳環、戒指、項鍊、腰帶歸飾品）；同一種怪物全身只能一張；BOSS 最多 3 張；閃光與鑽石加成最多 6 張。
+- 掉落率（使用者 2026-12-24 定案；數值在 monster-cards.js 的 dropRate）：普通 1/5,000（閃光 1/50,000）、稀有 1/10,000（特別版 1/100,000）、英雄 1/20,000（鑽石 1/200,000）、BOSS 1/200（鑽石 1/2,000）。離線掛機同步適用。
+- 移除道具：後台計數，傭兵商店 50 點，以單號防止斷線重複扣款。背包「全部／道具」第一格由 MonsterCardsUI.bagTile 顯示圖示與數量，不計入背包格數，不能丟棄或交易；點選後 openRemover() 列出所有鑲有卡片的裝備。裝備介紹的「移除卡片」只列該件裝備，沒有道具時按鈕停用。按兩次才扣道具。圖示為 monster-cards-ui.js 內嵌 SVG，不需上傳。
+- 掛接：equipment-sets.js（一般能力合計）、owned-inventory.js（交易、穿戴、獎勵）、player-progression.js（掉落、經驗、金幣、擊殺回復）、island-combat.js（傷害、命中後效果）、player-ability-rules.js 與 class-buffs.js（技能傷害、抗性、負重）、island-npc-ai.js（減傷）、character-actions.js（攻速、復活）、movement-config.js（移速）、summons.js（寵物）、cloud-account.js（同步、RPC）、mercenary.js（商店）。
+- 改動卡片 HP／MP 時，確認合計不超過 SQL 的 tm_card_vital_allowance（2400／1000，現有最高 2280／890）。
+- 傭兵登記的戰力由後端重算，不含卡片能力。
+- 測試：tools/monster-cards.test.cjs、tools/monster-cards-sql.test.cjs（需要 @electric-sql/pglite）。

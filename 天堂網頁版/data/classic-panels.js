@@ -151,7 +151,8 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
   const button=uiElement('button','classic-use','批量'+scrollTitle);
   button.type='button';button.onclick=()=>beginBagEnchant(entry,true);detail.append(button);
  }
- if(slotForItem(item))detail.append(uiElement('p','classic-weapon-soul','鑲嵌孔：'+(entry.socketCount||0)+'/3 洞　'+'◯ '.repeat(entry.socketCount||0)));
+ if(slotForItem(item)&&window.MonsterCardsUI)MonsterCardsUI.gearDetail(detail,entry);
+ else if(slotForItem(item))detail.append(uiElement('p','classic-weapon-soul','鑲嵌孔：'+(entry.socketCount||0)+'/3 洞　'+'◯ '.repeat(entry.socketCount||0)));
  if(entry.awakening)detail.append(uiElement('p','classic-weapon-soul','覺醒：'+Awakening.describe(entry)));
  if(entry.weaponBlessing)detail.append(uiElement('p','classic-weapon-blessing',entry.weaponBlessing==='blessed'?'賦予祝福：'+WeaponBlessing.bonusText(item)+'（不能重複祝福）':'毀損：無法裝備或使用。'));
  const soul=window.TdjSystems?.enchant.soulLabel(entry);
@@ -301,7 +302,7 @@ function renderInventoryPane(){
     b.onclick=()=>{if(ItemEffects.applyEnchant(mode.scroll.uid,entry.uid,mode.kind)){bagEnchant=null;refreshBagEnchant();}};
    }
    b.ondblclick=e=>e.preventDefault();
-  }else if(InventoryTools.selecting){b.disabled=!InventoryTools.canDiscard(entry.uid);b.classList.toggle('delete-selected',InventoryTools.selected.has(entry.uid));b.setAttribute('aria-pressed',String(InventoryTools.selected.has(entry.uid)));b.onclick=()=>{InventoryTools.toggle(entry.uid);refresh()};b.ondblclick=e=>e.preventDefault();}else bindOwnedItemButton(b,entry,detail);grid.append(b)}for(let i=page.length;i<24;i++){const blank=uiElement('div','item-slot empty');blank.setAttribute('aria-hidden','true');grid.append(blank)}count.textContent=(catalogPage+1)+' / '+pages+'　'+rows.length+' 格';prev.disabled=catalogPage===0;next.disabled=catalogPage>=pages-1;InventoryTools.update()}
+  }else if(InventoryTools.selecting){b.disabled=!InventoryTools.canDiscard(entry.uid);b.classList.toggle('delete-selected',InventoryTools.selected.has(entry.uid));b.setAttribute('aria-pressed',String(InventoryTools.selected.has(entry.uid)));b.onclick=()=>{InventoryTools.toggle(entry.uid);refresh()};b.ondblclick=e=>e.preventDefault();}else bindOwnedItemButton(b,entry,detail);grid.append(b)}const cardTool=!mode&&!InventoryTools.selecting&&catalogPage===0&&window.MonsterCardsUI?.bagTile(catalogKind,catalogQuery);if(cardTool)grid.prepend(cardTool);for(let i=page.length+(cardTool?1:0);i<24;i++){const blank=uiElement('div','item-slot empty');blank.setAttribute('aria-hidden','true');grid.append(blank)}count.textContent=(catalogPage+1)+' / '+pages+'　'+rows.length+' 格';prev.disabled=catalogPage===0;next.disabled=catalogPage>=pages-1;InventoryTools.update()}
  query.oninput=()=>{catalogQuery=query.value.trim();catalogPage=0;refresh()};select.onchange=()=>{catalogKind=select.value;catalogPage=0;refresh()};prev.onclick=()=>{catalogPage--;refresh()};next.onclick=()=>{catalogPage++;refresh()};filter.append(query,select);scroll.append(grid);pager.append(prev,count,next);detail.append(uiElement('p','',OwnedInventory.items.length?'單擊查看，雙擊使用；拖曳至快捷欄可設定快捷鍵。':'背包是空的。取得道具後會出現在這裡。'));pane.append(filter,scroll,pager,detail,tools);refresh();return pane;
 }
 function statusVital(key,text){const row=uiElement('p','',text);row.dataset.playerVital=key;return row}

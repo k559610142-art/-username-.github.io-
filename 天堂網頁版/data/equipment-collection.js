@@ -80,7 +80,7 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
     weapon:baseGear.filter(i=>i.kind==='weapon'),
     armor:baseGear.filter(i=>i.kind==='armor'),
     sets:EquipmentSets.definitions,
-    references:referenceSets
+    references:window.MonsterCardsUI?MonsterCardsUI.rows():referenceSets
   };
   const tabs=[['weapon','武器區'],['armor','防具區'],['sets','套裝配對'],['references','卡片收藏']];
   const tabButtons=new Map(), pager=uiElement('nav','game-catalog-tabs');
@@ -111,6 +111,7 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
       }
       return;
     }
+    if(row.cardId){MonsterCardsUI.detail(detail,row);return;}
     if(tab==='references'){
       detail.append(uiElement('strong','',row.effect),uiElement('h4','','需求卡片'));
       for(const name of row.required)detail.append(uiElement('p','',name));
@@ -145,7 +146,7 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
     const query=search.value.trim().toLowerCase();
     const visible=rows[tab].filter(row=>{
       const aliases=variants.get(collectionKey(key(row)))||[];
-      const terms=[row.name,row.id,...aliases.flatMap(item=>[item.name,item.id]),...(row.required||[]),...(row.keys||[]).map(k=>byKey.get(k)?.name)];
+      const terms=[row.name,row.id,row.search||'',...aliases.flatMap(item=>[item.name,item.id]),...(row.required||[]),...(row.keys||[]).map(k=>byKey.get(k)?.name)];
       return terms.join(' ').toLowerCase().includes(query);
     });
     const pages=Math.max(1,Math.ceil(visible.length/pageSize));
@@ -153,11 +154,12 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
     page=Math.min(page,pages-1);
     const current=visible.slice(page*pageSize,(page+1)*pageSize);
     for(const [id,button] of tabButtons)button.setAttribute('aria-pressed',String(tab===id));
-    cards.className=tab==='weapon'||tab==='armor'?'game-catalog-cards':'game-catalog-sets';
+    cards.className=tab==='weapon'||tab==='armor'||tab==='references'?'game-catalog-cards':'game-catalog-sets';
     cards.replaceChildren();
     for(const row of current){
       const tile=catalogButton('',()=>show(row,items),'game-catalog-card');
       tile.collectionRow=row;
+      if(row.cardId){MonsterCardsUI.tile(tile,row);cards.append(tile);continue;}
       if(tab==='weapon'||tab==='armor'){
         const icon=itemIcon(row);
         icon.classList.add('game-catalog-portrait');
@@ -183,7 +185,7 @@ function renderEquipmentCollection(sidebar,results,cards,detail,search,reference
     const button=catalogButton(label+'（'+rows[id].length+'）',()=>{tab=id;page=0;selected=null;search.value='';refresh();});
     tabButtons.set(id,button);sidebar.append(button);
   }
-  search.placeholder='搜尋裝備、套裝或需求道具';
+  search.placeholder='搜尋裝備、套裝或卡片';
   search.setAttribute('aria-label',search.placeholder);
   search.oninput=()=>{page=0;selected=null;refresh();};
   window.refreshEquipmentCollection=()=>{if(cards.isConnected)refresh();};

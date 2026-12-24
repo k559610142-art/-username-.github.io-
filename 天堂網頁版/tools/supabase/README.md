@@ -80,3 +80,9 @@ select public.tm_credit_wallet(
 雲端鑽石交易所尚未開放。未來開放雲端交易時，買賣 RPC 必須同時檢查買方與賣方的 `tm_trade_account_allowed`。
 
 在自動封鎖 SQL 後執行 [tianmo-online-vitals.sql](tianmo-online-vitals.sql)，再發布新版前端。HP／MP 驗證使用職業、經驗推算的等級、合法配點及遊戲目錄加成。配對成功的資產版本會使用該角色的穿戴裝備、套裝收藏及持有的武魂與娃娃。變身與短期技能使用最大合法加成。資產版本缺失或已變更時，先使用全遊戲加成的保守上限，避免將同步差異誤判為竄改。
+
+## 怪物卡片
+
+在 `tianmo-online-vitals.sql` 與帳號共用收藏 SQL 之後執行 [tianmo-monster-cards.sql](tianmo-monster-cards.sql)，可重複執行。接著重新執行 [tianmo-exchange.sql](tianmo-exchange.sql)，才能用鑽石寄賣卡片。每張卡一筆紀錄，賣出時轉移持有人，卡片移除道具以帳號計數，玩家不能直接讀寫資料表。
+
+此檔會把卡片可提供的 HP 2400／MP 1000 加進登入存檔的合法範圍。之後若重新執行 `tianmo-online-vitals.sql`，必須再執行一次本檔。未補執行時前端會自動停用卡片的 HP／MP。戰鬥仍在瀏覽器計算，假造掉落只能以每日入帳上限限制。

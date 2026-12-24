@@ -94,7 +94,7 @@ const IslandNpcAi = (() => {
     if(window.BossCombat)result.damage=BossCombat.scale(mob,skill,result.damage);
     if(result.oilEvade)IslandMonsters.playParasol('evade',worldX,worldY,now,{toward:{x:mob.x,y:mob.y}});
     if(!result.hit||result.damage<=0)return;
-    const dealt=window.ClassBuffs?ClassBuffs.onHurt(mob,result.damage,skill):result.damage;if(dealt<=0)return;
+    const incoming=window.MonsterCards?.incoming(mob,result.damage)??result.damage,dealt=window.ClassBuffs?ClassBuffs.onHurt(mob,incoming,skill):incoming;if(dealt<=0)return;
     CharacterActions.damage(dealt, {
       animate: !movementAnimating() && !navigationPath.length && !characterMovementBlocked()
     });

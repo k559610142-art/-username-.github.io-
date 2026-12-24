@@ -18,6 +18,7 @@ const EquipmentSets = (() => {
       for(const [key,value] of Object.entries(set.bonus))result[key]=(result[key]||0)+value;
       result.active.push(set.name);
     }
+    for(const [key,value] of Object.entries(window.MonsterCards?.stats()||{}))result[key]=(result[key]||0)+value;
     return result;
   }
   function label(bonus) {

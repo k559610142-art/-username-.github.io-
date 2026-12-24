@@ -89,14 +89,15 @@ const PlayerProgression = (() => {
       const coin=drop.id===40308;
       if(Math.random()*1000000>=dropChance(mob,drop,weekendActive).chance)continue;
       const low=Math.min(drop.min,drop.max),high=Math.max(drop.min,drop.max);
-      const count=Math.floor((low+Math.floor(Math.random()*(high-low+1)))*(coin?adenaRate:1));
+      const count=Math.floor((low+Math.floor(Math.random()*(high-low+1)))*(coin?adenaRate*(1+(window.MonsterCards?.value('gold')||0)/100):1));
       if(count>0){
         const rolled=catalog.get(window.MonsterPetCollars?.rollItem(item.id))||item;
         loot.push({key:rolled.kind+':'+rolled.id,count,name:rolled.name});
       }
     }
     loot.push(...DBGameRules.killRewards(mob)); loot.push(...(window.TdjSystems?.dolls.potionDrop(mob)||[])); loot.push(...(window.TowerScrolls?.drop(mob)||[])); // 傲慢之塔卷軸／傳送符 // 2026-11-22 魔法娃娃成長藥劑：BOSS 必掉 1～3、一般怪 0.3%
-    return {experience:Math.max(0,Math.floor(mob.spawn.npc.exp*xpRate*DBGameRules.xpMultiplier(window.activeCharacterLevel)*potionRate*(1+(window.SoulRings?.bonuses().exp||0)/100))),loot};
+    if(window.MonsterCards)loot.push(...MonsterCards.roll(mob)); // 怪物卡片
+    return {experience:Math.max(0,Math.floor(mob.spawn.npc.exp*(window.MonsterCards?.expRate(mob)??1)*xpRate*DBGameRules.xpMultiplier(window.activeCharacterLevel)*potionRate*(1+(window.SoulRings?.bonuses().exp||0)/100))),loot};
   }
   function award(mob){
     if(window.gameFlowState!=='playing'||CharacterActions.dead||OwnedInventory.owner!==window.activeCharacterId)return false;
@@ -112,6 +113,7 @@ const PlayerProgression = (() => {
       document.querySelector('#log').textContent='獎勵尚未領取，請確認背包空間及本機存檔可用後再擊殺。';
       return false;
     }
+    window.MonsterCards?.onKill();window.MonsterCards?.flushClaims();
     reward.claimed=true; // 同一條生命只發一次；儲存失敗仍可用原獎勵重試。
     window.OfflineIdle?.onKill(mob); // 離線掛機：記錄掛機地圖的擊殺速度與怪物比例（offline-idle.js）
     const text=['擊殺 '+mob.spawn.npc.name,'經驗 +'+reward.experience,...(window.activeCharacterLawful>lawfulBefore?['正義 +'+(window.activeCharacterLawful-lawfulBefore)]:[]),...reward.loot.map(item=>item.name+' × '+item.count)];

@@ -426,6 +426,24 @@ const Mercenary=(()=>{
    card.append(recover);
   }
   body.append(card);
+  if(window.MonsterCards){
+   const cost=MonsterCards.limits.removerCost,tool=el('article','dc-product merc-card');
+   const get=button('兌換',buyCardRemover);get.disabled=busy||!MonsterCards.ready||(cloudPoints??0)<cost;
+   const art=el('img','mc-remover-icon');art.alt='';art.src=MonsterCardsUI.removerIcon;tool.append(art,el('h3','','卡片移除道具 ×1'),el('p','merc-meta',cost+' 傭兵點數'),
+    el('p','merc-meta','移除裝備上的 1 張卡片，可指定要移除哪張，卡片會回到卡片冊。'),
+    el('p','merc-meta',MonsterCards.ready?'目前持有 '+MonsterCards.removers+' 個':'後台尚未開放'),get);
+   body.append(tool);
+  }
+ }
+ async function buyCardRemover(){
+  if(busy)return;
+  const token=generation,id=window.activeCharacterId;
+  busy=true;render();
+  try{
+   const result=await MonsterCards.buyRemover();
+   if(token===generation&&id===window.activeCharacterId){if(Number.isFinite(result.points))cloudPoints=result.points;notice='已兌換卡片移除道具 ×1。';}
+  }catch(error){if(token===generation&&id===window.activeCharacterId)notice=error.message;}
+  finally{busy=false;render();}
  }
  async function redeemCloudTicket(recover=false){
   if(busy)return;

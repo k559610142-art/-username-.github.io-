@@ -251,7 +251,9 @@ const Summons=(()=>{
  function applyPetGrowth(mob){
   const id=mob.spawn.npcId,npc=mob.spawn.npc;
   const profile=mob.shopProfile||mob.previewProfile;
-  const stats=profile?MythicPets.stats(id,profile):MonsterPetCollars.stats(id,window.TdjSystems.petProfile(id));
+  const base=profile?MythicPets.stats(id,profile):MonsterPetCollars.stats(id,window.TdjSystems.petProfile(id));
+  const boost=(value,key)=>window.MonsterCards?.scale(value,key)??value;
+  const stats={...base,maxHp:boost(base.maxHp,'petHp'),physicalAttack:boost(base.physicalAttack,'petAtk')};
   const gainedHp=stats.maxHp-(mob.petStats?.maxHp??npc.hp);
   npc.hp=Math.max(stats.maxHp,window.PetSkills?.bodyMax(mob)||0);
   mob.hp=Math.max(1,Math.min(npc.hp,mob.hp+gainedHp));
@@ -278,6 +280,7 @@ const Summons=(()=>{
   if(ally)applyPetGrowth(ally.mob);
   window.PetCollection?.refresh();
  }
+ function refreshBattlePets(){for(const {mob} of allies)if(mob.petStats)applyPetGrowth(mob);}
  function petCooldown(npcId){
   return MonsterPetCollars.remainingCooldown(window.TdjSystems?.petProfile(npcId));
  }
@@ -650,6 +653,6 @@ const Summons=(()=>{
  }
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
  return {capacity,managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
- get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,promoteCloudPet,renameShopPet,activePetIds,refreshPetGrowth,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
+ get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,promoteCloudPet,renameShopPet,activePetIds,refreshPetGrowth,refreshBattlePets,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
  get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get hudMobs(){return owner===window.activeCharacterId?allies.map(a=>a.mob):[];},get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;

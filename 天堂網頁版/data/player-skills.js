@@ -114,7 +114,7 @@ const PlayerSkills = (() => {
     if(!healing&&(!mob?.hp||Math.max(Math.abs(mob.x-worldX),Math.abs(mob.y-worldY))>range||
       !IslandCombat.clearShot(worldX,worldY,mob.x,mob.y)))return false;
     const result=PlayerAbilityRules.magicAmount(skill,id===87?null:mob,{healing});
-    const amount=result.amount;
+    const amount=healing?window.MonsterCards?.scale(result.amount,'heal')??result.amount:result.amount;
     if(!(options.pay?options.pay():OwnedInventory.castCost(skill,healing?Math.min(maxHp,hp-skill.hp+amount):undefined)))return false;
     if(!CharacterActions.play('skill'))return false;
     window.ClassBuffs?.reveal();

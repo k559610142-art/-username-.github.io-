@@ -54,7 +54,7 @@ const TmCloud=(()=>{
  }
  function enterOfflineOnly(){
   if(offlineOnly)return;
-  offlineOnly=true;
+  offlineOnly=true;window.MonsterCards?.resetLedger();
   user=null;pending=null;assetBaseline=null;progressQueue.clear();
   clearTimeout(timer);clearTimeout(progressTimer);progressTimer=null;
   message('.selection-bottom small',offlineOnlyMessage);
@@ -169,7 +169,7 @@ const TmCloud=(()=>{
   return {
    inventory:row.inventory||[],diamonds:row.diamonds||0,collection:row.collection||[],
    cards:JSON.parse(localStorage.getItem(keys.cards)||'null'),
-   tdj:dailyQuests?{...tdj,dailyQuests}:tdj,bossEnchant:row.bossEnchant||null,
+   tdj:dailyQuests||row.monsterCards?{...tdj,...(dailyQuests?{dailyQuests}:{}),...(row.monsterCards?{monsterCards:row.monsterCards}:{})}:tdj,bossEnchant:row.bossEnchant||null,
    ...(syncSkills?{skills}:{}),
   };
  }
@@ -188,8 +188,10 @@ const TmCloud=(()=>{
   const current=readAssets(character,key);
   // Quest counters do not affect max HP/MP. Compare only gameplay assets.
   for(const asset of [saved,current]){
-   if(asset?.tdj?.dailyQuests){
+   if(asset?.tdj?.dailyQuests||asset?.tdj?.monsterCards){
+    asset.tdj={...asset.tdj};
     delete asset.tdj.dailyQuests;
+    delete asset.tdj.monsterCards; // 卡片冊裡未鑲嵌的卡不影響 HP／MP
     if(!Object.keys(asset.tdj).length)asset.tdj=null;
    }
   }
@@ -257,15 +259,15 @@ const TmCloud=(()=>{
     const cloudDaily=asset.tdj?.dailyQuests;
     const daily=window.DailyQuests?.mergeDaily(row.daily,cloudDaily)??row.daily;
     if(daily&&JSON.stringify(daily)!==JSON.stringify(cloudDaily)&&window.DailyQuests?.currentDaily(daily))dailyDirty=true;
-    return {...row,daily,inventory:asset.inventory,diamonds:asset.diamonds,collection:asset.collection,bossEnchant:asset.bossEnchant,
+    return {...row,daily,inventory:asset.inventory,diamonds:asset.diamonds,collection:asset.collection,bossEnchant:asset.bossEnchant,monsterCards:asset.tdj?.monsterCards??row.monsterCards,
      ...(asset.skills?{skills:asset.skills}:{})};
    }),remote.warehouse);
    for(const row of saved){
     if(!row||!Object.hasOwn(remote.characters,row.id))continue;
     const asset=remote.characters[row.id];
     for(const [field,storageKey] of Object.entries(assetKeys(row.id))){
-     if(field==='tdj'&&asset.tdj?.dailyQuests){
-      const {dailyQuests,...systems}=asset.tdj;
+     if(field==='tdj'&&(asset.tdj?.dailyQuests||asset.tdj?.monsterCards)){
+      const {dailyQuests,monsterCards,...systems}=asset.tdj;
       if(Object.keys(systems).length)localStorage.setItem(storageKey,JSON.stringify(systems));
       else localStorage.removeItem(storageKey);
       continue;
@@ -483,7 +485,7 @@ const TmCloud=(()=>{
    rpc('tm_character_access',{p_character_id:id}).then(allowed=>{
     if(!allowed)throw Error('TM_CHARACTER_DISABLED');
     return flush();
-   }).then(()=>assetsEnabled?rpc('tm_collect_gm_warehouse',{p_character_id:id}):null).then(()=>flushAssets(true)).then(()=>config.economyEnabled===true?loadGachaEconomy(id):null).then(()=>{
+   }).then(()=>assetsEnabled?rpc('tm_collect_gm_warehouse',{p_character_id:id}):null).then(()=>flushAssets(true)).then(()=>config.economyEnabled===true?loadGachaEconomy(id):null).then(()=>window.MonsterCards?.load(id)).then(()=>{
     if(window.gameFlowState==='selection'&&entrySelectedSlot===slot&&entryCharacters[slot]?.id===id){
      if(config.economyEnabled===true){
       window.TransformCards?.invalidateSavedState(id);
@@ -851,12 +853,23 @@ const TmCloud=(()=>{
    try{return await assetFlight;}finally{assetFlight=null;}
   }finally{gmMailClaimOwner=null;}
  }
+
+ // 怪物卡片及卡片移除道具由後台保管（tools/supabase/tianmo-monster-cards.sql）。
+ async function monsterCards(action,data={},characterId=window.activeCharacterId){
+  if(!user||offlineOnly||!characterId)throw Error('請登入雲端帳號。');
+  const actor=user,result=await rpc('tm_monster_cards',{p_character_id:characterId,p_action:action,p_data:data});
+  if(user!==actor||window.gameFlowState==='playing'&&window.activeCharacterId!==characterId)throw Error('角色已變更。');
+  return result;
+ }
  async function exchange(action,data={}){
   if(!assetsEnabled||!signedInCharacter()||offlineOnly)throw Error('請登入可交易的雲端角色。');
+  if(action==='list'&&window.MonsterCards?.has(window.OwnedInventory?.items.find(e=>e.uid===data.itemUid)))throw Error('這件裝備鑲有卡片，請先移除卡片再寄賣。');
   const send=args=>rpc('tm_exchange',{...args,p_action:action,p_data:data});
   try{
    if(action==='board')return await send({p_character_id:window.activeCharacterId});
-   return await applyCloudBagReward(send);
+   const result=await applyCloudBagReward(send);
+   if(action!=='claim')await window.MonsterCards?.reload();
+   return result;
   }catch(e){
    const errors={TM_TRADE_RESTRICTED:tradeRestrictionMessage,TM_EXCHANGE_LEVEL:'交易所須達 30 等。',
     TM_EXCHANGE_LIMIT:'每個帳號同時只能寄賣一筆商品。',TM_EXCHANGE_GONE:'商品已成交、到期或無法交易。',
@@ -1354,5 +1367,5 @@ const TmCloud=(()=>{
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
   absorbShopPet,promoteCloudPet,renameShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
-  collectEquipment,getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
+  monsterCards,collectEquipment,getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

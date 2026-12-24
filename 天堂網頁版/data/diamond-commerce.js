@@ -259,7 +259,9 @@ const DiamondCommerce=(()=>{
   if(tab===3){gachaView(body,'pet');return;}
   gachaView(body,'style');
  }
+ const cardIdOf=item=>/^monster-card:(.+)$/.exec(item?.key)?.[1];
  function exchangeLabel(item){
+  if(cardIdOf(item))return window.MonsterCards?.name(cardIdOf(item))||'怪物卡片';
   const base=INTERFACE_CATALOG.items.find(i=>i.kind+':'+i.id===item.key);
   const name=base?.name||item.key;
   const bless=item.weaponBlessing==='blessed'?'祝福 ':item.weaponBlessing==='damaged'?'毀損 ':'';
@@ -299,12 +301,14 @@ const DiamondCommerce=(()=>{
   function listingForm(){
    if(listed)return;
    const form=el('form','dc-list-form'),select=el('select'),qty=el('input'),price=el('input');
-   const choices=OwnedInventory.items.filter(e=>!e.slot&&window.ExchangeItems.has(e.key)&&OwnedInventory.canDiscard(e.uid));
-   select.setAttribute('aria-label','選擇裝備或道具');
+   const choices=OwnedInventory.items.filter(e=>!e.slot&&window.ExchangeItems.has(e.key)&&OwnedInventory.canDiscard(e.uid)&&!window.MonsterCards?.has(e));
+   if(cloud)choices.push(...(window.MonsterCards?.sellable()||[]));
+   select.setAttribute('aria-label','選擇裝備、道具或卡片');
    for(const item of choices){
     const o=el('option','',exchangeLabel(item)+' × '+item.count);o.value=item.uid;select.append(o);
    }
-   if(!choices.length){left.append(el('p','dc-empty','背包沒有可寄賣的裝備或道具。已穿戴的裝備請先卸下。'));return;}
+   if(!choices.length){left.append(el('p','dc-empty','沒有可寄賣的裝備、道具或卡片。已穿戴的裝備請先卸下，鑲著的卡片請先移除。'));return;}
+   const wanted=choices.find(item=>item.key===presetKey);if(wanted)select.value=wanted.uid;
    form.append(select);
    for(const [input,label]of [[qty,'上架數量'],[price,'整筆總價（鑽石）']]){
     input.type='number';input.required=true;input.min='1';input.max='2147483647';input.step='1';input.value='1';
@@ -339,13 +343,15 @@ const DiamondCommerce=(()=>{
   for(const a of rows){
    const label=exchangeLabel(a.item)+' × '+a.item.count;
    const card=el('article','dc-product');
-   card.append(el('h3','',label),el('span','dc-price',a.currency==='diamond'?'💎 '+a.price.toLocaleString():'舊版天幣商品'),
+   const cardId=cardIdOf(a.item);
+   if(cardId&&window.MonsterCardsUI){const picture=el('div','mc-market');picture.append(MonsterCardsUI.face(cardId));card.append(picture);}
+   card.append(el('h3','',label),...(cardId&&window.MonsterCards?[el('span','dc-muted','鑲嵌部位：'+MonsterCards.parse(cardId)?.card.slot+'｜'+MonsterCards.effects(cardId))]:[]),el('span','dc-price',a.currency==='diamond'?'💎 '+a.price.toLocaleString():'舊版天幣商品'),
     el('span','dc-muted',a.sold?'已成交':a.queue?'排隊第 '+a.queue+' 位（尚未計時）':active(a)?'剩餘 '+Math.ceil((a.expires-Date.now())/60000)+' 分鐘':'待取回'));
    if(!mine&&a.own){card.append(el('span','dc-muted','我的商品'));grid.append(card);continue;}
    const tax=a.tax??taxFor(a.price);
    if(a.own&&a.currency==='diamond')card.append(el('span','dc-muted',a.sold?'已扣稅 '+tax+' 鑽，可領 '+(a.price-tax)+' 鑽':active(a)||a.queue?'成交後可領 '+(a.price-tax)+' 鑽':'上架費不退'));
    const b=button(a.sold?'領取鑽石':a.own?a.queue?'取消排隊':active(a)?'下架':'取回':'購買',()=>{
-    const question=a.sold?'將 '+(a.price-tax)+' 鑽石領到目前角色？':a.own?'取回 '+label+' 至'+(cloud?'目前角色背包':'信箱')+'？':'花費 '+a.price+' 鑽石購買 '+label+'？';
+    const question=a.sold?'將 '+(a.price-tax)+' 鑽石領到目前角色？':a.own?'取回 '+label+' 至'+(cardId?'卡片冊':cloud?'目前角色背包':'信箱')+'？':'花費 '+a.price+' 鑽石購買 '+label+'？';
     if(confirm(question))act(a.sold?'claim':a.own?'cancel':'buy',{auctionId:a.id,price:a.price});
    });
    b.disabled=busy||!a.own&&(balance()==null||a.price>balance());
@@ -356,7 +362,7 @@ const DiamondCommerce=(()=>{
   cards(left,auctions.filter(a=>a.own),true);
   cards(right,live,false);
  }
- let marketRequest=0,marketTimer;
+ let marketRequest=0,marketTimer,presetKey='';
  function scheduleMarketRefresh(){
   clearTimeout(marketTimer);
   const remaining=(market?.auctions||[]).filter(a=>!a.sold&&!a.expired&&!a.queue&&a.expires>Date.now()).map(a=>a.expires-Date.now());
@@ -400,7 +406,7 @@ const DiamondCommerce=(()=>{
    else await LocalServerClient.act('/api/auction/'+action,data);
    if(token===generation){
     tab=action==='list'?1:tab;
-    notice=action==='claim'?'成交鑽石已入帳。':action==='list'?'已登記，已扣 5 鑽石。':action==='buy'?'購買成功，商品已放入背包。':cloud?'商品已退回背包。':'商品已退回信箱。';
+    notice=action==='claim'?'成交鑽石已入帳。':action==='list'?'已登記，已扣 5 鑽石。':action==='buy'?'購買成功，道具在背包，卡片在卡片冊。':cloud?'商品已退回背包，卡片退回卡片冊。':'商品已退回信箱。';
    }
   }catch(e){if(token===generation)notice=e.message;}
   finally{
@@ -414,7 +420,7 @@ const DiamondCommerce=(()=>{
   try{allowed=await window.TmCloud.myTradeAccess();}catch{allowed='error';}
   if(win&&generation===token){cloudTradeAccess=allowed;render();if(allowed===true)await load();}
  }
- function open(type='mall'){clearTimeout(marketTimer);if(window.gameFlowState!=='playing')return;mode=Object.hasOwn(names,type)?type:'mall';tab=0;notice='';generation++;if(!win){win=el('section','diamond-commerce');win.setAttribute('role','dialog');win.setAttribute('aria-label',names[mode]);document.querySelector('.game').append(win);}win.setAttribute('aria-label',names[mode]);cloudEconomy=null;market=null;cloudTradeAccess=null;cloudMercPoints=null;render();if(mode==='exchange'&&window.TmCloud?.signedIn)loadTradeAccess(generation);else if(usesCloudWallet())loadCloudGacha();else if(mode==='exchange'&&level()>=30&&window.LocalServerClient?.online){market=null;render();load();}loadMercPoints(generation);win.querySelector('.dc-close').focus();}
+ function open(type='mall',itemKey=''){presetKey=itemKey;clearTimeout(marketTimer);if(window.gameFlowState!=='playing')return;mode=Object.hasOwn(names,type)?type:'mall';tab=0;notice='';generation++;if(!win){win=el('section','diamond-commerce');win.setAttribute('role','dialog');win.setAttribute('aria-label',names[mode]);document.querySelector('.game').append(win);}win.setAttribute('aria-label',names[mode]);cloudEconomy=null;market=null;cloudTradeAccess=null;cloudMercPoints=null;render();if(mode==='exchange'&&window.TmCloud?.signedIn)loadTradeAccess(generation);else if(usesCloudWallet())loadCloudGacha();else if(mode==='exchange'&&level()>=30&&window.LocalServerClient?.online){market=null;render();load();}loadMercPoints(generation);win.querySelector('.dc-close').focus();}
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&win){e.preventDefault();close();}});
  window.addEventListener('tianmo-wallet-changed',()=>{
   if(win&&usesCloudWallet()&&!busy)loadCloudGacha();

@@ -78,7 +78,7 @@ window.PartySupport=(()=>{
   if(healing){
    const amount=Math.max(1,PlayerAbilityRules.magicAmount(skill,null,{healing:true,profile:{attributes:{wis:m.wis??12}}}).amount);
    for(const a of area?hurt.filter(a=>visible(b,a,10)): [target]){
-    if(a===hero){hp=Math.min(maxHp,hp+amount);playerLock=t+900;updateReferenceHud()}
+    if(a===hero){hp=Math.min(maxHp,hp+(window.MonsterCards?.scale(amount,'heal')??amount));playerLock=t+900;updateReferenceHud()}
     else{a.hp=Math.min(a.spawn.npc.hp,a.hp+amount);locks.set(a,t+900);if(a.fp)a.fp.hpShow=t+3000}
     IslandMonsters.playEffect(skill.gfx,a.x,a.y,t);
    }

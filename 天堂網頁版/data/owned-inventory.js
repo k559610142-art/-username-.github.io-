@@ -89,20 +89,22 @@ window.OwnedInventory=(()=>{
   }const weapon=rows.find(e=>e.slot==='weapon'),shield=rows.find(e=>e.slot==='shield');if(weapon&&definition(weapon).twoHand&&shield&&!isGuarder(definition(shield)))return '雙手武器與盾牌不能同時穿戴';if(used.has('weapon2')&&(used.has('shield')||weapon&&!isAxe(definition(weapon))))return '第二把斧頭只能配單手斧、右手不能再裝盾牌';if(role&&([...used].filter(s=>s.startsWith('ring')).length>(charLevel>=81?4:charLevel>=76?3:2)||charLevel<76&&(used.has('ring3')||used.has('ring4'))||charLevel<81&&used.has('ring4')))return '戒指欄位不符合角色等級';return null;
  }
  function visualMode(rows){const weapon=rows.find(e=>e.slot==='weapon'),item=weapon&&definition(weapon),modes=CharacterActions.available.weapons;if(!item)return 'unarmed';if(modes.includes(item.mode))return item.mode;const native={chainsword:'chainsword',kiringku:'kiringku',edoryu:'edoryu',claw:'claw',gauntlet:'gauntlet'}[item.type];if(native&&modes.includes(native))return native;if(/staff/.test(item.type)&&modes.includes('blunt'))return 'blunt';return 'unarmed'}
- function sync(){window.DBGameRules?.syncVitals();potions=entries.filter(e=>window.NativePotions?.isHealing(e.key)||rules.handlers[config(e).handler]?.kind==='hpGaussian').reduce((n,e)=>n+e.count,0);stats();if(typeof updateReferenceHud==='function')updateReferenceHud()}
+ function sync(){window.MonsterCards?.touch();window.DBGameRules?.syncVitals();window.MonsterCards?.syncPets();potions=entries.filter(e=>window.NativePotions?.isHealing(e.key)||rules.handlers[config(e).handler]?.kind==='hpGaussian').reduce((n,e)=>n+e.count,0);stats();if(typeof updateReferenceHud==='function')updateReferenceHud()}
  function refresh(){sync();if(window.FloatingWindows){FloatingWindows.refreshInventory();return;}if(document.querySelector('#panel.classic-panel:not([hidden])')&&typeof classicTab!=='undefined'&&['bag','equipment','status'].includes(classicTab))panel(classicTab)}
  function transact(next,effect={}){
   if(window.TmCloud?.gmMailClaiming&&!effect.gmMailClaim)return false;
   if(effect.warehouse&&window.TmCloud?.giftWarehouseSyncing){toast('正在接收 GM 禮物，請稍後再操作倉庫。');return false;}
   if(window.gameFlowState!=='playing'||!owner||owner!==window.activeCharacterId)return false;next=normalizeEquipment(next);const autoResult=effect.skipAutoSell?null:window.AutoSell?.processRows(next);if(autoResult?.error){toast(autoResult.error);return false;}if(autoResult)next=autoResult.rows;const error=validate(next,job,level(),Math.max(inventoryCapacity,entries.length));if(error){toast(error);return false}
-  const old=entries,oldStorage=warehouse,oldCollection=collection,oldSkills=skillState,oldElixirs=window.activeElixirStats,oldAttributes=window.playerAttributes,oldBuffs=window.activePotionBuffs,oldX=worldX,oldY=worldY,oldHp=hp,oldMp=mp,oldMode=CharacterActions.weapon;entries=clone(next);collection=effect.collection??collection;warehouse=effect.warehouse?normalizeEquipment(effect.warehouse):warehouse;skillState=effect.skills??skillState;window.activePotionBuffs=effect.potionBuffs??window.activePotionBuffs;hp=effect.hp??hp;mp=effect.mp??mp;
+  const old=entries,oldStorage=warehouse,oldCollection=collection,oldSkills=skillState,oldElixirs=window.activeElixirStats,oldAttributes=window.playerAttributes,oldBuffs=window.activePotionBuffs,oldX=worldX,oldY=worldY,oldHp=hp,oldMp=mp,oldMode=CharacterActions.weapon;
+  const oldCards=window.MonsterCards?.state,nextCards=effect.monsterCards;
+  entries=clone(next);if(nextCards)MonsterCards.install(nextCards);collection=effect.collection??collection;warehouse=effect.warehouse?normalizeEquipment(effect.warehouse):warehouse;skillState=effect.skills??skillState;window.activePotionBuffs=effect.potionBuffs??window.activePotionBuffs;hp=effect.hp??hp;mp=effect.mp??mp;
   if(effect.elixirStats){
     window.activeElixirStats=effect.elixirStats;
     window.playerAttributes=PlayerGrowth.attributesWithPoints(window.initialPlayerAttributes,[...window.activeStatAllocations,...effect.elixirStats]);
   }
   if(effect.position){worldX=effect.position.x;worldY=effect.position.y;}
   const mode=visualMode(entries);if(mode!==oldMode||CharacterActions.dead!==(hp<=0))CharacterActions.reset(mode);
-  if(!window.GameEntry?.saveActive(effect.checkIn)){entries=old;warehouse=oldStorage;collection=oldCollection;skillState=oldSkills;window.activeElixirStats=oldElixirs;window.playerAttributes=oldAttributes;window.activePotionBuffs=oldBuffs;hp=oldHp;mp=oldMp;worldX=oldX;worldY=oldY;if(CharacterActions.weapon!==oldMode||CharacterActions.dead!==(oldHp<=0))CharacterActions.reset(oldMode);sync();toast('儲存失敗，物品與狀態未變更。');return false}
+  if(!window.GameEntry?.saveActive(effect.checkIn)){entries=old;if(oldCards)MonsterCards.install(oldCards);warehouse=oldStorage;collection=oldCollection;skillState=oldSkills;window.activeElixirStats=oldElixirs;window.playerAttributes=oldAttributes;window.activePotionBuffs=oldBuffs;hp=oldHp;mp=oldMp;worldX=oldX;worldY=oldY;if(CharacterActions.weapon!==oldMode||CharacterActions.dead!==(oldHp<=0))CharacterActions.reset(oldMode);sync();toast('儲存失敗，物品與狀態未變更。');return false}
   if(!effect.warehouse&&!effect.offline){
    const delta=(entries.find(e=>e.key===money)?.count||0)-(old.find(e=>e.key===money)?.count||0);
    if(delta||autoResult?.total)window.AssistSystem?.recordCoins?.(delta,autoResult?.total||0);
@@ -120,6 +122,8 @@ window.OwnedInventory=(()=>{
   const tdj=window.TdjSystems;
   const enchantLoot=tdj ? loot.filter(tdj.isEnchantLoot) : [];
   if(enchantLoot.length)loot=loot.filter(drop=>!tdj.isEnchantLoot(drop));
+  const cardLoot=window.MonsterCards?loot.filter(MonsterCards.isLoot):[];
+  if(cardLoot.length)loot=loot.filter(drop=>!MonsterCards.isLoot(drop));
   const autoLoot=window.AutoSell?.prepareLoot(loot);if(autoLoot?.error)return false;if(autoLoot)loot=autoLoot.rows;
   let next=clone(entries);
   const materials=Array.isArray(consume)?consume:consume===null?[]:[{uid:consume,count:1}];
@@ -144,7 +148,7 @@ window.OwnedInventory=(()=>{
   window.activeCharacterExperience=experience;
   window.activeCharacterLevel=PlayerProgression.levelFor(experience);
   PlayerGrowth.advance(window.activeCharacterLevel);
-  const commit=()=>transact(next,{skills:DBGameRules.automaticSkills(job,window.activeCharacterLevel,skillState),potionBuffs,offline,saleGold:autoLoot?.total});
+  const commit=()=>transact(next,{skills:DBGameRules.automaticSkills(job,window.activeCharacterLevel,skillState),potionBuffs,offline,saleGold:autoLoot?.total,...(cardLoot.length?{monsterCards:MonsterCards.credit(cardLoot)}:{})});
   const result=enchantLoot.length?tdj.creditEnchantLoot(enchantLoot,commit):commit();
   if(!result){window.activeCharacterExperience=oldExperience;window.activeCharacterLevel=oldLevel;hp=previousVitals.hp;mp=previousVitals.mp;maxHp=previousVitals.maxHp;maxMp=previousVitals.maxMp;window.activeVitalGrowth=previousVitals.growth;sync();}
   return result;
@@ -311,7 +315,7 @@ window.OwnedInventory=(()=>{
   if(!Number.isSafeInteger(count)||count<1||count>2147483647||!Number.isSafeInteger(price)||price<0||price>2147483647)return '交易數量或價格有誤。';
   const next=clone(entries);
   if(sell){
-   let remaining=count;for(const row of next.filter(e=>e.key===key&&!e.slot).sort((a,b)=>(!!(a.awakening||a.enchant||a.soul||a.weaponBlessing))-(!!(b.awakening||b.enchant||b.soul||b.weaponBlessing)))){// 2026-11-22 先賣沒強化、沒附魔的
+   let remaining=count;for(const row of next.filter(e=>e.key===key&&!e.slot).sort((a,b)=>(!!(a.awakening||a.enchant||a.soul||a.weaponBlessing||window.MonsterCards?.has(a)))-(!!(b.awakening||b.enchant||b.soul||b.weaponBlessing||window.MonsterCards?.has(b))))){// 2026-11-22 先賣沒強化、沒附魔的
    const taken=Math.min(row.count,remaining);if(taken)deduct(next,row.uid,taken);remaining-=taken;if(!remaining)break;}
    if(remaining)return '背包沒有可出售的物品。';
    if(price&&!addItems(next,money,price))return '背包無法收取天幣。';
@@ -344,7 +348,9 @@ window.OwnedInventory=(()=>{
   const next=clone(entries);
   if(slot==='ring1'){const limit=level()>=81?4:level()>=76?3:2;target=['ring1','ring2','ring3','ring4'].slice(0,limit).find(s=>!entries.some(i=>i.slot===s));if(!target){toast('目前等級的戒指欄位已滿。');return false}}
   else if(current&&target!=='weapon2'){if(slot!=='weapon'){toast('這個欄位已有裝備，請先卸下。');return false}if(config(current).bless===2){toast('手上的武器被詛咒，無法更換。');return false}next.find(i=>i.uid===current.uid).slot=null}
-  next.find(i=>i.uid===uid).slot=target;return transact(next);
+  next.find(i=>i.uid===uid).slot=target;
+  const cardError=window.MonsterCards?.equipError(next,uid);if(cardError){toast(cardError);return false}
+  return transact(next);
  }
  function gaussian(){return Math.sqrt(-2*Math.log(Math.max(Number.MIN_VALUE,Math.random())))*Math.cos(2*Math.PI*Math.random())}
  const elixirAttributes={
@@ -451,7 +457,7 @@ window.OwnedInventory=(()=>{
   const handler=rules.handlers[r.handler];if(!handler){toast('此道具需要目標或尚未接入的功能，物品未消耗。');return false}if(window.playerItemState?.decayPotion){toast('喉嚨灼熱，無法喝東西。');return false}
   const now=movementTime();if(r.delayId&&(cooldowns.get(r.delayId)||0)>now){toast('道具使用冷卻中。');return false}
   const effects=window.playerItemState||{};let nextHp=hp,nextMp=mp;
-  if(handler.kind==='hpGaussian'){let amount=Math.trunc(handler.base*(gaussian()/handler.deviationDivisor+1));if(effects.healPotionBonusPct>0)amount+=Math.trunc(amount*effects.healPotionBonusPct/100);if(effects.pollutedWater)amount>>=1;if(effects.waterDragonHalf)amount>>=1;if(effects.waterDragonInvert)amount*=-1;nextHp=Math.max(0,Math.min(maxHp,hp+amount))}
+  if(handler.kind==='hpGaussian'){let amount=Math.trunc(handler.base*(gaussian()/handler.deviationDivisor+1));if(effects.healPotionBonusPct>0)amount+=Math.trunc(amount*effects.healPotionBonusPct/100);if(effects.pollutedWater)amount>>=1;if(effects.waterDragonHalf)amount>>=1;if(effects.waterDragonInvert)amount*=-1;amount=window.MonsterCards?.scale(amount,'heal')??amount;nextHp=Math.max(0,Math.min(maxHp,hp+amount))}
   else nextMp=Math.min(maxMp,mp+handler.base+Math.floor(Math.random()*handler.range));
   const next=clone(entries);const used=next.find(i=>i.uid===uid);used.count--;if(used.count===0)next.splice(next.indexOf(used),1);
   if(!transact(next,{hp:nextHp,mp:nextMp}))return false;if(r.delayId&&r.delayMs)cooldowns.set(r.delayId,now+r.delayMs);if(window.playerItemState)window.playerItemState.absoluteBarrier=false;toast('使用 '+item.name);return true;
@@ -482,6 +488,7 @@ window.OwnedInventory=(()=>{
   if(!entry||!['weapon','armor'].includes(item?.kind))return false;
   if(entry.key===OilParasolRules.weaponKey){toast('青楓油傘是新手武器，無法加入圖鑑。');return false;}
   if(entry.slot){toast('請先卸下裝備，再加入圖鑑。');return false;}
+  if(window.MonsterCards?.has(entry)){toast('這件裝備鑲有卡片，請先移除卡片。');return false;}
   if(hasCollection(entry.key)){toast('這件物品已開圖，不需重複加入。');return false;}
   if(window.TmCloud?.signedIn)return TmCloud.collectEquipment(uid,entry.key).then(result=>result===null?collectLocal(uid):result);
   return collectLocal(uid);

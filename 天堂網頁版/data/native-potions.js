@@ -244,6 +244,7 @@ const NativePotions=(()=>{
         if(state.pollutedWater||window.BossCombat?.active('potion'))amount>>=1;
         if(state.waterDragonHalf)amount>>=1;
         if(state.waterDragonInvert)amount=-amount;
+        amount=window.MonsterCards?.scale(amount,'heal')??amount;
         effect.hp=Math.max(0,Math.min(maxHp,hp+amount));
       }else effect.mp=Math.min(maxMp,mp+amount);
     }else{

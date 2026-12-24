@@ -168,7 +168,7 @@ const ClassBuffs=(()=>{
  }
  function mpr(){return sum('mpr');}
  function hpr(){return sum('hpr');}
- function maxWeight(base){return Math.floor(base*(on(14)?1.5:1));}
+ function maxWeight(base){return Math.floor(base*(on(14)?1.5:1)*(1+(window.MonsterCards?.value('weight')||0)/100));}
  function statusResistances(){const r={};for(const e of active())for(const [k,v]of Object.entries(e.status||{}))r[k]=(r[k]||0)+v;return r;}
  function targetNpc(mob){const base=mob?.spawn?.npc||{},n={...base,dodge:base.dodge??base.raw?.dodge??0,er:base.er??base.raw?.er??0,elements:{...(base.elements||{})}},d=debuffs.get(mob)||{};for(const [id,until]of Object.entries(d)){if(until<=now())continue;const e=TARGET[id]||AREA_TARGET[id]||{};n.ac=(n.ac||0)+(e.ac||0);if(e.dodge){n.dodge=(n.dodge||0)+e.dodge;n.er=(n.er||0)+e.dodge;}for(const [k,v]of Object.entries(e.stats||{}))n[k]=Math.max(0,(n[k]||0)+v);if(e.elementDown){const element=d.element||'earth';n.elements[element]=(n.elements[element]||0)-e.elementDown;}if(e.erase)n.mr=Math.floor((n.mr||0)/2);if(e.blind)n.hit=(n.hit||0)-10;}
   n.hit=(n.hit||0)+Math.floor(((n.dex||0)-(base.dex||0))/2);n.mr=Math.max(0,(n.mr||0)+((n.wis||0)-(base.wis||0))*2);n.magicMultiplier=Math.max(.1,1+((n.int||0)-(base.int||0))*.05);
@@ -286,7 +286,7 @@ const ClassBuffs=(()=>{
   IslandMonsters.playParasol('hit',mob.x,mob.y,t,{follow:mob});
   const base=OilParasolRules.baseDamage(profile.weapon,mob)+4+profile.meleeBonus;
   const before=mob.hp;
-  IslandMonsters.damage(mob,Math.max(1,Math.floor(base*scale)+extra));
+  const total=Math.max(1,Math.floor(base*scale)+extra);IslandMonsters.damage(mob,window.MonsterCards?.outgoing(mob,total)??total);
   if(dollShieldBonus()&&mob.hp<before)rechargeOilShield(profile.weapon,before-mob.hp);
  }
  function applyTarget(mob,id,dur,t){
@@ -411,7 +411,7 @@ const ClassBuffs=(()=>{
     const hit=Math.max(0,1+Math.floor(Math.random()*max)+p.rangedBonus);
     const physical=window.TransformCombat?.physical(hit,mob,true).amount??hit;
     const extra=spentArrows[i]?PlayerRangedRules.arrowBonus(spentArrows[i],mob,Math.random,physical):0;
-    IslandMonsters.damage(mob,physical+extra);
+    IslandMonsters.damage(mob,window.MonsterCards?.outgoing(mob,physical+extra)??physical+extra);
    }
    window.CombatSound?.playerAttack?.({duration:500});
   }

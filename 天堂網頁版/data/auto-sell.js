@@ -10,7 +10,7 @@ const AutoSell=(()=>{
  }
  function convert(rows){
   if(!state.enabled||owner!==window.activeCharacterId)return {rows,total:0};const selected=new Set(state.keys),kept=[];let total=0,supplies;
-  for(const row of rows){if(row.key===money||row.slot||row.awakening||row.enchant||row.soul||row.weaponBlessing||!selected.has(row.key)||(supplies??=restockKeys()).has(row.key)){kept.push(row);continue;}// 2026-11-22 穿戴中、強化過（+N）、BOSS 附魔的裝備不自動賣
+  for(const row of rows){if(row.key===money||row.slot||window.MonsterCards?.has(row)||row.awakening||row.enchant||row.soul||row.weaponBlessing||!selected.has(row.key)||(supplies??=restockKeys()).has(row.key)){kept.push(row);continue;}// 2026-11-22 穿戴中、強化過（+N）、BOSS 附魔的裝備不自動賣
 const a=action(row.key);if(a.kind==='keep'){kept.push(row);continue;}total+=a.price*row.count;if(!Number.isSafeInteger(total)||total>2147483647)return {error:'自動販賣超過天幣上限，物品未處理。'};}
   return {rows:kept,total};
  }
@@ -19,7 +19,7 @@ const a=action(row.key);if(a.kind==='keep'){kept.push(row);continue;}total+=a.pr
  function commit(next){if(window.gameFlowState!=='playing'||OwnedInventory.owner!==window.activeCharacterId)return false;const old=state;state=validate(next);if(!GameEntry.saveActive()){state=old;message='設定儲存失敗，已保留原設定。';return false;}message='設定已儲存。';if(state.enabled&&!OwnedInventory.applyChange(OwnedInventory.snapshot)){message='設定已儲存，物品處理失敗；背包內容未變更。';return false;}return true;}
  function add(key){if(key===money||!catalog.has(key)||action(key).kind==='keep')return false;if(state.keys.includes(key))return true;return commit({...state,keys:[...state.keys,key]});}
  function remove(key){return commit({...state,keys:state.keys.filter(k=>k!==key)});}
- const sellingCount=key=>OwnedInventory.items.reduce((count,e)=>e.key===key&&!e.slot&&!e.awakening&&!e.enchant&&!e.soul&&!e.weaponBlessing?count+e.count:count,0);
+ const sellingCount=key=>OwnedInventory.items.reduce((count,e)=>e.key===key&&!e.slot&&!window.MonsterCards?.has(e)&&!e.awakening&&!e.enchant&&!e.soul&&!e.weaponBlessing?count+e.count:count,0);
  function close(){host?.remove();host=null;saleKey=null;}
  const style=document.createElement('style');style.textContent=`
 .auto-sell-window{position:absolute;top:1%;right:8px;z-index:50;width:min(480px,calc(100% - 16px));height:78%;max-height:620px;box-sizing:border-box;display:flex;flex-direction:column;background:#102635f5;border:2px solid #9a9474;color:#edddb4;box-shadow:0 8px 28px #0009;padding:10px 12px;pointer-events:auto;container:autosell / inline-size}
