@@ -669,7 +669,7 @@ NPC 穿衣服（2026-11-13）：
 - data/monster-cards-data.js：200 種怪物的卡片定義、閃光／鑽石加成（CARD_FINISH）。編號已進存檔與後台，只能往後新增，不可重排。
 - data/monster-cards.js（MonsterCards）：掉落、鑲嵌規則、能力合計、後台呼叫。代號 12＝一般、12F＝閃光、12D＝鑽石。
 - data/monster-cards-ui.js、monster-cards.css：卡面、鑲嵌視窗（背包詳情的「鑲嵌卡片」）、圖鑑「卡片收藏」400 張。
-- 素材：卡圖 1～200.webp 與外框 frame-N/R/E/B/F/D.webp 直接放在 Storage tianmo-assets 的 assets/ 之下（沒有 monster-cards 子資料夾），本機同樣放 assets/（不提交）。副本在 assets/_upload-monster-cards/。
+- 素材：卡圖 card-1～card-200.webp（480×720）與外框 frame-N/R/E/B/F/D.webp 直接放在 Storage tianmo-assets 的 assets/ 之下（沒有子資料夾），本機同樣放 assets/（不提交）。待上傳副本 assets/_upload-cards-hd/。舊圖 1～200.webp 為 card-N 讀取失敗時的後備，不可刪除。更新圖片請換新檔名，避免瀏覽器快取舊圖。
 - 保存：每張卡只記在後台 tm_monster_cards，一張一個編號、一個持有人、一個位置（卡片冊／裝備／寄賣中），全帳號共用。角色存檔 monsterCards 只有 seen（圖鑑紀錄）、claims（待入帳單號）、removal（拔卡單據），隨 tdj.monsterCards 同步。裝備賣掉或消失時，卡片視為回到卡片冊。
 - 掉落先存 claims 單號再入帳，同一單號只入帳一次。每帳號 24 小時上限：一般 50、BOSS 10、閃光 10、鑽石 5，依最初掉落帳號（claimed_by）計算，超過留到之後。
 - 後台：tools/supabase/tianmo-monster-cards.sql。未安裝或未登入雲端時，卡片不掉落也不生效。

@@ -10,7 +10,8 @@ window.MonsterCardsUI=(()=>{
   const p=MonsterCards.parse(id);
   if(!p)return el('span','',MonsterCards.name(id));
   const {card,finish}=p,slot=el('span','mc-slot'),node=el('span','mc-card mc-'+card.tier+(finish?' mc-'+finish:''));
-  const art=el('img','mc-art');art.alt='';art.loading='lazy';art.decoding='async';art.src=root+card.no+'.webp';
+  const art=el('img','mc-art');art.alt='';art.loading='lazy';art.decoding='async';art.src=root+'card-'+card.no+'.webp';
+  art.onerror=()=>{art.onerror=null;art.src=root+card.no+'.webp';}; // 新圖未上傳時用舊圖
   const frame=el('span','mc-frame');frame.style.backgroundImage='url("'+root+'frame-'+(finish||card.tier)+'.webp")';
   const text=el('span','mc-text'),meta=el('span','mc-meta');
   meta.append(el('b','',MonsterCards.tierName[card.tier]+(finish?'・'+MonsterCards.finishName[finish]:'')),'　'+card.slot+'　'+card.race);
