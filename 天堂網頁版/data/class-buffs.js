@@ -308,6 +308,7 @@ const ClassBuffs=(()=>{
  function utility(id,skill,{pay,stoneTier,onStone}={}){
   const kind=UTIL[id];
   if(['resurrect','clan','enchant'].includes(kind))return say('技能模組尚未載入，請重新整理；未消耗資源。');
+  if(['teleport','mother'].includes(kind)&&window.Colosseum?.blockTravel())return false; // 競技場內不能用傳送法術，不扣魔力
   const teleportPosition=kind==='teleport'?TeleportScrolls.landing():null;
   if(kind==='teleport'&&!teleportPosition)return say('附近沒有可抵達的瞬移位置。');
   const summon=['summon','tame','zombie','elemental','greater','release'].includes(kind)?window.Summons?.prepare(kind,skill):null;

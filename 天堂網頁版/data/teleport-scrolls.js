@@ -12,6 +12,7 @@ const TeleportScrolls=(()=>{
   const entry=OwnedInventory.items.find(e=>e.uid===uid),rule=entry&&ITEM_USE_RULES.definitions[entry.key];if(!['teleport.Move_Reel','teleport.GoHome_Reel'].includes(rule?.handler))return null;
   const home=rule.handler==='teleport.GoHome_Reel';
   if(window.gameFlowState!=='playing'||CharacterActions.dead||returningHome)return false;
+  if(window.Colosseum?.blockTravel())return false; // 競技場內不能瞬移或回家，卷軸不消耗
   const mapId=window.activeMapId||0,map=TeleportMapRules[mapId];
   if(IslandNpcAi.cursed||window.playerItemState?.teleportBlocked||window.playerItemState?.rooted||window.playerItemState?.paralyzed)return false;
   if(activeCharacterLevel<rule.minLevel||rule.maxLevel&&activeCharacterLevel>rule.maxLevel)return false;

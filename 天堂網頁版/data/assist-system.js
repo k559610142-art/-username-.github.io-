@@ -111,7 +111,7 @@ const AssistSystem=(()=>{
   idleSince=now;
   return teleport();
  }
- function teleport(){const s=teleportScrolls()[0];if(!s||movementTime()-lastTp<2000)return false;lastTp=movementTime();const ok=TeleportScrolls.random(s.uid);if(ok){idleSince=movementTime();IslandCombat.resetAfterTeleport?.();}return ok;}
+ function teleport(){if(window.Colosseum?.locked)return false;const s=teleportScrolls()[0];if(!s||movementTime()-lastTp<2000)return false;lastTp=movementTime();const ok=TeleportScrolls.random(s.uid);if(ok){idleSince=movementTime();IslandCombat.resetAfterTeleport?.();}return ok;}
  function potionFor(kind){const kinds=POTIONS.find(p=>p[0]===kind)[2];if(kinds.some(k=>Number(window.activePotionBuffs?.[k])>Date.now()+1500))return null;
   const ok=e=>kinds.includes(NativePotions.durationState(e.key)?.key),pick=state.pick[kind];
   const items=owned();
@@ -205,7 +205,7 @@ const AssistSystem=(()=>{
  const summonSkill=()=>[51,162,154].find(id=>learned().includes(id))||null;
  function lowHp(){const ap=AutoPotion.snapshot;return ap.homeEnabled&&maxHp&&hp*100<=maxHp*ap.homeThreshold&&(tile(worldX,worldY)&48)!==16;}
  // 撐不住先瞬移：一分鐘內前兩次用瞬間移動卷軸，第 3 次用回家卷軸
- function escape(now){if(!state.escape||!lowHp()||(retry.get('esc')||0)>now)return false;retry.set('esc',now+1500);escapes=escapes.filter(t=>now-t<60000);
+ function escape(now){if(!state.escape||window.Colosseum?.locked||!lowHp()||(retry.get('esc')||0)>now)return false;retry.set('esc',now+1500);escapes=escapes.filter(t=>now-t<60000);
   if(escapes.length<2&&teleportScrolls().length){if(teleport()){escapes.push(now);return true;}return false;} // 瞬移冷卻中就等，不提早回村
   const home=owned().find(e=>handler(e)==='teleport.GoHome_Reel');if(home&&TeleportScrolls.use(home.uid)){escapes=[];return true;}return false;}
  // ---- 第 4 期 ----
@@ -235,7 +235,7 @@ const AssistSystem=(()=>{
  // ---- 第 5 期 ----
  const isBoss=m=>!m.spawn?.bot&&(m.spawn?.boss||/BOSS/i.test(m.spawn?.npc?.name||''));
  const dangerOf=m=>m.hp>0&&(state.dangerBoss&&isBoss(m)?'首領 '+(m.spawn.npc?.name||'BOSS'):m.spawn?.bot&&(state.dangerPlayer==='all'||state.dangerPlayer==='red'&&m.fp?.red)?'玩家 '+(m.spawn.npc?.name||m.fp?.name||''):'');
- function danger(now,auto){if(!state.dangerOn||!auto||(retry.get('danger')||0)>now)return false;
+ function danger(now,auto){if(!state.dangerOn||window.Colosseum?.locked||!auto||(retry.get('danger')||0)>now)return false;
   let why='';for(const m of IslandMonsters.around(worldX,worldY,state.dangerRange)){why=dangerOf(m);if(why)break;}if(!why)return false;
   retry.set('danger',now+2500);if(teleport()){toast('危險迴避：附近出現'+why+'，已瞬移。');return true;}say('危險迴避：附近出現'+why+'，但沒有瞬間移動卷軸或這裡不能瞬移。',now);return false;}
  // 魔法娃娃：記住上次召喚的；沒有娃娃時自動召喚（材料不足就每分鐘再試）；自己按「解除召喚」就暫停，直到再手動召喚

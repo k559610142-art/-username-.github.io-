@@ -5,7 +5,7 @@ window.Colosseum=(()=>{
  const bounds=[33491,32721,33519,32748],size=4,outside=[33499,32766],seats=[[33500,32738],[33504,32738],[33500,32742],[33504,32742]];
  const guard={id:50008,name:'競技場警衛',gfx:148,x:33500,y:32747,heading:4}; // 場內出口，外觀與編號照原版
  islandMonsterSpawns.push({spawnId:950000000+guard.id,zone:guard.name,count:1,npcId:guard.id,mapId:4,resident:true,group:0,point:[guard.x,guard.y],random:[0,0],bounds:[guard.x,guard.y,guard.x,guard.y],heading:guard.heading,respawn:[0,0],movement:0,npc:{...islandMonsterTemplates[guard.id],name:guard.name,gfx:guard.gfx}});
- NATIVE_NPC_DIALOGS.html['giran-arena-out']='<body><p>你要離開競技場嗎？離開後無法回到這一場。</p><br><a action="teleport giran-arena-out">離開競技場</a></body>';
+ NATIVE_NPC_DIALOGS.html['giran-arena-out']='<body><p>活動結束或倒下後，才能離開競技場。</p><br><a action="teleport giran-arena-out">離開競技場</a></body>';
  NATIVE_NPC_DIALOGS.actions[guard.id]={normal:'giran-arena-out',chaotic:'giran-arena-out',teleport:'',teleportA:'',currency:40308};
  TELEPORTER_DATA.routes.push({npcId:guard.id,action:'teleport giran-arena-out',name:'奇岩競技場外',x:outside[0],y:outside[1],mapId:4,heading:5,price:0});
 
@@ -94,16 +94,28 @@ window.Colosseum=(()=>{
    room=r.room;notice='';if(typeof closePanel==='function')closePanel();dialog?.close();say('已進入世界 BOSS 戰場。傭兵與寵物在場外等候，離場後會回來。');
   }catch(e){if(token===version){notice=errorText(e);render();}}
  }
+ // 場內鎖定（使用者 2026-12-25）：活動結束或人物倒下才能離場。與後台斷線超過 30 秒時放行，避免卡在場內
+ function locked(){
+  if(!inside()||moving||!(room||state?.match?.entered&&entered)||CharacterActions.dead)return false;
+  const battle=window.ArenaBattle;return !!battle?.active&&battle.state?.phase!=='end'&&!battle.stale;
+ }
+ const lockText='競技場內無法傳送離開，活動結束或倒下後才能離場。';let lockNoteAt=-1e9;
+ // 傳送類功能共用：鎖定時提示並回傳 true
+ function blockTravel(){if(!locked())return false;const t=performance.now();if(t-lockNoteAt>3000){lockNoteAt=t;window.toast?.(lockText);}return true;}
  async function quitWorld(){
   room=null;world=world&&{...world,room:null};const was=inside();sendWorld('leave').catch(()=>{});
   if(was)await move(...outside);render();return true;
  }
- async function quit(){
+ // force：戰鬥已結算（arena-battle.js），一定送出場外；通知後台失敗時由 tick 再送一次
+ async function quit(force=false){
+  if(force!==true&&locked()){notice=lockText;render();return false;}
   if(room)return quitWorld();
   const was=inside();
-  const ok=await act('leave');if(ok&&was){entered=false;await move(...outside);}
+  const ok=await act('leave');if(ok&&was)entered=false;if(was&&(ok||force===true))await move(...outside);
   return ok;
  }
+ // 視窗內的離場按鈕：戰鬥中倒下時先結算
+ function exit(){if(locked()){notice=lockText;render();return;}if(window.ArenaBattle?.active){dialog?.close();ArenaBattle.settle();}else quit();}
  function tick(){
   const who=playing(),t=performance.now();
   if(who!==owner){reset();if(!who)return;owner=who;since=t;}
@@ -168,9 +180,9 @@ window.Colosseum=(()=>{
   body.append(grid);
   const row=el('div','arena-actions');
   if(!online())row.append(el('p','','競技場需要登入雲端帳號。'));
-  else if(state?.match)row.append(button(state.match.entered?'離開競技場':'放棄進場',quit));
-  else if(state?.team?.queued)row.append(button('取消配對',()=>act('cancel')),button('離開隊伍',quit));
-  else if(state?.team){if(state.team.leader)row.append(button('開始配對',()=>act('queue'),true));row.append(button('離開隊伍',quit));}
+  else if(state?.match)row.append(button(state.match.entered?'離開競技場':'放棄進場',exit));
+  else if(state?.team?.queued)row.append(button('取消配對',()=>act('cancel')),button('離開隊伍',exit));
+  else if(state?.team){if(state.team.leader)row.append(button('開始配對',()=>act('queue'),true));row.append(button('離開隊伍',exit));}
   else if(!usedUp()){
    row.append(button('快速配對',()=>act('queue'),true),button('建立隊伍',()=>act('create')));
    const form=el('form','arena-code'),input=el('input');input.inputMode='numeric';input.maxLength=4;input.placeholder='4 位數房號';input.setAttribute('aria-label','隊伍房號');input.value=draft;
@@ -179,7 +191,7 @@ window.Colosseum=(()=>{
   }
   body.append(row);
   const note=el('p','dc-notice',notice);note.setAttribute('role','status');body.append(note);
-  const rules=el('ul','arena-rules');for(const text of ['每個帳號每天可以打一次，台灣時間 0 點重置。第 1 關開打才計算，斷線重連回同一場不會多扣。','滿 4 人後，系統會將 4 人同時傳送進奇岩競技場。','可以一個人配對，也可以先組 2～4 人的隊伍。隊伍不會被拆開。','不能帶傭兵與假人隊友，也不能召喚寵物，寵物會留在寵物空間，離場後自動回來。','配對時可以關閉這個視窗繼續遊戲，但請讓遊戲畫面保持開啟。','4 人打同一批怪物，血量與位置同步。前 3 關各 40 隻，第 4 關 BOSS，之後循環並越來越強。','倒下的隊友會在過關後復活，場內倒下不扣經驗；全員倒下或時間到就結束。','場內怪物給經驗，不掉落道具。','離場請找場內的競技場警衛。傳送離開後無法回到同一場。'])rules.append(el('li','',text));
+  const rules=el('ul','arena-rules');for(const text of ['每個帳號每天可以打一次，台灣時間 0 點重置。第 1 關開打才計算，斷線重連回同一場不會多扣。','滿 4 人後，系統會將 4 人同時傳送進奇岩競技場。','可以一個人配對，也可以先組 2～4 人的隊伍。隊伍不會被拆開。','不能帶傭兵與假人隊友，也不能召喚寵物，寵物會留在寵物空間，離場後自動回來。','配對時可以關閉這個視窗繼續遊戲，但請讓遊戲畫面保持開啟。','4 人打同一批怪物，血量與位置同步。前 3 關各 40 隻，第 4 關 BOSS，之後循環。每過一關，怪物與 BOSS 的血量和攻擊都會再提高，沒有最後一關。','沒有時間限制。倒下後可以等隊友過關復活，全員倒下時一起結算；也可以按「結算離場」先離開。場內倒下不扣經驗。','場內怪物給經驗，不掉落道具。','場內不能使用瞬間移動、回家卷軸與其他傳送。活動結束或倒下後才能結算離場，離場後無法回到同一場。'])rules.append(el('li','',text));
   body.append(rules);
  }
  function renderWorld(body){
@@ -192,7 +204,7 @@ window.Colosseum=(()=>{
   }
   const row=el('div','arena-actions');
   if(!online())row.append(el('p','','競技場需要登入雲端帳號。'));
-  else if(room)row.append(button('離開戰場',quitWorld));
+  else if(room)row.append(button('離開戰場',exit));
   else if(w?.state==='open'){
    if(w.resume)row.append(button('回到戰場',enterWorld,true));
    else if(w.daily.used>=w.daily.limit)row.append(el('p','','今日次數已用完，每天 0 點重置'));
@@ -201,7 +213,7 @@ window.Colosseum=(()=>{
   body.append(row);const note=el('p','dc-notice',notice);note.setAttribute('role','status');body.append(note);
   if(w?.mine?.damage)body.append(el('p','world-info','你的傷害 '+n(w.mine.damage)+(w.mine.place?'　第 '+n(w.mine.place)+' 名':'')+(wonText(w.mine)?'　已獲得 '+wonText(w.mine):'')));
   if(w?.rank?.length){const list=el('ol','world-rank');for(const r of w.rank){const li=el('li');li.append(el('b','',r.name),el('span','',n(r.damage)));list.append(li);}body.append(el('h3','world-title','傷害排行'),list);}
-  const rules=el('ul','arena-rules');for(const text of ['不用組隊，開放期間可以直接進場。','全服玩家一起扣同一條血，BOSS 被擊敗後這一場就結束。','同一個空間最多 20 人，額滿會自動開新的空間，BOSS 血量仍然共用。','BOSS 被擊敗時，這一場打過 BOSS 的玩家都拿到參戰獎勵，傷害排行在名次內的另外加發。不在場內或已下線也會發放，寶物請到「信件」領取。','進場後開始計時並計算次數。時間內離開或斷線，可以再進場接續剩餘時間。','倒下 10 秒後原地復活，場內倒下不扣經驗。','不能帶傭兵與假人隊友，也不能召喚寵物，寵物會留在寵物空間，離場後自動回來。場內怪物給經驗，不掉落道具。'])rules.append(el('li','',text));
+  const rules=el('ul','arena-rules');for(const text of ['不用組隊，開放期間可以直接進場。','全服玩家一起扣同一條血，BOSS 被擊敗後這一場就結束。','同一個空間最多 20 人，額滿會自動開新的空間，BOSS 血量仍然共用。','BOSS 被擊敗時，這一場打過 BOSS 的玩家都拿到參戰獎勵，傷害排行在名次內的另外加發。不在場內或已下線也會發放，寶物請到「信件」領取。','進場後開始計時並計算次數。時間內倒下離場或斷線，可以再進場接續剩餘時間。','場內不能使用瞬間移動、回家卷軸與其他傳送。活動結束或倒下後才能結算離場。','倒下 10 秒後原地復活，也可以按「結算離場」離開。場內倒下不扣經驗。','不能帶傭兵與假人隊友，也不能召喚寵物，寵物會留在寵物空間，離場後自動回來。場內怪物給經驗，不掉落道具。'])rules.append(el('li','',text));
   body.append(rules);
  }
  function open(){
@@ -213,7 +225,7 @@ window.Colosseum=(()=>{
   document.querySelector('.game').append(box);if(room)tab='world';else if(active())tab='endless';box.showModal();pollAt=0;worldAt=0;render();drawPill();
  }
  setInterval(tick,300);
- return {open,isInside,quit,worldLost,wonText,refresh:()=>{pollAt=0;},
+ return {open,isInside,quit,blockTravel,get locked(){return locked();},worldLost,wonText,refresh:()=>{pollAt=0;},
   // 進場後的場次；arena-battle.js 依此開始同步
   get battle(){const m=state?.match;if(room)return inside()&&online()?{id:room.id,seat:room.seat,character:playing(),world:true}:null;return m?.entered&&entered&&inside()&&online()?{id:m.id,seat:m.seat,character:playing()}:null;},
   get inside(){return inside();},get state(){return state;},

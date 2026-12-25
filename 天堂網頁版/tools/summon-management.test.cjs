@@ -90,3 +90,8 @@ test('競技場內寵物留在寵物空間，離場後以原血量回來；召�
  c.Colosseum.inside=false;s.tick();assert.equal(s.battlePets.length,1);assert.equal(s.battlePets[0].hp,123);s.tick();assert.equal(s.battlePets.length,1);
  c.Colosseum.inside=true;s.tick();c.TdjSystems.petActives=[];c.Colosseum.inside=false;s.tick();assert.equal(s.battlePets.length,0);
 });
+test('寵物欄：已召喚的排最前，其次是勾選出戰的，其餘維持原順序',()=>{
+ const src=read('pet-collection'),line=src.match(/const rank=p=>[^\n]+/)[0],sort=src.match(/pets\.sort\([^\n]+/)[0];
+ const pets=[1,2,3,4,5].map(npcId=>({npcId})),out=vm.runInNewContext(line+sort+'pets.map(p=>p.npcId)',{pets,team:[3,5],active:id=>id===5});
+ assert.deepEqual([...out],[5,3,1,2,4]);
+});

@@ -231,6 +231,7 @@ const IslandNpcAi = (() => {
   revive.hidden = true;
   revive.style.cssText = 'position:absolute;z-index:18;left:50%;top:63%;transform:translateX(-50%);background:#231d12;color:#ffedbf;border:1px solid #b8924f;border-radius:6px;padding:12px 24px';
   revive.onclick = () => {
+    if (CharacterActions.dead && window.ArenaBattle?.active) { ArenaBattle.settle(); return; } // 競技場倒下：結算後送出場外
     if (!CharacterActions.dead || !CharacterActions.revive()) return;
     // Converted dungeon maps: restart at the DB getback town (dungeon-portals.js), like the home scroll.
     const dungeon = window.WorldMaps?.isDungeon(window.activeMapId || 0) && window.DungeonPortals?.homeTarget(NATIVE_DUNGEON_MAPS[window.activeMapId]);
@@ -251,7 +252,7 @@ const IslandNpcAi = (() => {
   };
   game.append(revive);
   return {reset, strike, pickSkill,beginAttack,castRange,playerActive, provoke, provokeBot, update, canFight,infectPoison,curePoison,cureStone,cureSlow,applyNegativeStatus,get lastControlResult(){return lastControlResult;},
-    updateRevive(){revive.hidden = window.gameFlowState !== 'playing' || !CharacterActions.dead;},
+    updateRevive(){revive.textContent = window.ArenaBattle?.active ? '結算離場' : '回村復活'; revive.hidden = window.gameFlowState !== 'playing' || !CharacterActions.dead;},
     cure(){window.BossCombat?.clear();cureStone();cureSlow();curePoison();},
     get negativeEffects(){
       if(window.gameFlowState!=='playing'||CharacterActions.dead||window.activeCharacterId!==owner)return [];

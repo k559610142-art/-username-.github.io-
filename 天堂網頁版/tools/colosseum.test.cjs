@@ -38,3 +38,25 @@ test('競技場接入：目錄按鈕、傭兵與假人限制、載入順序',()=
  assert.ok(/'寵物欄', '🥚', 'pets'\], \['競技場', '⚔', 'arena'\]/.test(read('reference-menu.js')));
  for(const f of ['mercenary.js','npc-social.js','fake-players.js'])assert.ok(read(f).includes('window.Colosseum?.inside'),f);
 });
+
+test('場內鎖定：活動結束或倒下才能離場，斷線過久放行',async()=>{
+ const s=start([4,33500,32738]),{g}=s,C=g.Colosseum,toasts=[];g.toast=t=>toasts.push(t);
+ g.reply={...g.reply,match:{id:'m',seat:0,entered:true,startsIn:0},members};
+ assert.equal(C.locked,false);await s.run(300,3);
+ g.ArenaBattle={active:true,stale:false,state:{phase:'fight'}};
+ for(const phase of ['wait','rest','fight']){g.ArenaBattle.state.phase=phase;assert.equal(C.locked,true,phase);}
+ assert.equal(C.blockTravel(),true);assert.equal(C.blockTravel(),true);assert.equal(toasts.length,1,'提示不重複洗版');
+ assert.equal(await C.quit(),false);assert.equal(s.moves.length,0);assert.ok(!s.calls.includes('leave'));
+ g.CharacterActions.dead=true;assert.equal(C.locked,false);g.CharacterActions.dead=false;
+ g.ArenaBattle.stale=true;assert.equal(C.locked,false);g.ArenaBattle.stale=false;
+ g.ArenaBattle.state.phase='end';assert.equal(C.locked,false);assert.equal(C.blockTravel(),false);
+ g.ArenaBattle.state.phase='fight';await C.quit(true);assert.deepEqual(s.moves,[[33499,32766]],'結算後一定送出場外');assert.equal(C.locked,false);
+});
+test('所有傳送途徑都檢查場內鎖定，且在扣道具或魔力之前',()=>{
+ const order=(f,a,b)=>{const t=read(f),i=t.indexOf(a);assert.ok(i>=0,f);assert.ok(i<t.indexOf(b,i),f+' 順序');};
+ order('teleport-scrolls.js','Colosseum?.blockTravel()','applyChange');order('tower-scrolls.js','Colosseum?.blockTravel()','OwnedInventory.snapshot');
+ order('class-buffs.js','Colosseum?.blockTravel()','OwnedInventory.castCost(skill)');order('portable-teleport.js','Colosseum?.locked','OwnedInventory.snapshot');
+ order('teleporter-services.js','Colosseum?.locked','applyChange');order('auto-potion.js','!window.Colosseum?.locked&&','TeleportScrolls.use');
+ const a=read('assist-system.js');for(const f of ['function teleport(){if(window.Colosseum?.locked)','function escape(now){if(!state.escape||window.Colosseum?.locked','function danger(now,auto){if(!state.dangerOn||window.Colosseum?.locked'])assert.ok(a.includes(f),f);
+ assert.ok(read('island-npc-ai.js').includes('ArenaBattle.settle()'));
+});

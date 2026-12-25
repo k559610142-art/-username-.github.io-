@@ -39,6 +39,7 @@ const TowerScrolls=(()=>{
   if(charm(id))return toast('傲慢之塔傳送符目前不開放。');
   if(id===84001)return toast('新傲慢之塔 1 樓請用狩獵場傳送前往。');
   const d=dest.get(id);if(!d||e.slot)return null;
+  if(window.Colosseum?.blockTravel())return false;
   if(busy)return toast('正在傳送中…');const why=blocked();if(why)return toast(why);
   if(!WorldMaps.has(d.mapId))return toast(WorldMaps.name(d.mapId)+' 目前無法前往。');
   const spawn=window.NATIVE_DUNGEON_MAPS?.[d.mapId]?.spawn,spot=landing(d.mapId,d.x??spawn?.x,d.y??spawn?.y);if(!spot)return toast('目的地沒有可用落點，物品未消耗。');

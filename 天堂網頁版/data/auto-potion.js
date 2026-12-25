@@ -49,7 +49,7 @@ const AutoPotion=(()=>{
   toast(error?'補血藥水補貨失敗：'+error:'購買 '+catalog.get(key).name+' ×'+offer.count+'（'+offer.cost.toLocaleString()+' 天幣）');
  }
  function tick(){sync();if(busy||owner!==window.activeCharacterId||OwnedInventory.owner!==owner||window.gameFlowState!=='playing'||CharacterActions.dead||hp<=0||!maxHp)return false;busy=true;try{
-  if(state.homeEnabled&&!window.AssistSystem?.escapeFirst&&hp*100<=maxHp*state.homeThreshold&&(tile(worldX,worldY)&48)!==16&&Date.now()-lastHomeAttempt>=1000){const scroll=homes()[0];if(scroll){lastHomeAttempt=Date.now();if(TeleportScrolls.use(scroll.uid))return true;}}
+  if(state.homeEnabled&&!window.Colosseum?.locked&&!window.AssistSystem?.escapeFirst&&hp*100<=maxHp*state.homeThreshold&&(tile(worldX,worldY)&48)!==16&&Date.now()-lastHomeAttempt>=1000){const scroll=homes()[0];if(scroll){lastHomeAttempt=Date.now();if(TeleportScrolls.use(scroll.uid))return true;}}
   for(const setting of [state,state.second])if(setting.enabled)restock(setting.key);
   if(hp>=maxHp)return false;
   const percent=Math.ceil(hp*100/maxHp);

@@ -647,6 +647,9 @@ NPC 穿衣服（2026-11-13）：
 - data/assist-system.js：state.summonGreen（預設關閉，與 petGreen 各自獨立），careForPets 對同地圖的 Summons.healingSummons 呼叫 drinkPet(40013)，每隻依商店單價扣金幣，寫入 mob.petHasteUntil。
 - 加速沿用 ClassBuffs.allyHasted（移動與普攻間隔 ×0.755）。測試：tools/pet-care.test.cjs。
 
+【2026-12-25 寵物欄排序（v20261225g）】
+- data/pet-collection.js 的 render：已召喚的寵物排最前面，其次是已勾選出戰但未召喚（含冷卻中）的寵物，其餘維持原順序。召喚、收回與勾選後會重新排序。
+
 【2026-12-23 寵物晉級、更名、MP 與星級技能（v20261223b）】
 - data/monster-pet-collars.js：規則來源。starCaps（0～6 星等級上限 50/50/50/55/60/65/80）、promotions（材料數、金幣、藥劑、資質）、calculateStats、cleanName、canPromote、canSacrifice、payPromotion。
   材料：0→1 星 3 隻＋1000 萬＋100 瓶；1→2 星 2 隻＋1000 萬＋100 瓶；2→3 星 3 隻＋2000 萬＋200 瓶；3→4 星 4 隻＋3000 萬＋500 瓶；4→5 星 5 隻＋4000 萬＋1000 瓶；5→6 星 6 隻（資質 80 以上）＋5000 萬＋3000 瓶。
@@ -693,6 +696,10 @@ NPC 穿衣服（2026-11-13）：
 - 配對：單人或 2～4 人隊伍（4 位數房號），隊伍不拆開，湊滿剛好 4 人才成立，等最久的優先。成立後倒數 8 秒，四人依 seat 傳送到各自位置。12 秒沒有連線的隊伍不列入配對；未進場 90 秒、已進場 5 分鐘沒有連線會清除；成立 60 秒仍未進場視為放棄。
 - 限制：Colosseum.inside 為 true 時，mercenary.js 讓傭兵離開（離場後自動回來），npc-social.js 讓假人隊友離隊，fake-players.js 不產生路人；寵物由 summons.js 收回（2026-12-25：無限大戰與世界 BOSS 都不能召喚，離場後以原血量自動回來，商城寵物保留原 lease 不呼叫後台），法術召喚物不受影響。nearby-players.js 只顯示同一場玩家。
 - 離場：場內競技場警衛 50008（33500,32747）或報名視窗「離開競技場」，傳到 33499,32766。離開場地就通知後台；沒有場次卻在場內會送回場外。
+- 場內鎖定（v20261225g，無限大戰與世界 BOSS 共用）：Colosseum.locked 為 true 時不能離場，只有活動結束（phase＝end）或人物倒下才解除；與後台斷線超過 30 秒（ArenaBattle.stale）也放行，避免卡住。
+  手動使用走 Colosseum.blockTravel()（鎖定時提示並回傳 true）：teleport-scrolls.js（瞬移、回家、記憶座標）、tower-scrolls.js、class-buffs.js（傳送法術、世界樹的呼喚），都在扣道具或魔力之前檢查。portable-teleport.js、teleporter-services.js（場內警衛）用 locked 顯示原因。
+  自動功能直接看 locked 並略過：auto-potion.js 自動回家、assist-system.js 沒怪瞬移／撐不住瞬移／危險迴避。之後新增任何會移動座標的功能都要檢查 locked。
+  倒下時「回村復活」按鈕改為「結算離場」（island-npc-ai.js → ArenaBattle.settle）：顯示目前成績後送出場外。不離場仍照原規則復活（無限大戰過關後、世界 BOSS 10 秒後）。只有前端限制，後台 SQL 不變。
 - 測試：tools/colosseum.test.cjs、tools/arena-sql.test.cjs（需要 @electric-sql/pglite）。
 - 測試後台與遊戲同步時，兩個視窗都要曾切到前景，否則場景不會開始更新。
 
@@ -704,9 +711,9 @@ NPC 穿衣服（2026-11-13）：
 - 怪物 spawn.arena＝{no,power}。island-monsters.js 的 advance／damage／botHit 遇到 arena 一律交給 ArenaBattle，不可在別處直接改 hp 或走位。召喚小怪在場內停用。
 - 場內怪物一格一隻（ArenaBattle.taken／detours）：前方被佔就繞到目標旁空位，四周 8 格站滿時在外圈等。
 - 減益由 ClassBuffs.mark 送出並共享；BOSS 範圍技由每位玩家各自判斷是否在範圍內並承受傷害。
-- 關卡：每 4 關一輪，前 3 關各 40 隻（限時 5 分鐘），第 4 關 BOSS（限時 8 分鐘），順序巴列斯、巨蟻女皇、巴風特、惡魔、不死鳥、巴拉卡斯。每輪一般怪血量 ×1.3、BOSS ×1.15、攻擊 +15%（最高 6 倍）。數值在 tm_arena_spawn，攻擊倍率在 arena-battle.js 的 create。
+- 關卡：每 4 關一輪，前 3 關各 40 隻，第 4 關 BOSS，沒有時間限制也沒有最後一關（v20261225g），順序巴列斯、巨蟻女皇、巴風特、惡魔、不死鳥、巴拉卡斯。每關都變強：一般怪血量 ×1.3^((關卡-1)/4)（每關約 +6.8%）；BOSS 每次出現血量 ×1.15；攻擊倍率 1＋0.0375×(關卡-1)，沒有上限。數值在 tm_arena_spawn，攻擊倍率在 arena-battle.js 的 create。
 - 每日次數：每個帳號每天一次，台灣時間 0 點重置，記在 tm_arena_days（每帳號一列）。第 1 關開打時 tm_arena_sync 為場上的人各記一次，晚到的人到場時記；重連不重複記。tm_arena 的 create／join／queue 檢查（TM_ARENA_DAILY），狀態的 daily 供視窗顯示。
-- 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家。全員倒下（斷線 30 秒視同倒下）或時間到就結束，15 秒後離場。
+- 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家。全員倒下（斷線 30 秒視同倒下）才結束並一起結算，15 秒後離場；先倒下的人可留在場內等。戰鬥中 tm_arena_matches.until_at 是該關開始時間，同步回傳 spent（已打毫秒）；後台仍是舊版 SQL 時沒有 spent，畫面照舊倒數。改完要重跑 tianmo-arena.sql（回報 TM_ARENA_V5）。
 - 獎勵：站著的玩家得到怪物原本的經驗，不掉落道具、卡片；場內倒下不扣經驗；不計入離線掛機紀錄。沒有報名費與過關獎勵。
 - 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。對方連續回報攻擊／施法時動作會循環播放，1.5 秒沒有新資料就停（v20261225f）。NearbyPlayers.arena(玩家, faint)：世界 BOSS 傳 faint＝true，其他玩家名字改 10px、透明度 .55；無限大戰與一般地圖不變。
 - 原版資料：spawnlist_ub（table-151，ub_id 1 為奇岩）、ub_settings（table-181）、ub_supplies（table-182）。

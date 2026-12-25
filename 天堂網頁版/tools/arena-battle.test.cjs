@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,'data',f),'utf8');
 function start(){
  let clock=1000,tick;const sentLog=[],killed=[],awards=[];
- const node=()=>({append(){},replaceChildren(){},setAttribute(){},addEventListener(){},showModal(){},close(){},remove(){},style:{},hidden:false});
+ const node=()=>({append(){},replaceChildren(){},setAttribute(){},addEventListener(){},showModal(){},close(){},remove(){},style:{},hidden:false,firstChild:{}});
  const npc={name:'測試怪',gfx:1,hp:100,mp:0,walk:600,attack:1000,exp:9,skills:[]};
  const g={document:{createElement:node,querySelector:node,addEventListener(){},hidden:false},performance:{now:()=>clock},movementTime:()=>clock,setInterval:f=>{tick=f;},setTimeout,sceneStarted:true,
   worldX:33500,worldY:32738,hp:50,maxHp:100,islandMonsterTemplates:{7:npc},islandMonsterFrames:{1:{}},CharacterActions:{dead:false,revive(){this.dead=false;return true;}},CombatSound:{monsterAttack(){}},IslandCombat:{clearShot:()=>true},IslandNpcAi:{updateRevive(){}},
@@ -46,4 +46,19 @@ test('世界 BOSS 出現時先載入招式特效圖，每 30 秒再碰一次；�
  const w=start(),h=w.g;h.IslandMonsters.preload=f=>loads.push([...f]);h.NPC_EFFECT_DATA=g.NPC_EFFECT_DATA;h.islandMonsterTemplates[7].skills=g.islandMonsterTemplates[7].skills;
  h.Colosseum.battle.world=true;h.row[0]=1;h.TmCloud.worldSync=async d=>({n:d.n,rev:5,world:true,power:1,stage:1,phase:'fight',left:9000,seat:0,best:0,mobs:[h.row],players:[{seat:0,name:'A',me:true,damage:0}]});
  await w.run();assert.deepEqual(loads,[['fx.webp']]);await w.run(400,3);assert.equal(loads.length,1);await w.run(30000);await w.run();assert.equal(loads.length,2);
+});
+
+test('倒下時結算離場：復活並強制送出場外；斷線超過 30 秒視為過久',async()=>{
+ const s=start(),{g}=s,quits=[];g.Colosseum.quit=f=>quits.push(f);const A=g.ArenaBattle;assert.equal(A.settle(),false);
+ await s.run();assert.equal(A.active,true);assert.equal(A.stale,false);g.CharacterActions.dead=true;
+ assert.equal(A.settle(),true);assert.equal(g.CharacterActions.dead,false);assert.deepEqual(quits,[true]);
+ g.fail=true;await s.run(1100,5);assert.equal(A.stale,false);await s.run(5000,6);assert.equal(A.stale,true);g.fail=false;await s.run(1100,2);assert.equal(A.stale,false);
+});
+
+test('無限大戰沒有時間限制，攻擊每關提高且沒有上限',async()=>{
+ const power=async stage=>{const s=start();s.g.stage=stage;await s.run();return s.g.ArenaBattle.mobs[0].spawn.arena.power;};
+ let last=0;for(const n of [1,2,3,4,5,40,200]){const p=await power(n);assert.ok(p>last,'第 '+n+' 關');last=p;}
+ assert.equal(await power(1),1);assert.equal(await power(5),1.15);assert.ok(last>6);
+ const sql=fs.readFileSync(path.join(root,'tools/supabase/tianmo-arena.sql'),'utf8');
+ assert.ok(!/interval '[58] minutes' end/.test(sql));assert.ok(/elsif standing=0 then/.test(sql));assert.ok(sql.includes('power(1.3,least((p_stage-1)/4.0,80))'));
 });

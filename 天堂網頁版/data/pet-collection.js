@@ -163,6 +163,9 @@ window.PetCollection=(()=>{
    const active=id=>Summons.activePetIds().includes(id);
    const reserved=p=>p.shop?p.profile.characterId&&p.profile.characterId!==window.activeCharacterId:AccountCollections.reserved('pets',p.npcId);
    const label=p=>p.profile.name||p.name;
+   // 出戰寵物排最前面：已召喚 → 已勾選出戰（含冷卻中）→ 其他，同組維持原順序
+   const rank=p=>active(p.npcId)?0:team.includes(p.npcId)?1:2;
+   pets.sort((a,b)=>rank(a)-rank(b));
    list.replaceChildren();
    if(loading)list.append(el('p','dc-muted','讀取商城寵物中…'));
    if(shopError){

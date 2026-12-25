@@ -5,6 +5,7 @@ const TeleporterServices=(()=>{
  function available(id){return window.gameFlowState==='playing'&&!CharacterActions.dead&&IslandMonsters.serviceNearby(id,6)&&!IslandNpcAi.cursed&&!window.playerItemState?.rooted&&!window.playerItemState?.paralyzed;}
  async function travel(id,action){
   if(busy||!available(id))return {ok:false,message:'請先走到傳送師身邊。'};
+  if(window.Colosseum?.locked)return {ok:false,message:'活動結束或倒下後才能離開競技場。'};
   const route=TELEPORTER_DATA.routes.find(r=>r.npcId===id&&r.action===action);if(!route)return {ok:false,message:'找不到傳送路線。'};
   const money=()=>OwnedInventory.snapshot.filter(e=>e.key==='etcitem:40308'&&!e.slot).reduce((n,e)=>n+e.count,0);if(money()<route.price)return {ok:false,message:'天幣不足，需要 '+route.price.toLocaleString()+' 天幣。'};
   busy=true;

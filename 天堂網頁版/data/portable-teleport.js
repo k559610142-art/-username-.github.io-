@@ -19,6 +19,7 @@ window.PortableTeleport=(()=>{
   if(window.gameFlowState!=='playing'||!window.activeCharacterId)return '請先進入遊戲。';
   if(CharacterActions.dead)return '死亡時無法傳送。';
   if(window.PlayerStall?.active)return '請先收攤再傳送。';
+  if(window.Colosseum?.locked)return '競技場內無法傳送，活動結束或倒下後才能離場。';
   const state=window.playerItemState||{};
   if(window.IslandNpcAi?.cursed||state.teleportBlocked||state.rooted||state.paralyzed)return '目前狀態無法傳送。';
   const id=window.activeMapId||0,rules=(typeof TeleportMapRules!=='undefined'?TeleportMapRules[id]:null)||window.NATIVE_DUNGEON_MAPS?.[id]?.rules;
