@@ -186,8 +186,109 @@ fundingForm.onsubmit=e=>{e.preventDefault();fundingSync(true);};
 fundingDrawer.addEventListener('toggle',()=>{if(fundingDrawer.open&&fundingVersion===null)fundingSync(false);});
 fundingReload.onclick=()=>{if(fundingVersion===null||confirm('重新讀取會捨棄尚未儲存的修改，確定繼續？'))fundingSync(false);};
 for(const btn of fundingForm.querySelectorAll('[data-add]'))btn.onclick=()=>fundingRow(btn.dataset.add);
+// 競技場世界 BOSS（tools/supabase/tianmo-world-boss.sql）
+const worldDrawer=document.querySelector('#world-boss'),worldForm=document.querySelector('#world-boss-form'),worldFields=worldForm.querySelector('fieldset');
+const worldLive=document.querySelector('#world-boss-live'),worldStatus=document.querySelector('#world-boss-status'),worldRank=document.querySelector('#world-boss-rank'),worldClose=document.querySelector('#world-boss-close');
+const worldField=name=>worldForm.elements.namedItem(name);
+const worldNames=new Map([...WORLD_BOSS_LIST.boss,...WORLD_BOSS_LIST.minion].map(row=>[row[0],row]));
+let worldRevision=null,worldRequest=0,worldBusy=false,worldActive=false;
+for(const [name,rows]of [['npc',WORLD_BOSS_LIST.boss],['minionNpc',WORLD_BOSS_LIST.minion]]){
+ if(name==='minionNpc')worldField(name).add(new Option('不放小怪','0'));
+ for(const [id,label,level,hp]of rows)worldField(name).add(new Option(label+'（Lv.'+level+'，血量 '+hp.toLocaleString()+'）',id));
+}
+function worldHint(){const row=worldNames.get(Number(worldField('npc').value));document.querySelector('#world-boss-hint').textContent=row?'原本血量 '+row[3].toLocaleString()+'。這是全服一起扣的血量，建議依參加人數調高。'+(row[0]===990901?'攻擊 1 倍時，中等防禦的玩家大約每下：普攻 170、連環掌 520、降龍掌與陰陽旋風 240、禮物雨 280；血量低於三成再多兩成。':''):'';}
+worldField('npc').onchange=()=>{const row=worldNames.get(Number(worldField('npc').value));if(row)worldField('hp').value=row[3];worldHint();};
+worldField('minionNpc').onchange=()=>{const row=worldNames.get(Number(worldField('minionNpc').value));worldField('minionCount').value=row?Math.max(1,Number(worldField('minionCount').value)||10):0;if(row)worldField('minionHp').value=row[3];};
+// 寶物與名次獎勵：沿用贈禮的道具清單，也接受唯一的道具名稱
+const worldAll=document.querySelector('#world-boss-all'),worldTiers=document.querySelector('#world-boss-tiers');
+function worldItemKey(value){
+ const key=resolveGiftItem(value);if(typeof giftLabel(key)==='string')return key;
+ const name=value.normalize('NFKC').trim(),same=[...catalog].filter(([k,v])=>v===name&&/^(etcitem|weapon|armor):/.test(k));return same.length===1?same[0][0]:'';
+}
+function worldNode(tag,props,...children){const node=Object.assign(document.createElement(tag),props);node.append(...children);return node;}
+function worldItems(list,items=[]){
+ const add=worldNode('button',{type:'button',textContent:'新增寶物'});
+ const sync=()=>{add.hidden=list.querySelectorAll('.world-prize-item').length>=5;};
+ const row=(key='',count=1)=>{
+  const item=worldNode('input',{placeholder:'寶物名稱或編號',required:true,value:key,ariaLabel:'寶物'}),amount=worldNode('input',{type:'number',min:1,max:1000000,step:1,required:true,value:count,ariaLabel:'數量'}),name=worldNode('output',{}),drop=worldNode('button',{type:'button',textContent:'移除'});
+  item.setAttribute('list','gift-types');item.oninput=()=>{const k=worldItemKey(item.value);name.textContent=!item.value.trim()?'':k?giftLabel(k)+'（'+k+'）':'查不到唯一道具，請從清單選擇。';};
+  const box=worldNode('div',{className:'world-prize-item'},item,amount,drop,name);drop.onclick=()=>{box.remove();sync();};item.oninput();add.before(box);sync();
+ };
+ add.onclick=()=>row();list.replaceChildren(add);for(const [key,count]of items)row(key,count);
+}
+function worldTier(t){
+ const input=(label,cls,value,min,max)=>worldNode('label',{textContent:label},worldNode('input',{className:cls,type:'number',required:true,min,max,step:1,value}));
+ const list=worldNode('div',{className:'world-prize-items'}),drop=worldNode('button',{type:'button',textContent:'移除這個名次'});
+ const box=worldNode('section',{className:'world-prize world-tier'},worldNode('div',{className:'world-prize-range'},input('從第幾名','from',t.from,1,1000),input('到第幾名','to',t.to,1,1000),input('傭兵點數','tier-points',t.points||0,0,100000)),list,worldNode('div',{className:'world-boss-actions'},drop));
+ drop.onclick=()=>box.remove();worldItems(list,t.items);worldTiers.append(box);
+}
+function fillWorldPrize(prize){worldItems(worldAll,prize?.all);worldTiers.replaceChildren();for(const t of prize?.tiers||[])worldTier(t);}
+function readWorldPrize(){
+ const items=list=>{const used=new Set();return [...list.querySelectorAll('.world-prize-item')].map(row=>{
+  const [item,amount]=row.querySelectorAll('input'),key=worldItemKey(item.value),n=Number(amount.value);
+  if(!key)throw Error('查不到寶物「'+item.value+'」，請從清單選擇。');
+  if(used.has(key))throw Error('同一個獎勵內重複設定「'+giftLabel(key)+'」。');used.add(key);
+  return [key,n];
+ });};
+ const tiers=[...worldTiers.children].map(box=>{const v=c=>Number(box.querySelector('.'+c).value);return {from:v('from'),to:v('to'),points:v('tier-points'),items:items(box)};}).sort((a,b)=>a.from-b.from);
+ tiers.forEach((t,i)=>{if(t.from>t.to)throw Error('名次請由小到大填寫，例如從第 4 名到第 10 名。');if(i&&t.from<=tiers[i-1].to)throw Error('第 '+t.from+' 名重複設定，請調整名次範圍。');});
+ return {all:items(worldAll),tiers};
+}
+function worldPrizeText(s){
+ const text=(points,items)=>[points?points.toLocaleString()+' 傭兵點數':'',...items.map(([k,n])=>giftLabel(k)+' × '+n.toLocaleString())].filter(Boolean).join('、')||'無';
+ return ['參戰獎勵：'+text(s.points,s.prize.all),...s.prize.tiers.map(t=>'第 '+(t.from===t.to?t.from:t.from+'～'+t.to)+' 名：'+text(t.points,t.items))].join('\n');
+}
+document.querySelector('#world-boss-tier').onclick=()=>{if(worldTiers.children.length>=10){worldStatus.textContent='最多設定 10 組名次。';return;}const next=Math.max(0,...[...worldTiers.querySelectorAll('.to')].map(e=>Number(e.value)))+1;worldTier({from:next,to:next});};
+document.querySelector('#world-boss-top10').onclick=()=>{if(worldTiers.children.length){worldStatus.textContent='已經有名次設定，請先移除再套用。';return;}for(const [from,to]of [[1,1],[2,3],[4,10]])worldTier({from,to});};
+fillWorldPrize();
+const worldLocal=value=>{if(!value)return '';const d=new Date(value);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
+function resetWorldBoss(){worldRequest++;worldRevision=null;worldBusy=false;worldActive=false;worldFields.disabled=true;worldForm.reset();fillWorldPrize();worldLive.textContent=worldStatus.textContent='';worldRank.replaceChildren();worldField('npc').onchange();}
+function showWorldBoss(r,fill){
+ worldRevision=r.revision;worldActive=['soon','open'].includes(r.state);const at=v=>new Date(v).toLocaleString('zh-TW'),name=worldNames.get(r.live?.npc)?.[1]||'';
+ worldLive.textContent=({none:'目前沒有世界 BOSS',soon:name+' 將於 '+at(r.startsAt)+' 開放',open:name+' 開放中',killed:name+' 已於 '+at(r.killedAt)+' 被擊敗',ended:name+' 已結束'})[r.state]
+  +(r.state==='none'?'':'｜剩餘血量 '+r.hp.toLocaleString()+' / '+r.max.toLocaleString()+'｜場內 '+r.inside+' 人｜參戰 '+r.fighters+' 人')+(worldActive&&r.endsAt?'｜'+at(r.endsAt)+' 結束':'');
+ worldRank.replaceChildren(...r.rank.map(p=>{const li=document.createElement('li');li.textContent=p.name+'　傷害 '+p.damage.toLocaleString();return li;}));
+ if(fill&&r.settings){const {prize,...settings}=r.settings;for(const [k,v]of Object.entries(settings))worldField(k).value=/At$/.test(k)?worldLocal(v):v;fillWorldPrize(prize);}
+ worldHint();
+}
+function readWorldSettings(){
+ const s={};
+ for(const k of ['npc','hp','power','minionNpc','minionCount','minionHp','minutes','daily','points'])s[k]=Number(worldField(k).value);
+ for(const k of ['startsAt','endsAt'])s[k]=worldField(k).value?new Date(worldField(k).value).toISOString():'';
+ if(!s.minionNpc)s.minionCount=0;
+ s.prize=readWorldPrize();return s;
+}
+async function worldAction(action,fill,settings){
+ if(!token||worldBusy)return;
+ const data={p_action:action};
+ if(action!=='read')data.p_revision=worldRevision;
+ if(settings)data.p_settings=settings;
+ const id=++worldRequest;worldBusy=true;worldFields.disabled=true;worldStatus.textContent=action==='read'?'讀取中…':'處理中…';
+ try{
+  const r=await rpc('tm_gm_world_boss',data);if(id!==worldRequest)return;
+  showWorldBoss(r,fill);worldStatus.textContent={read:'',save:'設定已儲存，下次開放時使用。',open:'已開放世界 BOSS。',close:'已關閉這一場，不發放擊敗獎品。'}[action];
+  if(settings&&!r.settings?.prize)worldStatus.textContent='後台還是舊版，寶物與名次獎勵沒有存進去，請重新執行 tianmo-world-boss.sql。';
+ }catch(e){if(id===worldRequest)worldStatus.textContent=({TM_WORLD_CONFLICT:'其他 GM 已更新設定，請按「重新讀取」。',TM_WORLD_ACTIVE:'目前已有一場世界 BOSS，請先關閉再開新的一場。',TM_WORLD_IDLE:'目前沒有開放中的世界 BOSS。',TM_WORLD_TIME:'結束時間必須晚於開始時間與現在時間。',TM_FORMAT:'設定內容不正確，請檢查數字範圍。',TM_WORLD_PRIZE:'寶物獎勵不正確：每組最多 5 種，武器防具每種最多 10 件，並請確認道具清單已更新。',TM_WORLD_PRIZE_RANK:'名次範圍重疊，請調整。',TM_GM_REQUIRED:'此帳號沒有 GM 權限。'})[e.message]||(/tm_gm_world_boss/.test(e.message)?'世界 BOSS 資料庫尚未部署。':e.message);}
+ finally{if(id===worldRequest){worldBusy=false;worldFields.disabled=worldRevision===null;}}
+}
+worldForm.onsubmit=e=>{
+ e.preventDefault();const action=e.submitter?.value==='open'?'open':'save',s=worldField;let settings;
+ try{settings=readWorldSettings();}catch(error){worldStatus.textContent=error.message;return;}
+ if(action==='open'&&!confirm('確定開放世界 BOSS？\n'+s('npc').selectedOptions[0].textContent+'\n全服血量 '+Number(s('hp').value).toLocaleString()+'、攻擊 '+s('power').value+' 倍\n'+worldPrizeText(settings)))return;
+ worldAction(action,true,settings);
+};
+worldClose.onclick=()=>{if(confirm('確定立即關閉？場內玩家會離場，且不會發放擊敗獎品。'))worldAction('close');};
+document.querySelector('#world-boss-reload').onclick=()=>worldAction('read',true);
+worldDrawer.addEventListener('toggle',()=>{if(worldDrawer.open)worldAction('read',worldRevision===null);});
+resetWorldBoss();
+// 開放中每 10 秒更新血量，不改動正在填寫的設定
+setInterval(async()=>{
+ if(document.hidden||!token||!worldDrawer.open||worldBusy||!worldActive)return;const id=worldRequest;
+ try{const r=await rpc('tm_gm_world_boss',{p_action:'read'});if(id===worldRequest&&!worldBusy&&r.revision===worldRevision)showWorldBoss(r,false);}catch{}
+},10000);
 function logout() {
  resetFunding();
+ resetWorldBoss();
  token='';
  onlineRequest++;onlineRefresh.disabled=false;
  for(const drawer of panel.querySelectorAll('.gm-drawer[open]'))drawer.open=false;

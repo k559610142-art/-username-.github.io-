@@ -170,7 +170,7 @@ const IslandNpcAi = (() => {
       mob.skillUse.set(skill.order, {count: (use?.count || 0) + 1, ready: now + Math.max(skill.reuse, skill.spell?.reuse || 0)});
       mob.mp -= skill.spell?.mp || 0;
     }
-    mob.action = {clip: skill?.type === 2 ? 'cast' : skill?.action === 30 ? 'special' : 'attack', start: now, end: now + duration, order: skill?.order};
+    mob.action = {clip: skill?.clip || (skill?.type === 2 ? 'cast' : skill?.action === 30 ? 'special' : 'attack'), start: now, end: now + duration, order: skill?.order};
     CombatSound.monsterAttack(mob,skill,duration);
     return duration;
   }

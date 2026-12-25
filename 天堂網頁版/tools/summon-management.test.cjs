@@ -75,3 +75,18 @@ test('共用魅力、黑豹、戒指及舊存檔均遵守 3＋5 上限',()=>{
  c.activeCharacterId='next';s.restore('next',Array.from({length:10},()=>({kind:'summon',npcId:81210,hp:50,cost:6,left:10000})));
  s.tick();assert.equal(s.capacity().summons,5);
 });
+test('競技場內寵物留在寵物空間，離場後以原血量回來；召喚物不受影響',()=>{
+ const said=[],c={activeCharacterId:'a',activeCharacterLevel:72,gameFlowState:'playing',worldX:0,worldY:0,CharacterActions:{dead:false},Colosseum:{inside:false},
+  document:{createElement:()=>({}),head:{append(){}}},setInterval(){},movementTime:()=>100,toast:t=>said.push(t),
+  IslandMonsters:{occupied:()=>false,addAlly(){},removeAlly(){},hasMob:()=>true,playEffect(){}},IslandNpcAi:{reset(){}},tile:()=>1,
+  OwnedInventory:{items:[],skills:{},owner:'a',collection:['k']},AccountCollections:{reserved:()=>false},MythicPets:{},
+  TdjSystems:{petActives:[7],petProfile:()=>({})},MonsterPetCollars:{species:id=>id,template:()=>({name:'狼'}),byNpc:new Map([[7,{key:'k'}]]),remainingCooldown:()=>0,stats:()=>({maxHp:500,physicalAttack:1,level:1})},
+  islandMonsterTemplates:new Proxy({},{get:()=>({hp:100,gfx:3049,name:'狼'})}),islandMonsterFrames:{3049:true},PlayerClassStats:{read:()=>({attributes:{cha:100}})}};
+ c.window=c;vm.createContext(c);
+ vm.runInContext(read('summons').replace('return {capacity,managed','return {tick,choose:(i,n=5)=>{chosen=i;quantity=n},capacity,managed'),c);
+ const s=c.Summons;s.tick();assert.equal(s.battlePets.length,1);s.battlePets[0].hp=123;s.prepare('summon',{})();const summoned=s.capacity().summons;assert.ok(summoned>0);
+ c.Colosseum.inside=true;s.tick();assert.equal(s.battlePets.length,0);assert.equal(s.capacity().summons,summoned);assert.equal(s.freePetSlots(),0);
+ assert.match(s.petSpaceError(),/競技場/);assert.equal(s.toggleRegisteredPet(7),false);s.tick();assert.equal(s.battlePets.length,0);
+ c.Colosseum.inside=false;s.tick();assert.equal(s.battlePets.length,1);assert.equal(s.battlePets[0].hp,123);s.tick();assert.equal(s.battlePets.length,1);
+ c.Colosseum.inside=true;s.tick();c.TdjSystems.petActives=[];c.Colosseum.inside=false;s.tick();assert.equal(s.battlePets.length,0);
+});

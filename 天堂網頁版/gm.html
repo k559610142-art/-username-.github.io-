@@ -27,6 +27,16 @@
 .gm-gear{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px;margin:10px 0}
 .gm-gear pre{margin:0;padding:10px;border:1px solid #536071;border-radius:6px;line-height:1.65;background:#13191f;font-family:inherit}
 .gm-gear pre::first-line{color:#ffd580;font-weight:bold}
+.world-boss-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:.7rem}
+.world-boss-actions{display:flex;flex-wrap:wrap;gap:.6rem}
+#world-boss fieldset{display:grid;gap:.7rem;min-width:0;border:none;padding:0}
+#world-boss input,#world-boss select{min-width:0;width:100%;box-sizing:border-box}
+.world-prize{display:grid;gap:.6rem;min-width:0;padding:.7rem;border:1px solid #6b5a35;border-radius:8px}
+.world-prize>b{color:#f2d186}.world-prize-items{display:grid;gap:.5rem}
+.world-prize-item{display:grid;grid-template-columns:minmax(0,1fr) 7rem auto;gap:.5rem;align-items:start}.world-prize-item output{grid-column:1/-1;font-size:.9em}
+.world-prize-range{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.6rem;align-items:end}
+#world-boss-tiers{display:grid;gap:.7rem}
+#world-boss-live{margin:0;color:#f2d186;font-weight:bold}#world-boss-rank:empty{display:none}
 </style>
 <h1>天堂 GM 管理</h1>
 <form id="sign-in">
@@ -106,6 +116,45 @@
   <label>原因<input name="reason" maxlength="250" required></label><button>加入召喚佇列</button>
  </form>
  </details>
+ <details class="gm-drawer" id="world-boss" name="gm-tools">
+  <summary>競技場世界 BOSS</summary>
+  <form id="world-boss-form">
+   <p id="world-boss-live" role="status"></p>
+   <fieldset disabled>
+    <label>BOSS<select name="npc" required></select></label>
+    <label>全服共用血量<input name="hp" type="number" required min="1" max="1000000000000" step="1"></label>
+    <small id="world-boss-hint"></small>
+    <label>攻擊力倍率（1＝原本）<input name="power" type="number" required min="0.1" max="20" step="0.1" value="1"></label>
+    <label>小怪<select name="minionNpc"></select></label>
+    <div class="world-boss-pair">
+     <label>小怪數量（每個空間，最多 40）<input name="minionCount" type="number" required min="0" max="40" step="1" value="0"></label>
+     <label>每隻小怪血量<input name="minionHp" type="number" required min="1" max="1000000000" step="1" value="100"></label>
+    </div>
+    <div class="world-boss-pair">
+     <label>每次可打幾分鐘<input name="minutes" type="number" required min="1" max="60" step="1" value="10"></label>
+     <label>每個帳號每天次數<input name="daily" type="number" required min="1" max="20" step="1" value="1"></label>
+    </div>
+    <section class="world-prize">
+     <b>參戰獎勵（BOSS 被擊敗時，打過 BOSS 的人都拿一樣）</b>
+     <label>傭兵點數<input name="points" type="number" required min="0" max="10000" step="1" value="50"></label>
+     <div class="world-prize-items" id="world-boss-all"></div>
+    </section>
+    <section class="world-prize">
+     <b>名次獎勵（依傷害排行，和參戰獎勵一起拿）</b>
+     <div id="world-boss-tiers"></div>
+     <div class="world-boss-actions"><button type="button" id="world-boss-top10">加入前 10 名（第 1、2～3、4～10 名）</button><button type="button" id="world-boss-tier">新增名次</button></div>
+    </section>
+    <small>寶物會寄到玩家的「信件」，由玩家領到背包；傭兵點數直接入帳。設定只影響下一次開放的場次。</small>
+    <div class="world-boss-pair">
+     <label>開始時間（空白＝按下開放就開始）<input name="startsAt" type="datetime-local"></label>
+     <label>結束時間（空白＝打死或手動關閉才結束）<input name="endsAt" type="datetime-local"></label>
+    </div>
+    <div class="world-boss-actions"><button type="submit" value="save">只儲存設定</button><button type="submit" value="open">儲存並開放</button><button type="button" id="world-boss-close">立即關閉</button><button type="button" id="world-boss-reload">重新讀取</button></div>
+   </fieldset>
+   <p id="world-boss-status" role="status"></p>
+   <ol id="world-boss-rank"></ol>
+  </form>
+ </details>
  </div>
 </main>
 <script src="data/cloud-account-config.js"></script>
@@ -122,5 +171,6 @@
 <script src="data/monster-pet-collars.js?v=3-pet-growth1-pet-base1-pet-cooldown1-pet-team1-petbalance1-shopgrowth2"></script>
 <script src="data/item-effects.js?v=gm-gear1"></script>
 <script src="data/tdj-systems-data.js?v=gm-gear1"></script>
-<script src="data/gm-admin.js?v=defense1-gear-details1-stone-preview1-gift-id1-funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1" defer></script>
+<script src="data/world-boss-list.js?v=1"></script>
+<script src="data/gm-admin.js?v=world-boss2-defense1-gear-details1-stone-preview1-gift-id1-funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1" defer></script>
 </html>

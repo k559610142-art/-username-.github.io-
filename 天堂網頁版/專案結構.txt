@@ -691,7 +691,7 @@ NPC 穿衣服（2026-11-13）：
 - 入口：目錄「競技場」（reference-menu.js 的 arena）開啟報名視窗。圖示為內嵌 SVG，在 reference-skin.js。場外沒有傳送 NPC。
 - 後台：tools/supabase/tianmo-arena.sql 的 tm_arena(角色, 動作, 資料)，動作有 status／create／join／queue／cancel／leave／enter；資料表 tm_arena_players 只記錄報名狀態。前端由 TmCloud.arena 呼叫，每 2.5 秒查詢一次（報名中、場內或視窗開啟時）。尚未執行 SQL 時顯示「競技場報名尚未開放」。
 - 配對：單人或 2～4 人隊伍（4 位數房號），隊伍不拆開，湊滿剛好 4 人才成立，等最久的優先。成立後倒數 8 秒，四人依 seat 傳送到各自位置。12 秒沒有連線的隊伍不列入配對；未進場 90 秒、已進場 5 分鐘沒有連線會清除；成立 60 秒仍未進場視為放棄。
-- 限制：Colosseum.inside 為 true 時，mercenary.js 讓傭兵離開（離場後自動回來），npc-social.js 讓假人隊友離隊，fake-players.js 不產生路人；寵物與召喚物不受影響。nearby-players.js 只顯示同一場玩家。
+- 限制：Colosseum.inside 為 true 時，mercenary.js 讓傭兵離開（離場後自動回來），npc-social.js 讓假人隊友離隊，fake-players.js 不產生路人；寵物由 summons.js 收回（2026-12-25：無限大戰與世界 BOSS 都不能召喚，離場後以原血量自動回來，商城寵物保留原 lease 不呼叫後台），法術召喚物不受影響。nearby-players.js 只顯示同一場玩家。
 - 離場：場內競技場警衛 50008（33500,32747）或報名視窗「離開競技場」，傳到 33499,32766。離開場地就通知後台；沒有場次卻在場內會送回場外。
 - 測試：tools/colosseum.test.cjs、tools/arena-sql.test.cjs（需要 @electric-sql/pglite）。
 - 測試後台與遊戲同步時，兩個視窗都要曾切到前景，否則場景不會開始更新。
@@ -711,3 +711,23 @@ NPC 穿衣服（2026-11-13）：
 - 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。
 - 原版資料：spawnlist_ub（table-151，ub_id 1 為奇岩）、ub_settings（table-181）、ub_supplies（table-182）。
 - 測試：tools/arena-battle.test.cjs、tools/arena-sql.test.cjs。
+
+世界 BOSS（2026-12-25，v20261225d）：
+- 競技場視窗分成「無限大戰」與「世界 BOSS」（colosseum.js 的 tab）。無限大戰規則與後台不變。世界 BOSS 不用組隊，單人按「立即進場」。
+- 後台：tools/supabase/tianmo-world-boss.sql（先執行 tianmo-gm.sql、tianmo-economy-sources.sql、tianmo-arena.sql、tianmo-gm-items.sql、tianmo-gm-inbox.sql，缺信件功能會直接停止並提示）。tm_world_boss(角色, status／enter／leave)、tm_world_sync(角色, 資料)、tm_gm_world_boss(read／save／open／close, 版本, 設定)。前端由 TmCloud.worldBoss／worldSync 呼叫。未執行 SQL 時顯示「世界 BOSS 尚未開放」。
+- 資料表：tm_world_boss 一列（settings 是 GM 存的設定，live 是這一場開放時的快照，另有共用血量）；tm_world_damage 每場每帳號傷害與已發點數；tm_world_days 每日次數與個人剩餘時間；rooms／fighters／mobs 是暫存（unlogged）。
+- 空間：同場地分成多個空間，每個最多 20 人（seat 0～19；2026-12-25 由 10 人提高，執行過舊版 SQL 可直接重跑升級），優先補進人多的空間。戰況欄只列自己與傷害前 9 名。BOSS 位置與小怪各空間分開，血量共用：傷害先累積在空間的 pool，每秒合併一次到 tm_world_boss，合併時判定死亡。
+- 戰鬥同步沿用 arena-battle.js（battle.world＝true 時改呼叫 worldSync），沒有關卡；BOSS 固定 no 1，小怪死亡 30 秒後用新編號補滿，回傳的 alive 用來移除漏收死亡通知的怪物。
+- 時間與次數：第一次同步才扣次數並開始個人倒數；時間內離開、斷線或重新整理可再進場接續，不重複扣。場內 60 秒沒有連線會移除。倒下 10 秒後原地復活。
+- 獎品：BOSS 死亡當下由 tm_world_award 發一次，離線也有；GM 關閉或時間到沒打死就不發。設定存在 settings.prize＝{all:[[道具,數量]],tiers:[{from,to,points,items}]}，由 tm_world_prize／tm_world_items 檢查（每組最多 5 種、名次最多 10 組且不可重疊、可堆疊道具與鑽石每種最多 1,000,000、武器防具每種最多 10 件）。
+  參戰獎勵：打過 BOSS（小怪不算）的帳號都拿一樣，points 傭兵點數＋prize.all 道具。名次獎勵：依全場傷害排行，和參戰獎勵一起拿；同分時先達到的在前。
+  傭兵點數直接入帳；道具每種寄一封信件（tm_gm_actions kind=gift、scope=world＋tm_gm_warehouse_deliveries），信件編號由場次＋獎勵組＋序號固定產生，重跑不會重寄。tm_world_damage.place／gifts／paid 供結算畫面顯示。結算共用血量前先鎖 tm_world_boss 再寫傷害，避免與發獎互相等待。
+- GM：gm.html「競技場世界 BOSS」（gm-admin.js），選單資料在 data/world-boss-list.js，只收遊戲內已出現的怪物；新增怪物時要補進這份清單。可設定 BOSS、血量、攻擊倍率、小怪、時間、每日次數、參戰獎勵、名次獎勵（道具可用名稱或編號，沿用贈禮清單）、開始與結束時間。後台仍是舊版 SQL 時，儲存後會提示重新執行。進行中改設定只影響下一場；同時只能有一場。
+- 測試：tools/world-boss-sql.test.cjs、tools/world-boss.test.cjs。
+
+功夫聖誕老人（2026-12-25，v20261225d）：
+- data/kungfu-santa.js（index.html 載入在 sword-array-effect.js 後，需要 islandMonsterFrames／islandMonsterTemplates、nativeMonsterFiles、NPC_EFFECT_DATA、combatSoundData）：編號與外觀都是 990901，特效 990901 金龍、990902 陰陽氣環、990903 禮物雨。沒有野外生怪點，只能由 GM 在世界 BOSS 選用（data/world-boss-list.js 第一筆）。
+- 數值：等級 100，選單參考血量 500,000（實際血量由 GM 設定）。招式：連環掌（近身重擊）、降龍掌（8 格單體）、陰陽旋風（自身周圍 4 格，冷卻 5 秒）、禮物雨（血量 70% 以下，自身周圍 6 格，冷卻 12 秒）。
+- island-npc-ai.js：怪物技能可加 clip 欄位指定動作（例如 'special'），沒有時照舊由 type／action 決定。
+- 圖片：assets/native-monsters/kungfu-santa.webp（392 格，8 方向 × 待機／走路／攻擊／施法／特殊／倒下）、assets/skill-effects/kungfu-santa-dragon.webp、-ring.webp、-gifts.webp，要上傳 Supabase Storage。上傳用副本在 assets/_upload-kungfu-santa/。
+- 產生器：tools/kungfu-santa/（做法見 README.txt），原創造型，沒有使用影片畫面。

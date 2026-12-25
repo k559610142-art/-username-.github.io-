@@ -158,10 +158,34 @@ const Summons=(()=>{
   const total=pets+summons,available=Math.max(0,totalLimit-total);
   const maxCha=cha()+6,spent=used(),free=Math.max(0,maxCha-spent);
   return {pets,summons,total,available,maxCha,spent,free,petLimit,summonLimit,totalLimit,
-   petSlots:Math.max(0,Math.min(available,petLimit-pets)),
+   petSlots:arenaBan()?0:Math.max(0,Math.min(available,petLimit-pets)),
    summonSlots:Math.max(0,Math.min(available,summonLimit-summons))};
  }
+ // 競技場（無限大戰、世界 BOSS）內寵物一律留在寵物空間；進場前出戰的寵物記在 parked，離場後自動回來
+ const petKinds=new Set(['collar','shopPet','pet','petReference']),arenaBan=()=>!!window.Colosseum?.inside;
+ let parked=[];
+ function back(p,shopProfile=null){
+  const ally=create(p.id,worldX,worldY,0,p.kind,undefined,undefined,{quiet:true,shopProfile});
+  if(ally&&p.hp)ally.mob.hp=Math.min(ally.mob.spawn.npc.hp,p.hp);
+  return ally;
+ }
+ function parkPets(){
+  if(arenaBan()){
+   if(!allies.some(a=>petKinds.has(a.kind)))return;
+   for(const {kind,mob} of allies)if((kind==='collar'||kind==='shopPet')&&mob.hp)parked.push({kind,id:mob.spawn.npcId,hp:mob.hp,lease:mob.shopProfile?.lease});
+   release(a=>petKinds.has(a.kind));toast('競技場內不能召喚寵物，離場後會自動回來。');window.PetCollection?.refresh();
+  }else if(parked.length&&!CharacterActions.dead){
+   parked=parked.filter(p=>{
+    if(allies.some(a=>a.kind===p.kind&&a.mob.spawn.npcId===p.id))return false;
+    if(p.kind==='collar')return window.TdjSystems?.petActives.includes(p.id)&&!petCooldown(p.id)&&registeredPet(p.id)&&!window.AccountCollections.reserved('pets',p.id)&&!back(p);
+    const profile=shopOwner===owner&&shopPets.find(row=>row.id===p.id&&row.lease===p.lease);
+    return !!profile&&!back(p,profile);
+   });
+   window.PetCollection?.refresh();
+  }
+ }
  function petSpaceError(){
+  if(arenaBan())return '競技場內不能召喚寵物，離場後會自動回來。';
   const c=capacity();
   if(!c.petSlots)return '寵物最多同時出戰 3 隻。';
   if(c.free<petCost)return '魅力不足，每隻寵物需要 6 點魅力。';
@@ -181,6 +205,7 @@ const Summons=(()=>{
   return [x,y];
  }
  function create(npcId,x,y,cost,kind,hp,shadow,{quiet=false,shopProfile=null}={}){
+  if(petKinds.has(kind)&&arenaBan())return null;
   if(kind==='collar'||kind==='shopPet'){
    if(petSpaceError())return null;
    cost=petCost;
@@ -585,17 +610,19 @@ const Summons=(()=>{
  // ---- follow the player across maps, expire, reset per character ----
  function tick(){
   const current=window.gameFlowState==='playing'?window.activeCharacterId:null;
-  if(current!==owner){release();owner=current;corpses.length=0;
+  if(current!==owner){release();owner=current;corpses.length=0;parked=[];
    // Saved allies (entry-flow saveActiveCharacter → character.summons) come back next to the player.
    if(pending&&pending.id===current){for(const s of pending.list){
     if(!managedKinds.has(s.kind)||s.left===0)continue;
     const a=create(s.npcId,worldX,worldY,s.cost,s.kind,s.hp);if(a&&s.left!=null)a.until=now()+s.left;
    }}
    pending=null;
+   if(current&&arenaBan())parked=(window.TdjSystems?.petActives||[]).filter(Boolean).map(id=>({kind:'collar',id})); // 在場內重新登入
    for(const pet of window.TdjSystems?.petActives||[])
    if(current&&!CharacterActions.dead&&pet&&!petCooldown(pet)&&registeredPet(pet)&&!window.AccountCollections.reserved('pets',pet))create(pet,worldX,worldY,0,'collar',undefined,undefined,{quiet:true});
   }
   if(!current)return;
+  parkPets();
   const t=now();
   const shadowExpired=a=>a.kind==='shadow'&&(CharacterActions.dead||a.mob.spawn.mapId!==(window.activeMapId||0)||t>=a.until||!a.mob.hp);
   if(allies.some(shadowExpired))release(shadowExpired);

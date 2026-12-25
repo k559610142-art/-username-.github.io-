@@ -1372,6 +1372,15 @@ const TmCloud=(()=>{
    if(!user||offlineOnly||character!==window.activeCharacterId)return Promise.reject(Error('請登入雲端帳號。'));
    return rpc('tm_arena_sync',{p_character_id:character,p_data:data});
   },
+  // 世界 BOSS（tools/supabase/tianmo-world-boss.sql）
+  worldBoss(action,character){
+   if(!user||offlineOnly||!signedInCharacter()||character!==window.activeCharacterId)return Promise.reject(Error('請登入雲端帳號。'));
+   return rpc('tm_world_boss',{p_character_id:character,p_action:action});
+  },
+  worldSync(data,character){
+   if(!user||offlineOnly||character!==window.activeCharacterId)return Promise.reject(Error('請登入雲端帳號。'));
+   return rpc('tm_world_sync',{p_character_id:character,p_data:data});
+  },
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
   absorbShopPet,promoteCloudPet,renameShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,

@@ -1,0 +1,2 @@
+const http=require('http'),fs=require('fs');http.createServer((q,r)=>{if(q.method==='POST'){const a=[];q.on('data',d=>a.push(d));q.on('end',()=>{fs.writeFileSync(__dirname+'/'+q.url.slice(1).replace(/[^\w.-]/g,''),Buffer.concat(a));r.end('ok');});return;}
+const f=__dirname+'/'+q.url.split('?')[0].slice(1).replace(/[^\w.-]/g,'');if(!fs.existsSync(f)){r.statusCode=404;return r.end();}r.setHeader('Content-Type',f.endsWith('.html')?'text/html':f.endsWith('.mp4')?'video/mp4':'application/octet-stream');fs.createReadStream(f).pipe(r);}).listen(8793,'127.0.0.1');
