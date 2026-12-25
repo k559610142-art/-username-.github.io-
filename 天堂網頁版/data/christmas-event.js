@@ -21,11 +21,12 @@ window.ChristmasEvent=(()=>{
  const npc={id:990920,gfx:990920,name:'聖誕精靈',x:34058,y:32274,heading:4};
  const active=(now=Date.now())=>now>=start&&now<end;
  const inArea=(map,x,y)=>caves.has(map)||map===4&&areas.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
- // 打倒當下的位置；掉寶預覽沒有即時位置時用生怪點。大陸離線掛機沒有座標，不會掉。
- function drops(mob,template,now){
+ // 打倒當下的位置；掉寶預覽沒有即時位置時用生怪點。
+ // 離線掛機（offline-idle.js）：killedAt＝推算的擊殺時間，eventArea＝依掛機時在活動區域內的擊殺比例決定
+ function drops(mob,template,now=mob?.killedAt){
   const s=mob?.spawn;
   if(!s||template?.kind!=='L1Monster'||s.resident||s.ally||s.bot||s.quest||s.decoration||s.arena||!active(now))return [];
-  if(!inArea(s.mapId??window.activeMapId??0,mob.x??s.point?.[0],mob.y??s.point?.[1]))return [];
+  if(!(mob.eventArea??inArea(s.mapId??window.activeMapId??0,mob.x??s.point?.[0],mob.y??s.point?.[1])))return [];
   return [{id:HEART,min:1,max:1,chance,fixedRate:true}];
  }
  const level=e=>Math.max(0,Math.min(max,Math.trunc(e?.enchant||0)));
@@ -89,7 +90,7 @@ window.ChristmasEvent=(()=>{
   host.classList.add('xmas-elf');
   const art=el('img','xmas-art');art.src='assets/interface/christmas-elf.webp?v=1';art.alt='抱著禮物的聖誕精靈';host.prepend(art);
   const info=el('div','xmas-info');info.append(...[...host.children].filter(n=>n!==art));host.append(info);
-  info.append(el('p','xmas-note',active()?'活動期間：即日起到 2027 年 1 月 10 日。在歐瑞與水晶洞穴打怪，有 '+chance/10000+'% 機率掉落麋鹿之心。':Date.now()<start?'麋鹿之心的掉落活動尚未開始。':'麋鹿之心的掉落活動已結束，手上的麋鹿之心仍可用來強化。'));
+  info.append(el('p','xmas-note',active()?'活動期間：即日起到 2027 年 1 月 10 日。在歐瑞與水晶洞穴打怪，有 '+chance/10000+'% 機率掉落麋鹿之心，離線掛機也能取得。':Date.now()<start?'麋鹿之心的掉落活動尚未開始。':'麋鹿之心的掉落活動已結束，手上的麋鹿之心仍可用來強化。'));
   const have=hearts(),list=bells();
   if(!list.some(e=>e.uid===choice))choice=(list.find(e=>e.slot)||list[0])?.uid||'';
   if(list.length>1){

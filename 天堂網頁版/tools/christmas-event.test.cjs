@@ -8,6 +8,9 @@ test('麋鹿之心只在活動期間、歐瑞與水晶洞穴的一般怪物掉�
  for(const m of [mobAt(4,33500,32740),mobAt(4,34122,32800),mobAt(4),mobAt(75,32743,32833),mobAt(0,34122,32415)])assert.equal(E.drops(m,wild,on).length,0);
  for(const flag of ['resident','ally','bot','quest','decoration','arena'])assert.equal(E.drops(mobAt(72,1,1,{[flag]:true}),wild,on).length,0);
  assert.equal(E.drops(mobAt(72,1,1),{kind:'L1Merchant'},on).length,0);
+ // 離線掛機：沒有座標時看 eventArea 與推算的擊殺時間
+ const off=(mapId,more)=>E.drops({spawn:{mapId},...more},wild).length;
+ assert.equal(off(4,{eventArea:true,killedAt:on}),1);assert.equal(off(4,{eventArea:false,killedAt:on}),0);assert.equal(off(4,{killedAt:on}),0);assert.equal(off(72,{killedAt:on}),1);assert.equal(off(72,{killedAt:E.end}),0);assert.equal(off(4,{eventArea:true,killedAt:E.start-1}),0);
  assert.equal(E.drops({spawn:{mapId:4,point:[34122,32415]}},wild,on).length,1);
  assert.equal(E.drops(mobAt(72,1,1),wild,E.start-1).length,0);assert.equal(E.drops(mobAt(72,1,1),wild,E.end-1).length,1);assert.equal(E.drops(mobAt(72,1,1),wild,E.end).length,0);
 });

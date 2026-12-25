@@ -649,7 +649,7 @@ NPC 穿衣服（2026-11-13）：
 
 【2026-12-25 聖誕活動（v20261225j）】
 - data/christmas-event.js（window.ChristmasEvent，載在 colosseum.js 後）：活動時間 start／end、掉落率 chance、各級消耗與能力 levels 都在檔案開頭。
-- 麋鹿之心 etcitem:350101：2026-12-25 到 2027-01-10（台灣時間），歐瑞（地圖 4 的 [33856,32192,33920,32738]、[33920,32128,34303,32738]）與水晶洞穴 72～74，5%、1 個、不受倍率影響。由 db-game-rules.js extraDrops 呼叫 drops()，本區掉寶與隨身傳送會自動顯示。離線掛機在水晶洞穴會掉；大陸沒有擊殺座標，不會掉。
+- 麋鹿之心 etcitem:350101：2026-12-25 到 2027-01-10（台灣時間），歐瑞（地圖 4 的 [33856,32192,33920,32738]、[33920,32128,34303,32738]）與水晶洞穴 72～74，5%、1 個、不受倍率影響。由 db-game-rules.js extraDrops 呼叫 drops()，本區掉寶與隨身傳送會自動顯示。離線掛機也會掉（v20261226a）：offline-idle.js 擊殺時用 ChristmasEvent.inArea 判斷，每種怪物記 xmas＝區域內擊殺數，結算時依比例設 mob.eventArea；mob.killedAt 是推算的擊殺時間，活動期間以離線當時為準，不看領取時間。舊紀錄沒有 xmas，歐瑞不掉、水晶洞穴照掉。雲端紀錄直接多帶欄位，後台 SQL 不變。
 - 聖誕精靈：npcId／gfx 990920，歐瑞村 34058,32274。native-npc-dialogs.js open() 轉到 ChristmasEvent.open()。
 - 耶誕鈴鐺 armor:21230 強化 +1～+9，消耗 10／20／30／50／80／120／180／260／350（共 1,100），必定成功；活動結束後仍可強化。能力由 owned-inventory.js presented() 投影（present()），存檔只記 enchant；AC 每級 −1 是原本的防具規則。卷軸仍不能強化鈴鐺。
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。

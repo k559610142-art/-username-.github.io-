@@ -328,3 +328,24 @@ test('五種打洞器：一般怪與 BOSS 的實際離線掉落、線上預覽�
   assert.deepEqual(drills(f.granted[0].loot).map(d=>d.count),[1,1,1,1,1]);
  }
 });
+
+test('聖誕活動：離線掛機依歐瑞區域內的擊殺比例與離線當時掉落麋鹿之心',async()=>{
+ const load=f=>{const doc=f.c.document;f.c.document=undefined;vm.runInContext(read('christmas-event.js'),f.c);f.c.document=doc;};
+ // 記錄：同一種怪物在歐瑞內外的擊殺分開計
+ const live=fixture();load(live);live.c.activeMapId=4;live.tick();
+ for(const [x,y] of [[34122,32415],[34122,32415],[33500,32740]])live.c.OfflineIdle.onKill({x,y,spawn:{npcId:45549,npc:{level:7,exp:1}}});
+ const kept=live.c.OfflineIdle.streak;assert.equal(kept.npcs[45549].xmas,2);assert.equal(kept.npcs[45549].count,3);assert.ok(Math.abs(kept.at-Date.now())<5000);
+ // 結算：測試時鐘是 12/06，把活動時間對到離線時段
+ const run=async(npc,mapId,random)=>{const f=fixture({mapId,name:'x',kills:4,ms:60000,npcs:{45549:{count:4,exp:1,...npc}}},{random});load(f);await f.claim();return f.rolled;};
+ const all=await run({xmas:4},4);assert.equal(all.length,4);assert.ok(all.every(m=>m.eventArea===true));
+ const base=Date.parse('2026-12-06T11:59:00+08:00');assert.deepEqual(all.map(m=>m.killedAt-base),[15000,30000,45000,60000]);
+ const half=await run({xmas:2},4,[0,.4,0,.6,0,.1,0,.9]);assert.deepEqual(half.map(m=>m.eventArea),[true,false,true,false]);
+ assert.ok((await run({},4)).every(m=>m.eventArea===undefined));
+ // 真實掉落表：活動期間才有，歐瑞要有區域紀錄，水晶洞穴只看地圖
+ const real=async(mapId,npc,from)=>{const f=fixture({mapId,name:'x',kills:3,ms:60000,npcs:{45549:{count:3,exp:1,...npc}}},{real:true,random:Array(20000).fill(.04)});load(f);
+  f.c.ChristmasEvent={...f.c.ChristmasEvent,drops:((d,shift)=>(mob,t)=>d(mob,t,mob.killedAt+shift))(f.c.ChristmasEvent.drops,from-Date.parse('2026-12-06T11:59:00+08:00'))};
+  await f.claim();return f.granted[0].loot.find(d=>d.key==='etcitem:350101')?.count||0;};
+ const on=Date.parse('2026-12-26T00:00:00+08:00'),last=Date.parse('2027-01-10T23:59:15+08:00');
+ assert.equal(await real(4,{xmas:3},on),3);assert.equal(await real(4,{},on),0);assert.equal(await real(72,{},on),3);assert.equal(await real(71,{},on),0);
+ assert.equal(await real(72,{},last),2,'活動結束後的擊殺不掉');assert.equal(await real(72,{},on-3*86400000),0);
+});

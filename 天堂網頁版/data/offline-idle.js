@@ -32,7 +32,7 @@ const OfflineIdle=(()=>{
   const cutoff=now-QUALIFY_MS;
   while(current.events.length&&current.events[0].at<=cutoff)current.events.shift();
   const npcs={};
-  for(const {id,exp,level,daily,arrows,parasol} of current.events){
+  for(const {id,exp,level,daily,arrows,parasol,xmas} of current.events){
    const entry=npcs[id]??={count:0,exp,dailyCount:0};
    entry.count++;
    if(parasol){
@@ -47,6 +47,7 @@ const OfflineIdle=(()=>{
     entry.arrowKills=(entry.arrowKills||0)+1;
    }
    if(daily)entry.dailyCount++;
+   if(xmas)entry.xmas=(entry.xmas||0)+1; // 聖誕活動區域內的擊殺數（歐瑞在大陸地圖上，只看地圖編號分不出來）
    if(current.mapId===303&&Number.isInteger(level)&&level>=6&&level<=70){
     entry.levels??={};
     entry.levels[level]=(entry.levels[level]||0)+1;
@@ -61,7 +62,7 @@ const OfflineIdle=(()=>{
   const healingKeys=[...new Set((window.AutoPotion?.offlineRestock?.()||[]).map(offer=>offer.key))];
   const autoBuy=[...new Set([...(window.AssistSystem?.offlineRestock?.()||[]).map(offer=>offer.key),...healingKeys])];
   const pet=window.AssistSystem?.offlinePet?.();
-  return {...window.PartySupport?.sample(now),...pet,kills:current.events.length,npcs,sampleWindow:true,supplies,potion,autoBuy,healingKeys,autoExp:!!window.AssistSystem?.snapshot?.expAuto};
+  return {...window.PartySupport?.sample(now),...pet,at:Date.now(),kills:current.events.length,npcs,sampleWindow:true,supplies,potion,autoBuy,healingKeys,autoExp:!!window.AssistSystem?.snapshot?.expAuto};
  }
  function onSupply(key,count){
   if(streak&&auto()&&streak.mapId===mapId()&&Number.isSafeInteger(count)&&count>0){
@@ -113,7 +114,8 @@ const OfflineIdle=(()=>{
   streak.parasolTargets?.delete(mob);
   const arrows=streak.arrowTargets?.get(mob);
   streak.arrowTargets?.delete(mob);
-  streak.events.push({at:performance.now(),id,arrows,parasol,exp:npc.exp||0,level:npc.level,daily:window.DailyQuests?.countsAsKill(mob.spawn)});
+  streak.events.push({at:performance.now(),id,arrows,parasol,exp:npc.exp||0,level:npc.level,daily:window.DailyQuests?.countsAsKill(mob.spawn),
+   xmas:!!window.ChristmasEvent?.inArea(streak.mapId,mob.x,mob.y)});
  }
  async function beat(force=false){
   if(pending||beating||!streak||(!cloud()&&!streak.qualified))return;
@@ -328,17 +330,21 @@ const OfflineIdle=(()=>{
   const duration=sampleDuration(record);
   const supplies=duration>0?suppliesFor(record,ms,duration):{huntingMs:0,segments:[],consume:[],names:[]};
   const {huntingMs,segments}=supplies;
+  // 期間限定掉落看離線當時，不看領取時：離線開始時間＋擊殺進度
+  const since=record.serverTime??record.at??Date.now()-ms;
+  const areaShare=Object.fromEntries(Object.entries(record.npcs||{}).filter(([,n])=>n.xmas>0&&n.count>0).map(([id,n])=>[id,Math.min(1,n.xmas/n.count)]));
   record=adjustParasolSample(adjustArrowSample(record,supplies.arrowMean));
   const kills=duration>0?Math.floor(record.kills*huntingMs/duration):0;
   const dailyKills=duration>0?Math.min(kills,Math.floor(dailySampleCount(record)*huntingMs/duration)):0;
-  const pool=Object.entries(record.npcs||{}).filter(([,n])=>n.count>0).map(([id,n])=>({count:n.count,mob:offlineMonster(record,+id,n)})),total=pool.reduce((s,n)=>s+n.count,0);
+  const pool=Object.entries(record.npcs||{}).filter(([,n])=>n.count>0).map(([id,n])=>({count:n.count,share:areaShare[id],mob:offlineMonster(record,+id,n)})),total=pool.reduce((s,n)=>s+n.count,0);
   let experience=0;const loot=new Map();
   let segment=0;
   for(let i=0;i<kills&&total;i++){
    let r=Math.random()*total,pick=pool[0];for(const p of pool){r-=p.count;if(r<0){pick=p;break}}
    const at=(i+1)*duration/record.kills;
    while(segment<segments.length&&at>segments[segment].end)segment++;
-   const res=PlayerProgression.roll(pick.mob(),{potionRate:segments[segment]?.rate??1});
+   const mob=pick.mob();if(window.ChristmasEvent)mob.killedAt=since+at;if(pick.share)mob.eventArea=Math.random()<pick.share;
+   const res=PlayerProgression.roll(mob,{potionRate:segments[segment]?.rate??1});
    experience+=res.experience;for(const d of res.loot){const o=loot.get(d.key)||{key:d.key,count:0,name:d.name};o.count+=d.count;loot.set(d.key,o)}
   }
   const gains=[],shopKills={},seen=new Set();
