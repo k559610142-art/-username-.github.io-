@@ -655,6 +655,9 @@ NPC 穿衣服（2026-11-13）：
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。
 - 測試：tools/christmas-event.test.cjs。
 
+【2026-12-25 世界 BOSS 進場按鈕（v20261225k）】
+- colosseum.js renderWorld：按鈕列移到狀態文字下方；state 為 soon 時顯示停用的「尚未開放」，視窗開著每 5 秒更新，開放後自動變成「立即進場」。
+
 【2026-12-25 護身符欄位（v20261225j）】
 - 欄位 talisman／talisman2／talisman3，名稱等於道具類型，各放一個（與 tianmo-collection-guard.sql 的 slot 相同，不可改名）。畫面位置在 character-bag-panels.js 的 TALISMAN，欄位清單在 owned-inventory.js 的 slots 與 classic-panels.js 的 equipmentSlots（新欄位只能加在最後，前面的順序被當索引用）。
 - 目前只有 armor:21230 耶誕鈴鐺（talisman3，第三格）可以穿戴；要開放其他護身符時加進 owned-inventory.js 的 wearableTalismans。護身符不能強化、沒有鑲嵌孔、不受變身限制。
