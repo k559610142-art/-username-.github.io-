@@ -51,11 +51,12 @@
    if(!p){
     const box=sprite(),body=sprite(),name=sprite();
     box.append(body,name);name.style.cssText='position:absolute;white-space:nowrap;transform:translate(-50%,-100%);color:#95f6ff;font:bold 13px sans-serif;text-shadow:1px 1px 2px black,-1px -1px 2px black';
+    if(session?.faint){name.style.font='10px sans-serif';name.style.opacity='.55';} // 世界 BOSS 一場 20 人，名字縮小變淡才看得到 BOSS
     name.textContent='[真人] '+r.name;
     p={box,body,name,pets:[]};peers.set(r.id,p);
    }
    update(p,r.x,r.y,t);
-   p.avatar=avatar;p.look=r.look||{};
+   p.avatar=avatar;p.look=r.look||{};p.at=t;
    if(p.action!==p.look.action){p.action=p.look.action;p.since=t;}
    const pets=(Array.isArray(r.pets)?r.pets:[]).slice(0,12).filter(m=>Number.isInteger(m?.gfx)&&Number.isInteger(m.x)&&Number.isInteger(m.y)&&Math.max(Math.abs(m.x-r.x),Math.abs(m.y-r.y))<=30&&islandMonsterFrames[m.gfx]);
    while(p.pets.length>pets.length)p.pets.pop().node.remove();
@@ -86,6 +87,8 @@
   st.width=w+'px';st.height=h+'px';st.transformOrigin='0 0';
   st.transform='translate('+(x+fx*s)+'px,'+(y+(fy-(flight?17:0))*s)+'px) scale('+s+')';
  }
+ // 對方持續攻擊／施法時動作要循環，否則只播一次就定格；1.5 秒沒有新資料就停住
+ const repeat=(p,action,elapsed,total,t)=>(action==='attack'||action==='skill')&&total>0&&t-p.at<1500?elapsed%total:elapsed;
  function drawPeers(t){
   frame=0;if(!session||!peers.size)return;
   if(!active()||session.map!==map()||session.owner!==active()){if(!session.arena)leave();return}
@@ -100,14 +103,14 @@
    let transformed=false;
    if(Number.isInteger(l.gfx)&&MonsterActions.has(l.gfx)){
     const scale=Number.isFinite(l.scale)?Math.max(.35,Math.min(2,l.scale)):1;
-    transformed=MonsterActions.draw(p.body,l.gfx,dir,{clip:action,time:elapsed,phase:moving?(t%500)/500:null},s*scale);
+    transformed=MonsterActions.draw(p.body,l.gfx,dir,{clip:action,time:repeat(p,action,elapsed,MonsterActions.actionDuration?.(l.gfx,dir,action),t),phase:moving?(t%500)/500:null},s*scale);
    }
    if(transformed){st.transform='none';p.name.style.top=st.top}
    else{
     const data=fullCharacterAssets.avatars[p.avatar],weapon=data.weapons.includes(l.weapon)?l.weapon:'unarmed';
     const clip=['death','skill'].includes(action)?action:weapon+'_'+action;
     const timeline=data.timelines[clip]||data.timelines.unarmed_idle;
-    const pose=fullCharacterPose(timeline,elapsed,moving||action==='idle');
+    const pose=fullCharacterPose(timeline,repeat(p,action,elapsed,timeline.durationMs,t),moving||action==='idle');
     const url=fullCharacterPath(p.avatar,dir,pose.clip,pose.frame);
     st.backgroundImage='url("'+url+'")';st.backgroundSize='100% 100%';st.backgroundPosition='0 0';
     st.width=data.size[0]*s+'px';st.height=data.size[1]*s+'px';st.left=-data.size[0]*s/2+'px';st.top=-data.footY*s+'px';
@@ -152,10 +155,10 @@
  });
  document.addEventListener('visibilitychange',tick);
  window.addEventListener('pagehide',()=>{if(!session?.arena)leave();});
- function arena(rows){
+ function arena(rows,faint=false){
   if(!rows.length){if(session?.arena){session=null;peers.forEach(p=>{p.box.remove();for(const m of p.pets)m.node.remove();});peers.clear();heard.clear();}return;}
   if(session&&!session.arena)leave();
-  const owner=active();if(!owner)return;session={owner,map:map(),arena:true};receive(rows,performance.now());
+  const owner=active();if(!owner)return;session={owner,map:map(),arena:true,faint};receive(rows,performance.now());
  }
  window.NearbyPlayers={snapshot,arena};
  setInterval(tick,150);

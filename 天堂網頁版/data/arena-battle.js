@@ -82,7 +82,7 @@ window.ArenaBattle=(()=>{
    if(r.phase==='rest'){say('第 '+r.stage+' 關過關！8 秒後進入下一關。');}
   }
   if(r.phase==='end'&&before?.phase!=='end'){result=r.world?r:{cleared:r.stage-1,best:r.best,players:r.players};showResult();}
-  window.NearbyPlayers?.arena(r.players.filter(p=>!p.me&&!p.lost));
+  window.NearbyPlayers?.arena(r.players.filter(p=>!p.me&&!p.lost),!!r.world);
  }
  // 由 island-monsters.js 每 0.1 秒呼叫：自己負責的怪物照原本 AI，其他人的怪物跟著後台位置走。
  // 怪物一格一隻：前方被佔住時繞到目標旁的空位；目標四周站滿就在外圈等

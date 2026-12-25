@@ -708,7 +708,7 @@ NPC 穿衣服（2026-11-13）：
 - 每日次數：每個帳號每天一次，台灣時間 0 點重置，記在 tm_arena_days（每帳號一列）。第 1 關開打時 tm_arena_sync 為場上的人各記一次，晚到的人到場時記；重連不重複記。tm_arena 的 create／join／queue 檢查（TM_ARENA_DAILY），狀態的 daily 供視窗顯示。
 - 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家。全員倒下（斷線 30 秒視同倒下）或時間到就結束，15 秒後離場。
 - 獎勵：站著的玩家得到怪物原本的經驗，不掉落道具、卡片；場內倒下不扣經驗；不計入離線掛機紀錄。沒有報名費與過關獎勵。
-- 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。
+- 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。對方連續回報攻擊／施法時動作會循環播放，1.5 秒沒有新資料就停（v20261225f）。NearbyPlayers.arena(玩家, faint)：世界 BOSS 傳 faint＝true，其他玩家名字改 10px、透明度 .55；無限大戰與一般地圖不變。
 - 原版資料：spawnlist_ub（table-151，ub_id 1 為奇岩）、ub_settings（table-181）、ub_supplies（table-182）。
 - 測試：tools/arena-battle.test.cjs、tools/arena-sql.test.cjs。
 

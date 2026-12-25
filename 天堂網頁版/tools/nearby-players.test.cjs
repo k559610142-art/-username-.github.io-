@@ -25,7 +25,12 @@ test('同圖真人、移動、變身、寵物、聊天去重、換圖與離線�
  now+=1600;peer.x=306;await loop();paint(now+400);assert.match(box.style.transform,/304/);
  assert.deepEqual(chat,['[附近] B：你好']);
  now+=1200;peer.look.gfx=10;peer.pets=[];await loop();paint(now);assert.equal(layer.children.length,1);assert.equal(box.children[1].style.top,'-80px');
+ // 持續攻擊：動作播完會再播，不會停在最後一格；沒有新資料就停
+ peer.look={dir:'S',action:'attack',weapon:'unarmed'};now+=1500;await loop();const at=now,body=box.children[0].style,len=c.fullCharacterAssets.avatars['男騎士'].timelines.unarmed_attack.durationMs;assert.ok(len>0&&len<1500);
+ paint(at+1);const first=body.backgroundImage;paint(at+len-1);const last=body.backgroundImage;assert.notEqual(first,last);now=at+len+1;paint(now);assert.equal(body.backgroundImage,first);paint(at+3000);assert.equal(body.backgroundImage,last);
  events['player-chat']({detail:'/密 B test'});now+=1500;await loop();assert.equal(sent.at(-1).say,undefined);
  c.activeMapId=70;rows=[];await loop();assert.equal(layer.children.length,0);assert.equal(sent.at(-2),null);
  c.TmCloud.offlineOnly=true;await loop();assert.equal(sent.at(-1),null);
+ // 世界 BOSS 場內名字縮小變淡；無限大戰照舊
+ c.TmCloud.offlineOnly=false;for(const faint of [true,false]){c.NearbyPlayers.arena([peer],faint);const n=layer.children[0].children[1].style;assert.equal(n.opacity,faint?'.55':undefined);assert.equal(n.font==='10px sans-serif',faint);c.NearbyPlayers.arena([]);assert.equal(layer.children.length,0);}
 });
