@@ -130,7 +130,7 @@ window.ArenaBattle=(()=>{
    IslandMonsters.playEffect(skill.gfx||skill.spell?.gfx,cx,cy,t,{heading:mob.heading});
    // BOSS 範圍技：站在範圍內的每位玩家各自承受傷害
    const radius=window.BossCombat?.is(mob)&&!BossCombat.special(skill)?BossCombat.radius(skill):0;
-   if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&IslandCombat.clearShot(mob.x,mob.y,worldX,worldY))IslandNpcAi.strike(mob,skill,t);
+   if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&IslandCombat.clearShot(mob.x,mob.y,worldX,worldY))IslandNpcAi.strike(mob,skill,t,true);
   },duration*.45);
  }
  function receive(r){

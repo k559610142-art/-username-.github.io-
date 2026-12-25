@@ -79,9 +79,9 @@ const IslandNpcAi = (() => {
     });
   }
 
-  function strike(mob, skill, now) {
+  function strike(mob, skill, now, quiet = false) { // quiet：特效已由 arena-battle.js 播過，只算傷害
     const npc = mob.spawn.npc;
-    if (skill) {
+    if (skill && !quiet) {
       const self=window.BossCombat?.is(mob)&&skill.spell?.target==='none';
       IslandMonsters.playEffect(skill.gfx || skill.spell?.gfx, self?mob.x:worldX, self?mob.y:worldY, now, {heading:mob.heading});
       IslandMonsters.playEffect(skill.spell?.gfx2, worldX, worldY, now);

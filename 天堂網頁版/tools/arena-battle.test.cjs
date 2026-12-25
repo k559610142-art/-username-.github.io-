@@ -114,3 +114,12 @@ test('真人命中：高防會降低命中但不會固定 5%；怪物命中不�
  const rate=mob=>{let n=0;for(let i=0;i<20000;i++)if(R.meleeHits(p,mob))n++;return n/20000;};
  const high=rate({spawn:{peer:'x',npc:{ac:-140}}}),low=rate({spawn:{peer:'x',npc:{ac:0}}});assert.ok(high>.55&&high<.8,String(high));assert.ok(low>.9);assert.ok(rate({spawn:{npc:{ac:-140}}})<.08);
 });
+
+test('BOSS 範圍招式：鎖定別人時，範圍內的旁人也受傷且特效只播一次；單體與範圍外不受傷',async()=>{
+ const s=start(),{g}=s,hits=[],fx=[];g.setTimeout=(f,ms)=>ms?f():setTimeout(f);g.IslandNpcAi.strike=(m,k,t,quiet)=>hits.push([k.order,quiet]);g.IslandMonsters.playEffect=id=>fx.push(id);
+ vm.runInContext("window.BossCombat={is:()=>true,special:()=>false,radius:k=>Math.max(...k.area)}",g);
+ g.islandMonsterTemplates[7].skills=[{order:2,area:[3,3],spell:{gfx:5,target:'attack'}},{order:3,area:[0,0]}];
+ await s.run();let id=1000001;const act=async(order,x,y)=>{g.row=[101,7,1000,1000,33505,32730,4,1,[id++,'cast',order,x,y],null];await s.run();};
+ await act(2,33503,32738);assert.deepEqual(hits,[[2,true]]);assert.deepEqual(fx,[5]);
+ await act(2,33504,32738);await act(3,33501,32738);assert.equal(hits.length,1,'4 格外與單體招式不受傷');
+});

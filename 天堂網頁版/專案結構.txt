@@ -655,6 +655,10 @@ NPC 穿衣服（2026-11-13）：
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。
 - 測試：tools/christmas-event.test.cjs。
 
+【2026-12-25 功夫聖誕老人降龍掌範圍化（v20261225n）】
+- kungfu-santa.js：降龍掌加 area:[3,3]。中心是出招當下鎖定的玩家位置，其他玩家由 arena-battle.js play() 用 BossCombat.radius 判定，各自計算傷害；傷害、施放機率不變。連環掌與普通攻擊仍是單體。
+- island-npc-ai.js strike 第 4 個參數 quiet：只算傷害、不播特效。arena-battle.js play() 已播過特效，避免旁邊的玩家身上重複播一次。
+
 【2026-12-25 奇岩競技場背景音樂（v20261225m）】
 - island-music.js wanted()：Map 4 的 33491～33519, 32721～32748（同 colosseum.js 的 bounds，改場地範圍時兩邊一起改）輪流播放 ARENA_TRACKS，比死亡音樂優先，倒下等復活時不換曲；離場後恢復原區域音樂。
 - 檔案：assets/music/music-arena1.mp3、music-arena2.mp3（使用者提供）；檔名不是純數字，tools/music/build.js 重建時不會刪除。待上傳副本在 assets/_upload-arena-music/music/，對應 Storage 的 assets/music/。
@@ -777,7 +781,7 @@ NPC 穿衣服（2026-11-13）：
 
 功夫聖誕老人（2026-12-25，v20261225d）：
 - data/kungfu-santa.js（index.html 載入在 sword-array-effect.js 後，需要 islandMonsterFrames／islandMonsterTemplates、nativeMonsterFiles、NPC_EFFECT_DATA、combatSoundData）：編號與外觀都是 990901，特效 990901 金龍、990902 陰陽氣環、990903 禮物雨。沒有野外生怪點，只能由 GM 在世界 BOSS 選用（data/world-boss-list.js 第一筆）。
-- 數值：等級 100，選單參考血量 500,000（實際血量由 GM 設定）。招式：連環掌（近身重擊）、降龍掌（8 格單體）、陰陽旋風（自身周圍 4 格，冷卻 5 秒）、禮物雨（血量 70% 以下，自身周圍 6 格，冷卻 12 秒）。
+- 數值：等級 100，選單參考血量 500,000（實際血量由 GM 設定）。招式：連環掌（近身重擊）、降龍掌（8 格內鎖定一人，該人周圍 3 格都受傷；v20261225n 由單體改為範圍）、陰陽旋風（自身周圍 4 格，冷卻 5 秒）、禮物雨（血量 70% 以下，自身周圍 6 格，冷卻 12 秒）。
 - 特效圖：arena-battle.js 的 keepArt 在世界 BOSS 出現時先載入招式特效圖，每 30 秒再碰一次（避免被 trimSheets 清掉），第一次施放才看得到。
 - island-npc-ai.js：怪物技能可加 clip 欄位指定動作（例如 'special'），沒有時照舊由 type／action 決定。
 - 圖片：assets/native-monsters/kungfu-santa-140.webp（4096 寬，392 格，8 方向 × 待機／走路／攻擊／施法／特殊／倒下；v20261225e 起人物放大為 1.4 倍，原圖重新輸出，招式範圍與數值不變）、assets/skill-effects/kungfu-santa-dragon.webp、-ring.webp、-gifts.webp，要上傳 Supabase Storage。上傳用副本在 assets/_upload-kungfu-santa/。
