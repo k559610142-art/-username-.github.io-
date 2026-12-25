@@ -20,6 +20,8 @@ const IslandMusic = (() => {
     3301: [63, 64, 65, 66, 67, 68, 69] // 新傲慢之塔：同傲慢之塔
   };
   for (const [map, tracks] of Object.entries(EXTRA)) if (!data.zones[map]) data.zones[map] = [[tracks]];
+  // 2026-12-25 使用者：奇岩競技場（範圍同 colosseum.js 的 bounds）輪流放兩首戰鬥音樂，倒下等復活時也不換曲
+  const ARENA = [33491, 32721, 33519, 32748], ARENA_TRACKS = ['-arena1', '-arena2'];
   const CLASS_KEY = { '王族': 'Prince', '騎士': 'Knight', '妖精': 'Elf', '法師': 'Magician', '黑暗妖精': 'Darkelf', '龍騎士': 'DragonKnight', '幻術師': 'illusionist', '戰士': 'Knight' };
   const players = [new Audio(), new Audio()];
   for (const a of players) { a.preload = 'none'; a.volume = 0; a.addEventListener('ended', () => next(a)); }
@@ -32,8 +34,9 @@ const IslandMusic = (() => {
     const state = window.gameFlowState;
     if (state === 'creation') { const role = typeof creationDraft !== 'undefined' && creationDraft?.role; const k = CLASS_KEY[role] || 'Prince'; return ['class:' + k, sys(k, 1)]; }
     if (state !== 'playing') return ['title', sys('Title', 0)];
-    if (window.CharacterActions?.dead) return ['death', sys('Death', 120)];
     const map = window.activeMapId || 0, x = typeof worldX !== 'undefined' ? worldX : 0, y = typeof worldY !== 'undefined' ? worldY : 0;
+    if (map === 4 && x >= ARENA[0] && y >= ARENA[1] && x <= ARENA[2] && y <= ARENA[3]) return ['arena', ARENA_TRACKS];
+    if (window.CharacterActions?.dead) return ['death', sys('Death', 120)];
     const zones = data.zones[map] || [];
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i], tracks = z[z.length - 1];

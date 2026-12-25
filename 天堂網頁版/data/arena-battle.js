@@ -5,7 +5,7 @@ window.ArenaBattle=(()=>{
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const GAP=300,say=text=>window.GameChat?.say(text,'system');
  const mobs=new Map(),chat=[];
- let game=null,state=null,got=0,seq=0,flight=false,next=0,lastOk=0,sent=null,hits=new Map(),marks=[],moved=new Map(),actId=Date.now()%900000,hud=null,hudKey='',result=null,lostNote=false,downAt=0,joinedAt=0;
+ let game=null,state=null,got=0,seq=0,flight=false,next=0,lastOk=0,sent=null,hits=new Map(),marks=[],moved=new Map(),actId=Date.now()%900000,hud=null,hudBody=null,drawer=null,hudKey='',result=null,lostNote=false,downAt=0,joinedAt=0;
  let letters=[],mailNo=0,reflecting=false,shield=null,shieldAt=0; // 玩家互動：待送出的補血／攻擊、已收到的最大編號
  const peers=new Map(); // 座位 → 其他真人的選取用目標（畫面由 nearby-players.js 畫）
  const current=()=>window.Colosseum?.battle||null;
@@ -221,9 +221,13 @@ window.ArenaBattle=(()=>{
   }
   if(state&&CharacterActions.dead&&state.phase!=='fight'&&state.phase!=='end'&&state.phase!=='wait'&&CharacterActions.revive(1)){IslandNpcAi.updateRevive();say('隊友過關，你已復活，剩 1 HP，請先補血。');}}
  const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+ // 世界 BOSS 戰況欄可收到畫面左側（抽屜）；收合時把手仍顯示 BOSS 剩餘血量與復活倒數。選擇記在這台裝置
+ let shut=false;try{shut=localStorage.getItem('tianmo-world-hud')==='shut';}catch{}
+ function toggleDrawer(){shut=!shut;try{localStorage.setItem('tianmo-world-hud',shut?'shut':'open');}catch{}hudKey='';drawHud();}
  function drawHud(){
   if(!state){if(hud)hud.hidden=true;return;}
-  if(!hud){hud=el('section','arena-hud');hud.setAttribute('aria-label','無限大賽');document.querySelector('.game').append(hud);
+  if(!hud){hud=el('section','arena-hud');hud.setAttribute('aria-label','無限大賽');hudBody=el('div','arena-body');drawer=el('button','arena-drawer');drawer.type='button';hud.append(hudBody,drawer);document.querySelector('.game').append(hud);
+   drawer.addEventListener('pointerdown',e=>e.stopPropagation());drawer.addEventListener('click',e=>{e.stopPropagation();toggleDrawer();drawer.blur?.();});
    // 點隊友名字＝設為補血對象，再點一次切回自己（名單常重畫，所以由外框接收）
    hud.addEventListener('pointerdown',e=>{const seat=e.target.closest?.('[data-seat]')?.dataset.seat,m=peers.get(Number(seat));if(seat==null||!m?.hp)return;e.preventDefault();e.stopPropagation();IslandMonsters.setSupport(IslandMonsters.support===m?null:m);hudKey='';});}
   hud.hidden=false;const left=state.left-(performance.now()-got),alive=[...mobs.values()].filter(m=>m.hp>0).length;
@@ -235,7 +239,13 @@ window.ArenaBattle=(()=>{
   const rows=(state.world?[...state.players].sort((a,b)=>!!b.me-!!a.me||b.damage-a.damage).slice(0,10):state.players).map(p=>{const row=el('div','arena-mate'+(p.me?' me':'')+(p.seat===pick?' pick':'')),down=p.me?CharacterActions.dead:p.down,now=p.me?hp:Number(p.hp)||0,max=p.me?maxHp:Number(p.max)||1,bar=el('i'),fill=el('u');fill.style.width=Math.max(0,Math.min(100,now/max*100))+'%';bar.append(fill);if(!p.me&&!p.lost&&!down)row.dataset.seat=p.seat;
    row.append(el('b','',p.name),bar,el('span','',p.lost?'斷線':down?'倒下':Number(p.damage).toLocaleString()));return row;});
   const life=[];if(boss){const line=el('div','arena-boss'),bar=el('i'),fill=el('u');fill.style.width=boss.serverHp/boss.spawn.npc.hp*100+'%';bar.append(fill);line.append(bar,el('span','',Number(boss.serverHp).toLocaleString()+' / '+Number(boss.spawn.npc.hp).toLocaleString()));life.push(line);}
-  hud.replaceChildren(el('strong','',title),el('em','',info),...life,...rows);if(state.world&&state.players.length>10)hud.append(el('p','arena-more','同空間共 '+state.players.length+' 人'));if(state.world){if(CharacterActions.dead&&state.phase==='fight')hud.append(el('p','',Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒後復活；按「結算離場」就會離開。'));}else if(CharacterActions.dead&&state.phase==='fight')hud.append(el('p','','等隊友過關會復活，全員倒下就一起結算；按「結算離場」可先離開。'));
+  hudBody.replaceChildren(el('strong','',title),el('em','',info),...life,...rows);if(state.world&&state.players.length>10)hudBody.append(el('p','arena-more','同空間共 '+state.players.length+' 人'));if(state.world){if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','',Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒後復活；按「結算離場」就會離開。'));}else if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','','等隊友過關會復活，全員倒下就一起結算；按「結算離場」可先離開。'));
+  const closed=!!state.world&&shut;hud.className='arena-hud'+(closed?' shut':'');drawer.hidden=!state.world;
+  if(state.world){
+   const life=boss?Math.ceil(boss.serverHp/boss.spawn.npc.hp*100)+'%':'',wait=CharacterActions.dead&&state.phase==='fight'?Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒復活':'';
+   drawer.replaceChildren(...(closed?[el('b','','BOSS '+life),...(wait?[el('small','',wait)]:[])]:[]),el('span','',closed?'▶':'◀'));
+   drawer.setAttribute('aria-expanded',String(!closed));drawer.setAttribute('aria-label',closed?'展開世界 BOSS 戰況':'收合世界 BOSS 戰況');
+  }
  }
  function showResult(){
   const box=el('dialog','diamond-commerce daily-check-in arena-window arena-result'),head=el('div','dc-heading'),body=el('div','dc-body');box.setAttribute('aria-label','無限大賽結果');

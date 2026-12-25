@@ -655,6 +655,14 @@ NPC 穿衣服（2026-11-13）：
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。
 - 測試：tools/christmas-event.test.cjs。
 
+【2026-12-25 奇岩競技場背景音樂（v20261225m）】
+- island-music.js wanted()：Map 4 的 33491～33519, 32721～32748（同 colosseum.js 的 bounds，改場地範圍時兩邊一起改）輪流播放 ARENA_TRACKS，比死亡音樂優先，倒下等復活時不換曲；離場後恢復原區域音樂。
+- 檔案：assets/music/music-arena1.mp3、music-arena2.mp3（使用者提供）；檔名不是純數字，tools/music/build.js 重建時不會刪除。待上傳副本在 assets/_upload-arena-music/music/，對應 Storage 的 assets/music/。
+
+【2026-12-25 世界 BOSS 戰況欄抽屜（v20261225l）】
+- arena-battle.js drawHud：.arena-hud 內分成 .arena-body（內容，常重畫）與 .arena-drawer（固定的收合按鈕，不重建，避免點擊失效）。只有世界 BOSS 有按鈕，無限大戰照舊。
+- 收合（.shut）時整欄滑到畫面左側外，按鈕留在左緣，顯示 BOSS 剩餘血量百分比；倒下時另顯示復活倒數。選擇存在 localStorage 的 tianmo-world-hud（shut／open），預設展開。
+
 【2026-12-25 世界 BOSS 進場按鈕（v20261225k）】
 - colosseum.js renderWorld：按鈕列移到狀態文字下方；state 為 soon 時顯示停用的「尚未開放」，視窗開著每 5 秒更新，開放後自動變成「立即進場」。
 
