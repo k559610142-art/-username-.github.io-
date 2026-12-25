@@ -40,3 +40,10 @@ test('倒下的玩家在過關後復活；怪物程式都經過同步',async()=>
  assert.ok(read('player-progression.js').includes('if(window.ArenaBattle?.active)return 0;'));
  const h=fs.readFileSync(path.join(root,'index.html'),'utf8');assert.ok(h.indexOf('data/arena-battle.js')>h.indexOf('data/nearby-players.js'));
 });
+test('世界 BOSS 出現時先載入招式特效圖，每 30 秒再碰一次；小怪與無限大戰不載',async()=>{
+ const s=start(),{g}=s,loads=[];g.IslandMonsters.preload=f=>loads.push([...f]);g.NPC_EFFECT_DATA={5:{directions:{'d0/idle':[['fx.webp',0,0,9,9,70,0,0],['fx.webp',0,0,9,9,70,9,0]]}}};
+ g.islandMonsterTemplates[7].skills=[{order:0,gfx:0,spell:{gfx:5}},{order:1,gfx:0}];await s.run();assert.equal(loads.length,0);
+ const w=start(),h=w.g;h.IslandMonsters.preload=f=>loads.push([...f]);h.NPC_EFFECT_DATA=g.NPC_EFFECT_DATA;h.islandMonsterTemplates[7].skills=g.islandMonsterTemplates[7].skills;
+ h.Colosseum.battle.world=true;h.row[0]=1;h.TmCloud.worldSync=async d=>({n:d.n,rev:5,world:true,power:1,stage:1,phase:'fight',left:9000,seat:0,best:0,mobs:[h.row],players:[{seat:0,name:'A',me:true,damage:0}]});
+ await w.run();assert.deepEqual(loads,[['fx.webp']]);await w.run(400,3);assert.equal(loads.length,1);await w.run(30000);await w.run();assert.equal(loads.length,2);
+});

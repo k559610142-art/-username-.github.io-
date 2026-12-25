@@ -1,13 +1,13 @@
 const fs=require('fs'),V=process.argv[2],R=process.argv[3],rd=n=>JSON.parse(fs.readFileSync(V+'/'+n+'.webp.json','utf8'));
-const f=rd('kungfu-santa');const strip=o=>JSON.stringify(Object.fromEntries(Object.entries(o).map(([k,l])=>[k,l.map(r=>r.slice(1))])));
+const f=rd('kungfu-santa-140');const strip=o=>JSON.stringify(Object.fromEntries(Object.entries(o).map(([k,l])=>[k,l.map(r=>r.slice(1).map(Math.round))])));
 fs.writeFileSync(R+'/data/kungfu-santa.js',`// 特殊 BOSS「功夫聖誕老人」：原創造型（tools/kungfu-santa 程式建模輸出的 8 方向圖集），供 GM 設成競技場世界 BOSS。
 // 沒有野外生怪點；要換數值改這裡的 template 與 skills，選單在 data/world-boss-list.js。
 (() => {
- const ID=990901,sheet='kungfu-santa.webp',FX={dragon:990901,ring:990902,gifts:990903};
+ const ID=990901,sheet='kungfu-santa-140.webp',FX={dragon:990901,ring:990902,gifts:990903};
  // 每格：[x偏移,y偏移,寬,高,毫秒,圖集x,圖集y]
  const frames=${strip(f)};
  nativeMonsterFiles.add(sheet);
- islandMonsterFrames[ID]=Object.fromEntries(Object.entries(frames).map(([clip,list])=>[clip,list.map(r=>[sheet,...r,2048])]));
+ islandMonsterFrames[ID]=Object.fromEntries(Object.entries(frames).map(([clip,list])=>[clip,list.map(r=>[sheet,...r,4096])]));
  const effects={
   dragon:${strip(rd('kungfu-santa-dragon'))},
   ring:${strip(rd('kungfu-santa-ring'))},

@@ -16,8 +16,8 @@ test('功夫聖誕老人：範本、影格、特效與選單一致',()=>{
  const g={islandMonsterFrames:{},islandMonsterTemplates:{},nativeMonsterFiles:new Set(),NPC_EFFECT_DATA:{},combatSoundData:{4034:{1:[]}},window:{}};vm.createContext(g);
  vm.runInContext(read('data/kungfu-santa.js'),g);vm.runInContext(read('data/world-boss-list.js'),g);
  const n=g.islandMonsterTemplates[990901],f=g.islandMonsterFrames[990901],row=g.window.WORLD_BOSS_LIST.boss.find(r=>r[0]===990901);
- assert.ok(n.name.includes(row[1])&&n.name.includes('[BOSS]'));assert.equal(n.level,row[2]);assert.equal(n.hp,row[3]);assert.ok(g.nativeMonsterFiles.has('kungfu-santa.webp'));
- for(let d=0;d<8;d++)for(const c of ['idle','walk','attack','cast','special','death']){const l=f['d'+d+'/'+c];assert.ok(l?.length>=7,d+c);for(const r of l)assert.ok(r.length===9&&r[6]+r[3]<=2048&&r[5]>0);}
+ assert.ok(n.name.includes(row[1])&&n.name.includes('[BOSS]'));assert.equal(n.level,row[2]);assert.equal(n.hp,row[3]);assert.ok(g.nativeMonsterFiles.has('kungfu-santa-140.webp'));
+ for(let d=0;d<8;d++)for(const c of ['idle','walk','attack','cast','special','death']){const l=f['d'+d+'/'+c];assert.ok(l?.length>=7,d+c);for(const r of l)assert.ok(r.length===9&&r[8]===4096&&r[6]+r[3]<=4096&&r[5]>0);}
  for(const k of n.skills){if(k.type===2)assert.ok(g.NPC_EFFECT_DATA[k.spell.gfx].directions['d0/idle'].length>10);if(k.clip)assert.ok(f['d0/'+k.clip]);}
  const html=read('index.html');assert.ok(html.indexOf('data/npc-effect-data.js')<html.indexOf('data/kungfu-santa.js')&&html.indexOf('data/combat-sound-data.js')<html.indexOf('data/kungfu-santa.js'));
 });

@@ -728,6 +728,7 @@ NPC 穿衣服（2026-11-13）：
 功夫聖誕老人（2026-12-25，v20261225d）：
 - data/kungfu-santa.js（index.html 載入在 sword-array-effect.js 後，需要 islandMonsterFrames／islandMonsterTemplates、nativeMonsterFiles、NPC_EFFECT_DATA、combatSoundData）：編號與外觀都是 990901，特效 990901 金龍、990902 陰陽氣環、990903 禮物雨。沒有野外生怪點，只能由 GM 在世界 BOSS 選用（data/world-boss-list.js 第一筆）。
 - 數值：等級 100，選單參考血量 500,000（實際血量由 GM 設定）。招式：連環掌（近身重擊）、降龍掌（8 格單體）、陰陽旋風（自身周圍 4 格，冷卻 5 秒）、禮物雨（血量 70% 以下，自身周圍 6 格，冷卻 12 秒）。
+- 特效圖：arena-battle.js 的 keepArt 在世界 BOSS 出現時先載入招式特效圖，每 30 秒再碰一次（避免被 trimSheets 清掉），第一次施放才看得到。
 - island-npc-ai.js：怪物技能可加 clip 欄位指定動作（例如 'special'），沒有時照舊由 type／action 決定。
-- 圖片：assets/native-monsters/kungfu-santa.webp（392 格，8 方向 × 待機／走路／攻擊／施法／特殊／倒下）、assets/skill-effects/kungfu-santa-dragon.webp、-ring.webp、-gifts.webp，要上傳 Supabase Storage。上傳用副本在 assets/_upload-kungfu-santa/。
+- 圖片：assets/native-monsters/kungfu-santa-140.webp（4096 寬，392 格，8 方向 × 待機／走路／攻擊／施法／特殊／倒下；v20261225e 起人物放大為 1.4 倍，原圖重新輸出，招式範圍與數值不變）、assets/skill-effects/kungfu-santa-dragon.webp、-ring.webp、-gifts.webp，要上傳 Supabase Storage。上傳用副本在 assets/_upload-kungfu-santa/。
 - 產生器：tools/kungfu-santa/（做法見 README.txt），原創造型，沒有使用影片畫面。

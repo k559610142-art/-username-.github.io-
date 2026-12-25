@@ -26,6 +26,12 @@ window.ArenaBattle=(()=>{
   const spawn={spawnId:960000000+no,npcId,mapId:4,zone:state.world?'世界 BOSS':'無限大賽',...(boss?{boss:true}:{}),count:1,group:0,point:[x,y],random:[0,0],bounds:[33491,32721,33519,32748],heading:dir,respawn:[0,0],movement:60,arena:{no,power},npc:{...base,hp:max,regeneration:base.regeneration&&{...base.regeneration,hp:0},aggressive:true}};
   const mob=IslandMonsters.addArena(spawn,x,y);mob.serverHp=hp;mob.homeX=33504;mob.homeY=32738;mobs.set(no,mob);return mob;
  }
+ // 世界 BOSS 的招式特效圖先下載好，否則每招第一次施放看不到；每 30 秒碰一次，避免久沒用被清出記憶體
+ function keepArt(mob){
+  const now=performance.now();if(!mob.spawn.boss||now<(mob.artAt||0))return;mob.artAt=now+30000;
+  mob.art??=[...new Set((mob.spawn.npc.skills||[]).flatMap(k=>Object.values(NPC_EFFECT_DATA[k.gfx||k.spell?.gfx]?.directions||{}).flat().map(f=>f[0])).filter(Boolean))];
+  IslandMonsters.preload(mob.art);
+ }
  function die(mob,rewarded){
   if(!mob.hp)return;
   if(rewarded&&!CharacterActions.dead){ // 每位站著的玩家都得到經驗；場內不掉落道具
@@ -56,6 +62,7 @@ window.ArenaBattle=(()=>{
    const [no,,hp,max,x,y,dir,owner,act,fx]=row;seen.add(no);let mob=mobs.get(no);
    if(!mob){if(hp<=0)continue;mob=create(row);if(!mob)continue;if(act)mob.playedAct=act[0];mob.seenAct=true;}
    if(!mob.hp)continue;
+   keepArt(mob);
    if(hp<mob.serverHp){const mine=mob.acked||0,others=mob.serverHp-hp-mine;if(others>0){window.DamageNumbers?.add(mob,others,'hit');}}
    mob.acked=0;mob.serverHp=hp;mob.spawn.npc.hp=max;
    if(hp<=0){die(mob,r.stage===before?.stage);continue;}
