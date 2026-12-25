@@ -1,4 +1,4 @@
-// Nearby characters are visual only. Never register them as combat targets or NPCs.
+// Nearby characters are visual only. Combat targets for real players exist only inside the arena (arena-battle.js peers).
 (()=>{
  if(!window.TmCloud?.nearby)return;
  const layer=document.createElement('div'),peers=new Map(),heard=new Map(),queue=[];
@@ -160,6 +160,8 @@
   if(session&&!session.arena)leave();
   const owner=active();if(!owner)return;session={owner,map:map(),arena:true,faint};receive(rows,performance.now());
  }
- window.NearbyPlayers={snapshot,arena};
+ // 競技場點選用：某位玩家目前畫在畫面上的位置
+ function where(id,view){const p=peers.get(id);return p?point(p,performance.now(),view):null;}
+ window.NearbyPlayers={snapshot,arena,where};
  setInterval(tick,150);
 })();

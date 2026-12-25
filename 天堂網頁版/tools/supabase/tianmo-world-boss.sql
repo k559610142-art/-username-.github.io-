@@ -39,6 +39,7 @@ create unlogged table if not exists public.tm_world_mobs(
  act jsonb, fx jsonb not null default '{}', owner integer, threat bigint[] not null default '{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}',
  rev bigint not null default 0, died_at timestamptz, primary key(room,no)
 );
+alter table public.tm_world_fighters add column if not exists mail jsonb not null default '[]',add column if not exists mail_no bigint not null default 0;
 -- 執行過 10 人版時升級成 20 人：座位範圍與仇恨欄位補滿 20 格
 alter table public.tm_world_fighters drop constraint if exists tm_world_fighters_seat_check;
 alter table public.tm_world_fighters add constraint tm_world_fighters_seat_check check(seat between 0 and 19);
@@ -248,7 +249,7 @@ begin
   me.seq:=(p_data->>'n')::bigint;
   me.x:=greatest(33491,least(33519,(p_data#>>'{p,x}')::integer));me.y:=greatest(32721,least(32748,(p_data#>>'{p,y}')::integer));
   me.down:=coalesce((p_data#>>'{p,down}')::boolean,false);me.hid:=coalesce((p_data#>>'{p,hid}')::boolean,false);
-  me.view:=jsonb_build_object('look',p_data#>'{p,look}','pets',p_data#>'{p,pets}','hp',p_data#>'{p,hp}','max',p_data#>'{p,max}');
+  me.view:=jsonb_build_object('look',p_data#>'{p,look}','pets',p_data#>'{p,pets}','hp',p_data#>'{p,hp}','max',p_data#>'{p,max}','ac',p_data#>'{p,ac}','mr',p_data#>'{p,mr}','lv',p_data#>'{p,lv}');
   me.chat:=(select coalesce(jsonb_agg(c order by c->>'at'),'[]'::jsonb) from (select c from jsonb_array_elements(me.chat
    ||case when length(trim(p_data#>>'{p,say}')) between 1 and 60 then jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'at',epoch,'text',trim(p_data#>>'{p,say}'))) else '[]'::jsonb end) c
    where (c->>'at')::bigint>epoch-8000 order by c->>'at' desc limit 5) q);
@@ -284,6 +285,20 @@ begin
    insert into public.tm_world_damage(round,user_id,character_id,name,damage) values(b.round,actor,p_character_id,me.hero->>'name',me.damage)
     on conflict(round,user_id) do update set damage=excluded.damage,character_id=excluded.character_id,name=excluded.name,at=stamp;
   end if;
+ end if;
+
+ -- 玩家互相補血與攻擊（2026-12-25）：q＝[對象座位, heal／hit／magic／back, 數值, 技能]，放進對方的 mail，由對方的遊戲套用後用 k 回報已收到
+ update public.tm_world_fighters f set mail=(select coalesce(jsonb_agg(j.v order by j.i),'[]'::jsonb) from jsonb_array_elements(f.mail) with ordinality j(v,i) where (j.v->>0)::bigint>coalesce((p_data->>'k')::bigint,0))
+  where f.room=g.room and f.seat=me.seat and f.mail<>'[]'::jsonb;
+ if fresh and status='open' and me.end_at is null and stamp<me.until_at and not coalesce((p_data#>>'{p,down}')::boolean,false) and jsonb_typeof(p_data->'q')='array' then
+  for entry in select e from jsonb_array_elements(p_data->'q') e limit 24 loop
+   if (entry->>1) in ('heal','hit','magic','back') and (entry->>2)::integer between 1 and (case when entry->>1='heal' then 2000 else 20000 end) then
+    update public.tm_world_fighters f set mail_no=f.mail_no+1,mail=case when jsonb_array_length(f.mail)>=60 then f.mail-0 else f.mail end
+      ||jsonb_build_array(jsonb_build_array(f.mail_no+1,me.seat,entry->>1,(entry->>2)::integer,coalesce((entry->>3)::integer,0)))
+     where f.room=g.room and f.seat=(entry->>0)::integer and f.seat<>me.seat and not f.down and f.seen>stamp-interval '4 seconds'
+      and greatest(abs(f.x-(p_data#>>'{p,x}')::integer),abs(f.y-(p_data#>>'{p,y}')::integer))<=20;
+   end if;
+  end loop;
  end if;
 
  if status='open' and (g.pool>=g.hp or g.pool_at<=stamp-interval '1 second') then
@@ -327,7 +342,7 @@ begin
 
  return jsonb_build_object('n',p_data->'n','rev',g.rev,'stage',1,'world',true,'phase',case when reason is null then 'fight' else 'end' end,'reason',reason,
   'left',greatest(0,floor(extract(epoch from coalesce(me.end_at,least(me.until_at,b.ends_at))-stamp)*1000)),'seat',me.seat,'power',b.live->'power',
-  'alive',(select coalesce(jsonb_agg(no),'[]'::jsonb) from public.tm_world_mobs where room=g.room and hp>0),
+  'mail',coalesce((select mail from public.tm_world_fighters where user_id=actor),'[]'::jsonb),'alive',(select coalesce(jsonb_agg(no),'[]'::jsonb) from public.tm_world_mobs where room=g.room and hp>0),
   'mobs',coalesce((select jsonb_agg(jsonb_build_array(no,npc,hp,max_hp,x,y,dir,owner,act,
     (select jsonb_object_agg(j.k,j.v::text::bigint-epoch) from jsonb_each(fx) j(k,v) where j.v::text::bigint>epoch)) order by no) from public.tm_world_mobs where room=g.room and rev>known),'[]'::jsonb),
   'players',coalesce((select jsonb_agg(case when f.user_id=actor then jsonb_build_object('seat',f.seat,'name',f.hero->>'name','damage',f.damage,'me',true)
@@ -340,4 +355,4 @@ revoke all on function public.tm_world_items(jsonb),public.tm_world_prize(jsonb)
 grant execute on function public.tm_gm_world_boss(text,integer,jsonb),public.tm_world_boss(text,text),public.tm_world_sync(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
-select 'TM_WORLD_BOSS_V1' as feature,has_function_privilege('authenticated','public.tm_world_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_world_sync(text,jsonb)','execute') anonymous;
+select 'TM_WORLD_BOSS_V2' as feature,has_function_privilege('authenticated','public.tm_world_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_world_sync(text,jsonb)','execute') anonymous;

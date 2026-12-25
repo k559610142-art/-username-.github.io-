@@ -85,9 +85,17 @@ test('無限大賽後台：4 人同一批怪物、血量累加、仇恨、過關
  r=await sync(2,{p:{down:true}});assert.notEqual(r.mobs[0][7],seat[2]);
  // 聊天與位置
  await sync(4,{p:{say:'集火'}});r=await sync(1);assert.equal(r.players.find(p=>p.name==='P4').messages[0].text,'集火');assert.equal(r.players.find(p=>p.name==='P2').down,true);
+ // 玩家互動：補血與攻擊送到對方，收到回報後清除；重送、自己、太遠、倒下、超額都無效
+ r=await sync(1,{q:[[seat[3],'heal',80,49],[seat[3],'hit',30,0],[seat[1],'heal',9,0],[seat[2],'hit',9,0],[seat[3],'heal',2001,0],[seat[3],'hit',20001,0],[seat[3],'hack',5,0],[seat[3],'hit',-5,0]]});
+ r=await raw(1,{n:seq[1],p:{x:33501,y:32738},q:[[seat[3],'heal',80,49]]});assert.deepEqual(r.mail,[]);
+ r=await sync(3);assert.deepEqual(r.mail,[[1,seat[1],'heal',80,49],[2,seat[1],'hit',30,0]]);assert.deepEqual((await sync(3,{k:1})).mail.map(m=>m[0]),[2]);assert.deepEqual((await sync(3,{k:2})).mail,[]);
+ assert.deepEqual((await sync(2,{p:{down:true}})).mail,[],'倒下的人不能被補或被打');await sync(2,{p:{down:true},q:[[seat[3],'hit',5,0]]});assert.deepEqual((await sync(3,{k:2})).mail,[],'倒下的人不能出手');
+ await sync(3,{k:2,p:{x:33519,y:32748}});await sync(4,{p:{x:33491,y:32721},q:[[seat[3],'hit',5,0]]});assert.deepEqual((await sync(3,{k:2})).mail,[],'距離太遠');await sync(4);
+ for(let i=0;i<4;i++)await sync(1,{q:Array.from({length:30},()=>[seat[3],'heal',1,1])});r=await sync(3,{k:2});assert.equal(r.mail.length,60);assert.equal(r.mail.at(-1)[0],98);await sync(3,{k:98});
+ await sync(3,{p:{ac:-140,mr:90,lv:70}});{const p=(await sync(1)).players.find(x=>x.name==='P3');assert.deepEqual([p.ac,p.mr,p.lv],[-140,90,70]);}
  // 全部擊倒 → 記錄 → 下一關；第 4 關是 BOSS，第 5 關血量提高
  const clear=async()=>{r=await sync(1);return sync(1,{s:r.stage,h:r.mobs.map(m=>[m[0],m[2]])});};
- r=await clear();assert.equal(r.phase,'rest');assert.equal(r.best,1);assert.equal(r.players.find(p=>p.me).damage>0,true);
+ r=await clear();assert.equal(r.phase,'rest');await sync(1,{q:[[seat[3],'hit',9,0],[seat[3],'heal',9,1]]});assert.deepEqual((await sync(3,{k:98})).mail.map(m=>m[2]),['heal'],'休息時間只能補血');await sync(3,{k:999});assert.equal(r.best,1);assert.equal(r.players.find(p=>p.me).damage>0,true);
  for(const stage of [2,3,4]){await skip();r=await sync(1);assert.equal(r.stage,stage);if(stage<4)await clear();}
  assert.equal(r.mobs.length,1);assert.equal(r.mobs[0][1],45583);await clear();await skip();r=await sync(1);assert.equal(r.stage,5);assert.equal(r.mobs.length,40);assert.ok(r.mobs.every(m=>m[2]>=832));
  // 沒有時間限制：打再久也不會結束，並回傳已打時間

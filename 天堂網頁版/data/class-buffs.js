@@ -256,7 +256,7 @@ const ClassBuffs=(()=>{
  function vitals(){DBGameRules.syncVitals();window.stats?.();}
 
  // ---- casting ----
- function targetInRange(skill){const mob=IslandMonsters.target,range=skill.range>0?skill.range:skill.id===132?12:skill.id===113?14:3;
+ function targetInRange(skill){const mob=IslandMonsters.target;if(mob?.spawn.peer&&!ATTACK[skill.id]&&skill.id!==132)return null; /* 控制與減益尚未支援真人，避免白扣魔力 */const range=skill.range>0?skill.range:skill.id===132?12:skill.id===113?14:3;
   return mob?.hp&&!mob.spawn.ally&&(skill.id!==132||IslandMonsters.visibleInViewport(mob))&&(!mob.spawn.resident||mob.spawn.npc.hp>0)&&(!mob.spawn.bot||window.FakePlayers?.canAttack(mob))&&Math.max(Math.abs(mob.x-worldX),Math.abs(mob.y-worldY))<=range&&IslandCombat.clearShot(worldX,worldY,mob.x,mob.y)?mob:null;}
  function parasolTargets(x,y){
   return IslandMonsters.around(x,y,1).filter(m=>m.spawn.npc.kind==='L1Monster'&&IslandCombat.clearShot(x,y,m.x,m.y));
@@ -462,6 +462,7 @@ const ClassBuffs=(()=>{
  let allyBuffs=new WeakMap();
  function supportTarget(skill){
   const mob=IslandMonsters.support;if(!mob)return null;
+  if(mob.spawn.peer&&![1,19,35,57].includes(skill.id))return null; // 競技場真人只支援補血，增益照舊放在自己身上
   const range=skill.range>0?skill.range:10;
   if(Math.max(Math.abs(mob.x-worldX),Math.abs(mob.y-worldY))>range||!IslandCombat.clearShot(worldX,worldY,mob.x,mob.y)){say('輔助目標太遠或被擋住（按 SELF 可改放自己）。');window.toast?.('輔助目標太遠或被擋住（按 SELF 可改放自己）。');return false;}
   return mob;

@@ -22,6 +22,7 @@
 .arena-hud[hidden]{display:none}
 .arena-hud strong{font-size:16px;color:#ffdf8e}.arena-hud em{float:right;font-style:normal;color:#99dffc;line-height:22px}
 .arena-mate{display:grid;grid-template-columns:84px 1fr 72px;align-items:center;gap:6px;margin-top:4px}
+.arena-mate[data-seat]{pointer-events:auto;cursor:pointer}.arena-mate.pick{outline:1px solid #6fe3a0;outline-offset:2px;border-radius:3px}.arena-mate.pick b{color:#9df0bd}
 .arena-mate b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}.arena-mate.me b{color:#f1c772}
 .arena-mate i{height:7px;background:#3a1512;border-radius:3px;overflow:hidden}.arena-mate u{display:block;height:100%;background:#cf3b2c}
 .arena-hud p{margin:6px 0 0;color:#ffb499;line-height:1.4}

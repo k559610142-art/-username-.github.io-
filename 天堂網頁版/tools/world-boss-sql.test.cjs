@@ -51,6 +51,8 @@ test('單人進場、20 人一個空間、全服共用血量、只發一次獎�
  await sync(1,{h:[[1,200]]});r=await sync(2);assert.equal(r.mobs[0][2],800);await flush();await sync(1);await flush();r=await sync(11);assert.equal(r.mobs[0][2],800);
  r=await raw(1,{n:seq[1]-1,s:1,p:{x:1,y:1},h:[[1,200]]});assert.equal(r.players.find(p=>p.me).damage,200,'重送不重複');
  for(const bad of [-5,99999999])await sync(2,{h:[[1,bad]]});assert.equal((await sync(2)).players.find(p=>p.me).damage,0);
+ // 玩家互動：同空間可補血與攻擊，另一空間收不到，不影響傷害排行
+ {const a=(await sync(1)).seat,b=(await sync(2)).seat;await sync(1,{q:[[b,'heal',80,49],[b,'hit',30,0],[a,'heal',5,0]]});r=await sync(2);assert.deepEqual(r.mail,[[1,a,'heal',80,49],[2,a,'hit',30,0]]);assert.deepEqual((await sync(2,{k:2})).mail,[]);assert.deepEqual((await sync(11)).mail,[]);assert.equal((await sync(1)).players.find(p=>p.me).damage,200);}
  // 小怪各空間分開，傷害不計入排行；30 秒後換編號補滿
  r=await sync(3,{h:[[2,50]]});assert.equal(r.alive.length,3);assert.equal(r.players.find(p=>p.me).damage,0);assert.equal((await sync(11)).alive.length,4);
  await db.exec("update tm_world_mobs set died_at=now()-interval '31 seconds' where hp=0");r=await sync(3);assert.deepEqual(r.alive.sort((a,b)=>a-b),[1,3,4,5]);

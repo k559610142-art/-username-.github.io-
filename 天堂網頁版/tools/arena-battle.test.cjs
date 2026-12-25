@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,'data',f),'utf8');
 function start(){
  let clock=1000,tick;const sentLog=[],killed=[],awards=[];
- const node=()=>({append(){},replaceChildren(){},setAttribute(){},addEventListener(){},showModal(){},close(){},remove(){},style:{},hidden:false,firstChild:{}});
+ const node=()=>({dataset:{},append(){},replaceChildren(){},setAttribute(){},addEventListener(){},showModal(){},close(){},remove(){},style:{},hidden:false,firstChild:{}});
  const npc={name:'測試怪',gfx:1,hp:100,mp:0,walk:600,attack:1000,exp:9,skills:[]};
  const g={document:{createElement:node,querySelector:node,addEventListener(){},hidden:false},performance:{now:()=>clock},movementTime:()=>clock,setInterval:f=>{tick=f;},setTimeout,sceneStarted:true,
   worldX:33500,worldY:32738,hp:50,maxHp:100,islandMonsterTemplates:{7:npc},islandMonsterFrames:{1:{}},CharacterActions:{dead:false,revive(){this.dead=false;return true;}},CombatSound:{monsterAttack(){}},IslandCombat:{clearShot:()=>true},IslandNpcAi:{updateRevive(){}},
@@ -61,4 +61,40 @@ test('無限大戰沒有時間限制，攻擊每關提高且沒有上限',async(
  assert.equal(await power(1),1);assert.equal(await power(5),1.15);assert.ok(last>6);
  const sql=fs.readFileSync(path.join(root,'tools/supabase/tianmo-arena.sql'),'utf8');
  assert.ok(!/interval '[58] minutes' end/.test(sql));assert.ok(/elsif standing=0 then/.test(sql));assert.ok(sql.includes('power(1.3,least((p_stage-1)/4.0,80))'));
+});
+
+function duel(){
+ const s=start(),{g}=s,added=[],log=[];Object.assign(g,{hp:50,maxHp:100,movementAnimating:()=>false,navigationPath:[],playerSkillData:{skills:{49:{gfx:759}}},ForceAttack:{on:false}});
+ g.CharacterActions.damage=n=>{g.hp=Math.max(0,g.hp-n);if(!g.hp)g.CharacterActions.dead=true;log.push(n);};
+ g.IslandMonsters.addAlly=m=>{added.push(m);return m;};g.IslandMonsters.removeAlly=m=>{const i=added.indexOf(m);if(i>=0)added.splice(i,1);};
+ g.mail=[];g.mate={seat:1,id:'m:1',name:'乙',role:'法師',x:33503,y:32738,hp:40,max:200,ac:-60,mr:50,lv:60,down:false,damage:0};
+ g.TmCloud.arenaSync=async d=>{s.sentLog.push(structuredClone(d));if(g.fail)throw Error('網路');return structuredClone({n:d.n,rev:5,stage:1,phase:g.phase,left:9000,seat:0,best:0,mail:g.mail,mobs:[g.row],players:[{seat:0,name:'A',me:true,damage:0},g.mate]});};
+ return {...s,added,log};
+}
+test('對真人補血：送到後台、斷線同序號重送；群補只補 10 格內沒倒下的人',async()=>{
+ const s=duel(),{g}=s,A=g.ArenaBattle;await s.run();const m=A.peers[0];assert.equal(m.hp,40);assert.equal(m.spawn.npc.ac,-60);assert.equal(s.added.length,1);
+ assert.equal(A.healPeer(m,30,{id:1}),true);assert.equal(m.hp,70);g.fail=true;await s.run();g.fail=false;await s.run(1100);const [a,b]=s.sentLog.slice(-2);assert.equal(a.n,b.n);assert.deepEqual(b.q,[[1,'heal',30,1]]);
+ await s.run();assert.deepEqual(s.sentLog.at(-1).q,[]);assert.equal(A.healNear({id:49,gfx:1},120),1);g.mate.x=33515;await s.run();assert.equal(A.healNear({id:49,gfx:1},120),0,'太遠');
+ g.mate.x=33503;g.mate.down=true;await s.run();assert.equal(m.hp,0);assert.equal(A.healNear({id:49,gfx:1},120),0);assert.equal(A.healPeer(m,30,{id:1}),false,'倒下不能補');
+ g.mate.down=false;g.phase='rest';await s.run();assert.equal(A.canHeal(m),true);g.mail=undefined;await s.run();assert.equal(A.canHeal(m),false,'舊版 SQL 停用');
+});
+test('攻擊真人要開強制攻擊；收到的補血與傷害各套用一次',async()=>{
+ const s=duel(),{g}=s,A=g.ArenaBattle;await s.run();const m=A.peers[0];assert.equal(A.hitPeer(m,10),false);g.ForceAttack.on=true;assert.equal(A.hitPeer(m,10),true);assert.equal(A.hitPeer(m,25,4),true);
+ await s.run();assert.deepEqual(s.sentLog.at(-1).q,[[1,'hit',10,0],[1,'magic',25,4]]);
+ g.mail=[[1,1,'heal',30,49],[2,1,'hit',20,0]];g.NativeCombatRules={guard:n=>n-5};await s.run();assert.equal(g.hp,65);await s.run();assert.equal(g.hp,65,'重複收到不再套用');assert.equal(s.sentLog.at(-1).k,2);
+ // 反擊技能反彈不需要強制攻擊，且對方不會再反彈一次
+ g.ForceAttack.on=false;g.ClassBuffs={onHurt:(mob,n)=>{A.hitPeer(mob,n);return 0;}};g.mail=[[3,1,'hit',20,0]];await s.run();assert.equal(g.hp,65);await s.run();assert.deepEqual(s.sentLog.at(-1).q,[[1,'back',15,0]]);
+ g.mail=[[4,1,'back',20,0]];await s.run();assert.equal(g.hp,50);await s.run();assert.deepEqual(s.sentLog.at(-1).q,[]);
+ g.ClassBuffs=undefined;g.mail=[[5,1,'hit',999,0],[6,1,'heal',30,1]];await s.run();assert.equal(g.CharacterActions.dead,true);assert.equal(g.hp,0,'倒下後的補血無效');
+ g.phase='rest';g.mail=[];let at;g.CharacterActions.revive=function(n){at=n;this.dead=false;g.hp=n;return true;};await s.run(400,2);assert.equal(at,1,'復活只有 1 HP');
+ g.mail=[[7,1,'hit',20,0]];await s.run();assert.equal(g.hp,1,'休息時間不受攻擊');
+});
+test('復活血量：競技場 1 HP，一般復活仍補滿；MP 都不變',()=>{
+ const src=read('character-actions.js').match(/revive\(at=maxHp\)\{[\s\S]*?return true\}/)[0],g={gameFlowState:'playing',movementAnimating:()=>false,resetCharacterActions(){},characterWeapon:'',stats(){},hp:0,maxHp:300,mp:17};g.window=g;
+ vm.createContext(g);vm.runInContext('var api={'+src+'}',g);g.api.revive(1);assert.equal(g.hp,1);assert.equal(g.mp,17);g.hp=0;g.api.revive();assert.equal(g.hp,300);
+});
+test('真人命中：高防會降低命中但不會固定 5%；怪物命中不變',()=>{
+ const g={};g.window=g;vm.createContext(g);vm.runInContext(read('player-ranged-rules.js'),g);const R=g.PlayerRangedRules,p={level:70,meleeHitBonus:20,rangedHitBonus:20};
+ const rate=mob=>{let n=0;for(let i=0;i<20000;i++)if(R.meleeHits(p,mob))n++;return n/20000;};
+ const high=rate({spawn:{peer:'x',npc:{ac:-140}}}),low=rate({spawn:{peer:'x',npc:{ac:0}}});assert.ok(high>.55&&high<.8,String(high));assert.ok(low>.9);assert.ok(rate({spawn:{npc:{ac:-140}}})<.08);
 });

@@ -184,6 +184,7 @@ begin
 end $spawn$;
 revoke all on function public.tm_arena_spawn(uuid,integer) from public,anon,authenticated;
 
+alter table public.tm_arena_fighters add column if not exists mail jsonb not null default '[]',add column if not exists mail_no bigint not null default 0;
 -- 每位玩家約每 0.3 秒呼叫一次。p_data：n 序號、s 關卡、p 自己的狀態、o 自己負責的怪物移動、h 造成的傷害、f 減益。
 create or replace function public.tm_arena_sync(p_character_id text,p_data jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $sync$
@@ -214,7 +215,7 @@ begin
   update public.tm_arena_fighters set seq=(p_data->>'n')::bigint,seen=stamp,
    x=greatest(33491,least(33519,(p_data#>>'{p,x}')::integer)),y=greatest(32721,least(32748,(p_data#>>'{p,y}')::integer)),
    down=coalesce((p_data#>>'{p,down}')::boolean,false),hid=coalesce((p_data#>>'{p,hid}')::boolean,false),
-   view=jsonb_build_object('look',p_data#>'{p,look}','pets',p_data#>'{p,pets}','hp',p_data#>'{p,hp}','max',p_data#>'{p,max}'),
+   view=jsonb_build_object('look',p_data#>'{p,look}','pets',p_data#>'{p,pets}','hp',p_data#>'{p,hp}','max',p_data#>'{p,max}','ac',p_data#>'{p,ac}','mr',p_data#>'{p,mr}','lv',p_data#>'{p,lv}'),
    chat=(select coalesce(jsonb_agg(c order by c->>'at'),'[]'::jsonb) from (select c from jsonb_array_elements(chat
      ||case when length(trim(p_data#>>'{p,say}')) between 1 and 60 then jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'at',epoch,'text',trim(p_data#>>'{p,say}'))) else '[]'::jsonb end) c
      where (c->>'at')::bigint>epoch-8000 order by c->>'at' desc limit 5) q)
@@ -245,6 +246,20 @@ begin
     end if;
    end loop;
   end if;
+ end if;
+
+ -- 玩家互相補血與攻擊（2026-12-25）：q＝[對象座位, heal／hit／magic／back, 數值, 技能]，放進對方的 mail，由對方的遊戲套用後用 k 回報已收到
+ update public.tm_arena_fighters f set mail=(select coalesce(jsonb_agg(j.v order by j.i),'[]'::jsonb) from jsonb_array_elements(f.mail) with ordinality j(v,i) where (j.v->>0)::bigint>coalesce((p_data->>'k')::bigint,0))
+  where f.match_id=me.match_id and f.seat=me.seat and f.mail<>'[]'::jsonb;
+ if fresh and game.phase in ('rest','fight') and not coalesce((p_data#>>'{p,down}')::boolean,false) and jsonb_typeof(p_data->'q')='array' then
+  for entry in select e from jsonb_array_elements(p_data->'q') e limit 24 loop
+   if (entry->>1) in ('heal','hit','magic','back') and (entry->>2)::integer between 1 and (case when entry->>1='heal' then 2000 else 20000 end) and (entry->>1='heal' or game.phase='fight') then
+    update public.tm_arena_fighters f set mail_no=f.mail_no+1,mail=case when jsonb_array_length(f.mail)>=60 then f.mail-0 else f.mail end
+      ||jsonb_build_array(jsonb_build_array(f.mail_no+1,me.seat,entry->>1,(entry->>2)::integer,coalesce((entry->>3)::integer,0)))
+     where f.match_id=me.match_id and f.seat=(entry->>0)::integer and f.seat<>me.seat and not f.down and f.seen>stamp-interval '4 seconds'
+      and greatest(abs(f.x-(p_data#>>'{p,x}')::integer),abs(f.y-(p_data#>>'{p,y}')::integer))<=20;
+   end if;
+  end loop;
  end if;
 
  select count(*),count(*) filter(where not down and seen>stamp-interval '30 seconds') into present,standing from public.tm_arena_fighters where match_id=me.match_id;
@@ -286,7 +301,7 @@ begin
  end if;
 
  return jsonb_build_object('n',p_data->'n','rev',game.rev,'stage',game.stage,'phase',game.phase,'left',greatest(0,floor(extract(epoch from game.until_at-stamp)*1000)),
-  'spent',case when game.phase='fight' then greatest(0,floor(extract(epoch from stamp-game.until_at)*1000)) end,'seat',me.seat,
+  'mail',coalesce((select mail from public.tm_arena_fighters where match_id=me.match_id and seat=me.seat),'[]'::jsonb),'spent',case when game.phase='fight' then greatest(0,floor(extract(epoch from stamp-game.until_at)*1000)) end,'seat',me.seat,
   'best',coalesce((select best_stage from public.tm_arena_records where user_id=actor and character_id=p_character_id),0),
   'mobs',coalesce((select jsonb_agg(jsonb_build_array(no,npc,hp,max_hp,x,y,dir,owner,act,
     (select jsonb_object_agg(k,v::text::bigint-epoch) from jsonb_each(fx) j(k,v) where v::text::bigint>epoch)) order by no) from public.tm_arena_mobs where match_id=me.match_id and rev>known),'[]'::jsonb),
@@ -298,4 +313,4 @@ revoke all on function public.tm_arena_sync(text,jsonb) from public,anon;
 grant execute on function public.tm_arena_sync(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
-select 'TM_ARENA_V5' as feature,has_function_privilege('authenticated','public.tm_arena_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_arena_sync(text,jsonb)','execute') anonymous;
+select 'TM_ARENA_V6' as feature,has_function_privilege('authenticated','public.tm_arena_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_arena_sync(text,jsonb)','execute') anonymous;

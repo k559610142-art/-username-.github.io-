@@ -289,6 +289,7 @@ const IslandMonsters = (() => {
   // 無限大賽的怪物一律經過同步，畫面重畫與背景更新都走這裡
   function advance(mob,now){if(mob.spawn.arena)window.ArenaBattle?.advance(mob,now,advanceMob);else advanceMob(mob,now);}
   function advanceMob(mob,now){
+    if(mob.spawn.peer)return; // 競技場真人：位置由同步決定
     const regen=mob.spawn.npc.regeneration;if(regen&&mob.hp>0){const last=mob.regenTimes??={hp:now,mp:now};for(const key of ['hp','mp']){const ms=regen[key+'Ms'];if(ms>0&&regen[key]>0&&now-last[key]>=ms){const ticks=Math.floor((now-last[key])/ms);last[key]+=ticks*ms;mob[key]=Math.min(mob.spawn.npc[key],(mob[key]||0)+ticks*regen[key]);}}}
 
     let stepEnd=0;
@@ -404,6 +405,7 @@ const IslandMonsters = (() => {
         if(mob.spawn.adenPair)AdenCastleBosses.revive(mobs,respawnMob);
         else respawnMob(mob);
       }
+      if(mob.spawn.peer){const at=window.NearbyPlayers?.where(mob.spawn.peer,view);if(at)visible.push([mob,at[0],at[1],0]);continue;}
       const nearby=Math.max(Math.abs(worldX-mob.x),Math.abs(worldY-mob.y))<=22;
       if(nearby)advance(mob,now);
       const [px,py]=project(mob.x,mob.y),sx=px*view.zoom+view.ox,sy=py*view.zoom+view.oy;
@@ -414,6 +416,7 @@ const IslandMonsters = (() => {
       visible.push([mob,x*view.zoom+view.ox,y*view.zoom+view.oy,phase]);
     }
     for(const [mob,x,y,phase] of visible.sort((a,b)=>a[2]-b[2])){
+      if(mob.spawn.peer){drawPeer(mob,x,y,scale,now);continue;}
       let [[file,fx,fy,sw,sh,,sx,sy],[cx,cy]]=spriteFrame(mob,now,phase);
       let sheet=loadSheet(file);
       if(!sheet.complete||!sheet.naturalWidth||!decodedSheets.has(sheet)){if(!mob.lastDrawn)continue;({file,sheet,fx,fy,sw,sh,sx,sy,cx,cy}=mob.lastDrawn);}
@@ -555,6 +558,17 @@ const IslandMonsters = (() => {
     // 傷害數字：怪物用這一幀畫的頭頂位置；玩家用目前位置往上約一個身高
     window.DamageNumbers?.draw(pen,now,(target,t)=>{if(target==='player'){const p=visualWorldPosition(t),[x,y]=project(p.x,p.y);return [x*view.zoom+view.ox,y*view.zoom+view.oy-62*scale];}const h=target?.screenHead;return h&&t-h[2]<200?h:null;});
   }
+  // 競技場真人：人物由 nearby-players.js 畫，這裡只負責點選範圍、選取圈與血條
+  function drawPeer(mob,x,y,scale,now){
+    const width=40*scale,height=64*scale,left=x-width/2,top=y-height+4;
+    hitboxes.push({mob,left,top,width,height});mob.screenHead=[x,top,now];
+    if(now<(mob.rangedMissUntil||0)){pen.font='bold 13px sans-serif';pen.textAlign='center';pen.lineWidth=3;pen.strokeStyle='#181818';pen.fillStyle='#eee5ca';pen.strokeText('MISS',x,top-34);pen.fillText('MISS',x,top-34);}
+    if(mob!==support&&mob!==selected)return;
+    const heal=mob===support,max=Number(mob.spawn.npc.hp)||1,meter=56,bar=top-30;
+    pen.beginPath();pen.ellipse(x,y,Math.max(14,width*.4),7,0,0,Math.PI*2);pen.strokeStyle=heal?'#6fe3a0':'#f0bc65';pen.lineWidth=2;pen.stroke();
+    pen.fillStyle='#17241b';pen.fillRect(x-meter/2-1,bar-1,meter+2,7);pen.fillStyle=heal?'#3fae62':'#b73834';pen.fillRect(x-meter/2,bar,meter*Math.min(1,mob.hp/max),5);
+    pen.font='10px sans-serif';pen.textAlign='center';pen.fillStyle='#fff2dd';pen.fillText(mob.hp+' / '+max,x,bar-4);
+  }
   const illusionCubeColors={205:[255,119,60],210:[236,192,91],215:[155,146,255],220:[104,232,175]};
   function drawIllusionCubes(view,now,scale){
     for(const field of window.ClassBuffs?.visibleIllusionCubes(now)||[]){
@@ -622,7 +636,9 @@ const IslandMonsters = (() => {
       window.FakePlayers?.openStall(markerHit.mob);
       return true;
     }
-    const hit=hitboxes.findLast(box=>box.mob.fp?.stall?stallHit(box,x,y):x>=box.left-4&&x<=box.left+box.width+4&&y>=box.top-4&&y<=box.top+box.height+4);
+    // 沒開強制攻擊時，怪物優先於重疊的真人玩家，避免想打怪卻選到人
+    const inside=box=>box.mob.fp?.stall?stallHit(box,x,y):x>=box.left-4&&x<=box.left+box.width+4&&y>=box.top-4&&y<=box.top+box.height+4;
+    const hit=!window.ForceAttack?.on&&hitboxes.findLast(box=>!box.mob.spawn.peer&&inside(box))||hitboxes.findLast(inside);
     if(hit?.mob?.spawn.bot&&hit.mob.fp?.stall){lastTap=null;window.FakePlayers?.openStall(hit.mob);return true;}
     // 2026-11-20 點到友方（召喚物、寵物、隊友、不能攻擊的其他玩家）＝設為輔助目標：治癒／增益改放在對方身上，按 SELF 切回自己
     const friend=hit?.mob&&(hit.mob.spawn.ally||hit.mob.spawn.bot&&!window.FakePlayers?.canAttack(hit.mob))?hit.mob:null;
@@ -685,9 +701,10 @@ const IslandMonsters = (() => {
   }
   // 2026-11-21 傷害數字（damage-numbers.js）：暴擊標記（magicCriticalUntil）只讓第一個數字變金色
   function damageNumber(mob,amount,weaponStrike){if(!window.DamageNumbers)return;const t=movementTime(),crit=t<(mob.magicCriticalUntil||0)&&mob.magicCriticalUntil!==mob.critNumberAt;if(crit)mob.critNumberAt=mob.magicCriticalUntil;DamageNumbers.add(mob,amount,weaponStrike?'weaponStrike':crit?'crit':'hit');}
-  function damage(mob,amount,{weaponStrike}={}){
+  function damage(mob,amount,{weaponStrike,magic}={}){
     if(!mob?.hp||mob.spawn.decoration||!Number.isFinite(amount)||amount<=0)return;if(mob.enchantVuln?.until>movementTime())amount*=1+mob.enchantVuln.pct/100; /* BOSS 附魔：傑尼斯女王蛛毒易傷 */amount=Math.floor(amount);if(!amount)return;
     if(mob.spawn.arena){if(window.ArenaBattle?.hit(mob,amount)){IslandCombat.recordAttack?.(mob);damageNumber(mob,amount,weaponStrike);CombatSound.monsterHit(mob);redrawSoon();}return;} // 無限大賽：扣血由後台決定
+    if(mob.spawn.peer){if(window.ArenaBattle?.hitPeer(mob,amount,magic))CombatSound.monsterHit(mob);redrawSoon();return;} // 競技場真人：數字等對方實際扣血後顯示
     if(mob.spawn.bot){const before=mob.hp;window.FakePlayers?.hurt(mob,amount);if(mob.hp<before)damageNumber(mob,before-mob.hp,weaponStrike);redrawSoon();return;}
     // 商人、傳送師等 DB 沒有血量的常駐 NPC 不會受傷（強制攻擊只會揮空）；守衛、稻草人等有血量的照常扣血。
     if(mob.spawn.resident&&!(mob.spawn.npc.hp>0)){CombatSound.monsterHit(mob);return;}
@@ -726,7 +743,7 @@ const IslandMonsters = (() => {
     preload(files){for(const f of files)loadSheet(f);},
     botHit(mob,amount,options={}){if(options.attacker)amount=window.ClassBuffs?.allyOut?.(options.attacker,amount)??amount;if(!mob?.hp||mob.spawn.decoration||mob.spawn.resident||mob.spawn.ally||mob.spawn.bot)return false;if(mob.spawn.arena){if(!window.ArenaBattle?.hit(mob,amount))return false;CombatSound.monsterHit(mob);return true;}if(options.party&&amount>=mob.hp&&!PlayerProgression.award(mob))return false;mob.hp=Math.max(0,mob.hp-amount);CombatSound.monsterHit(mob);if(mob.hp&&options.attacker)IslandNpcAi.provokeBot(mob,options.attacker);
      if(!mob.hp)markDead(mob);return true;},
-    transferBot,get botList(){ensurePopulation();const result=new Set();for(const list of [mobs,...populations.values(),...incomingBots.values()])for(const mob of list)if(mob.spawn.bot)result.add(mob);return [...result];},updateBackground,draw,selectAt,nearest,setTarget,damage,playEffect,playParasol,playWeaponMagic,serviceNearby:(id,range)=>mobs.some(m=>(m.spawn.mapId||0)===(window.activeMapId||0)&&m.spawn.resident&&m.spawn.npcId===id&&Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))<=range),get target(){return selected;}};
+    transferBot,get botList(){ensurePopulation();const result=new Set();for(const list of [mobs,...populations.values(),...incomingBots.values()])for(const mob of list)if(mob.spawn.bot&&!mob.spawn.peer)result.add(mob);return [...result];},updateBackground,draw,selectAt,nearest,setTarget,damage,playEffect,playParasol,playWeaponMagic,serviceNearby:(id,range)=>mobs.some(m=>(m.spawn.mapId||0)===(window.activeMapId||0)&&m.spawn.resident&&m.spawn.npcId===id&&Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))<=range),get target(){return selected;}};
 })();
 const drawIslandScene=draw;
 draw=function(now=movementTime()){

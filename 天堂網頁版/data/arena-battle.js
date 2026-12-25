@@ -6,10 +6,12 @@ window.ArenaBattle=(()=>{
  const GAP=300,say=text=>window.GameChat?.say(text,'system');
  const mobs=new Map(),chat=[];
  let game=null,state=null,got=0,seq=0,flight=false,next=0,lastOk=0,sent=null,hits=new Map(),marks=[],moved=new Map(),actId=Date.now()%900000,hud=null,hudKey='',result=null,lostNote=false,downAt=0,joinedAt=0;
+ let letters=[],mailNo=0,reflecting=false,shield=null,shieldAt=0; // 玩家互動：待送出的補血／攻擊、已收到的最大編號
+ const peers=new Map(); // 座位 → 其他真人的選取用目標（畫面由 nearby-players.js 畫）
  const current=()=>window.Colosseum?.battle||null;
  function clearMobs(){for(const m of mobs.values())IslandMonsters.removeAlly(m);mobs.clear();}
  function reset(){
-  clearMobs();state=null;sent=null;hits=new Map();marks=[];moved=new Map();chat.length=0;lastOk=0;downAt=0;next=0;lostNote=false;
+  clearMobs();for(const m of peers.values())IslandMonsters.removeAlly(m);peers.clear();letters=[];mailNo=0;state=null;sent=null;hits=new Map();marks=[];moved=new Map();chat.length=0;lastOk=0;downAt=0;next=0;lostNote=false;
   window.NearbyPlayers?.arena([]);if(hud)hud.hidden=true;hudKey='';
  }
  const pendingHp=no=>(hits.get(no)||0)+(sent?.h?.find(h=>h[0]===no)?.[1]||0);
@@ -37,6 +39,59 @@ window.ArenaBattle=(()=>{
    mob.reward??={...PlayerProgression.roll(mob),loot:[]};PlayerProgression.award(mob);
   }
   window.Summons?.killed(mob);IslandMonsters.killArena(mob);
+ }
+ // ---- 真人互補與互打（2026-12-25，後台 mail）。舊版 SQL 沒有 mail 時全部停用，不扣魔力 ----
+ function syncPeers(r){
+  const seen=new Set();
+  for(const p of r.players){
+   if(p.me||p.lost||!Number.isInteger(p.x)||!Number.isInteger(p.y))continue;seen.add(p.seat);let m=peers.get(p.seat);
+   if(!m){
+    m={spawn:{bot:true,peer:p.id,seat:p.seat,mapId:4,heading:4,respawn:[0,0],npc:{name:p.name,kind:'L1Bot',gfx:0,level:1,hp:1,mp:0,ac:10,mr:0,attack:0,ranged:1,size:'small',skills:[]}},fp:{look:{role:p.role},name:p.name},x:p.x,y:p.y,heading:4,phase:0,step:null,respawnAt:Infinity};
+    peers.set(p.seat,m);IslandMonsters.addAlly(m);
+   }
+   const n=m.spawn.npc,now=p.down?0:Math.max(1,Number(p.hp)||1),lost=(m.netHp||0)-now;
+   if(now&&lost>0&&performance.now()-(m.foughtAt??-Infinity)<2000)window.DamageNumbers?.add(m,lost,'hit'); // 顯示對方實際扣的血
+   m.netHp=m.hp=now;n.hp=Math.max(now,Number(p.max)||1);n.level=Number(p.lv)||1;n.ac=Number.isFinite(p.ac)?p.ac:10;n.mr=Number(p.mr)||0;m.x=m.homeX=p.x;m.y=m.homeY=p.y;
+  }
+  for(const [seat,m]of peers)if(!seen.has(seat)){IslandMonsters.removeAlly(m);peers.delete(seat);}
+ }
+ const linked=()=>!!game&&Array.isArray(state?.mail)&&!CharacterActions.dead;
+ const canHeal=mob=>linked()&&(state.phase==='fight'||state.phase==='rest')&&mob.hp>0;
+ // 按下「強制攻擊」才能打真人；反擊類技能（反擊屏障等）的反彈不受此限
+ const canHit=mob=>linked()&&state.phase==='fight'&&mob.hp>0&&(reflecting||!!window.ForceAttack?.on);
+ function send(mob,kind,amount,skill){if(letters.length<120)letters.push([mob.spawn.seat,kind,Math.max(1,Math.min(kind==='heal'?2000:20000,Math.floor(amount))),skill||0]);}
+ function hitPeer(mob,amount,skill){
+  if(!canHit(mob)||!(amount>0))return false;
+  send(mob,reflecting?'back':skill?'magic':'hit',amount,skill);mob.foughtAt=performance.now();mob.hp=Math.max(1,mob.hp-Math.floor(amount));return true;
+ }
+ function healPeer(mob,amount,skill){
+  if(!canHeal(mob)||!(amount>0))return false;send(mob,'heal',amount,skill.id);mob.hp=Math.min(mob.spawn.npc.hp,mob.hp+Math.floor(amount));return true;
+ }
+ function healNear(skill,amount){
+  let count=0;for(const m of peers.values()){
+   if(!(m.hp<m.spawn.npc.hp)||Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))>10||!IslandCombat.clearShot(worldX,worldY,m.x,m.y)||!healPeer(m,amount,skill))continue;
+   count++;IslandMonsters.playEffect(skill.gfx,m.x,m.y,movementTime());
+  }return count;
+ }
+ // 別人對自己的補血與攻擊：防禦、減傷、護盾與反擊都用自己的能力計算，倒下時一律無效
+ function openMail(r){
+  for(const [no,seat,kind,amount,id]of r.mail||[]){
+   if(!(no>mailNo))continue;mailNo=no;if(CharacterActions.dead||!(amount>0))continue;
+   const gfx=typeof playerSkillData!=='undefined'?playerSkillData.skills[id]?.gfx:0;
+   if(gfx)IslandMonsters.playEffect(gfx,worldX,worldY,movementTime());
+   if(kind==='heal'){hp=Math.min(maxHp,hp+(window.BossCombat?.active('heal')?Math.floor(amount/2):amount));window.stats?.();continue;}
+   if(r.phase!=='fight')continue;
+   const from=peers.get(seat)||{spawn:{bot:true,seat,npc:{name:r.players.find(p=>p.seat===seat)?.name||'玩家'}},x:worldX,y:worldY,hp:0},magic=kind==='magic';
+   let dealt=Math.max(0,(window.NativeCombatRules?.guard(amount,magic)??amount)-(window.activeTransformCard?.specialBonuses?.pkReduction||0));
+   if(dealt>0&&kind!=='back'){reflecting=true;try{dealt=window.ClassBuffs?.onHurt?.(from,dealt,magic?{type:2,id}:null)??dealt;}finally{reflecting=false;}}
+   if(!(dealt>0))continue;
+   CharacterActions.damage(dealt,{animate:!movementAnimating()&&!navigationPath.length});
+   if(CharacterActions.dead)say('你被 '+from.spawn.npc.name+' 擊倒了。');
+  }
+ }
+ function defense(){ // 給對方計算命中與魔法傷害用，每秒更新一次
+  if(!shield||performance.now()-shieldAt>1000){const d=window.NativeCombatRules?.defense?.();shieldAt=performance.now();shield=d?{ac:Math.round(d.ac-(window.activeTransformCard?.specialBonuses?.pkAc||0)),mr:Math.round(d.mr)}:{};}
+  return {...shield,lv:Number(window.activeCharacterLevel)||1};
  }
  const steps=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
  function play(mob,act,now){
@@ -77,10 +132,12 @@ window.ArenaBattle=(()=>{
   // 後台只回傳有變動的怪物；其餘依最後血量與尚未送出的傷害顯示
   for(const [no,mob]of mobs)if(!seen.has(no)&&mob.hp){mob.acked=0;mob.hp=Math.max(1,mob.serverHp-pendingHp(no));}
   if(r.phase!=='fight'&&before?.phase==='fight'){
+   letters=letters.filter(q=>q[1]==='heal');
    hits=new Map();marks=[];moved=new Map();
    if(r.phase==='rest'){say('第 '+r.stage+' 關過關！8 秒後進入下一關。');}
   }
   if(r.phase==='end'&&before?.phase!=='end'){result=r.world?r:{cleared:r.stage-1,best:r.best,players:r.players};showResult();}
+  syncPeers(r);openMail(r);
   window.NearbyPlayers?.arena(r.players.filter(p=>!p.me&&!p.lost),!!r.world);
  }
  // 由 island-monsters.js 每 0.1 秒呼叫：自己負責的怪物照原本 AI，其他人的怪物跟著後台位置走。
@@ -111,12 +168,12 @@ window.ArenaBattle=(()=>{
   mob.step={x:mob.x+Math.sign(dx),y:mob.y+Math.sign(dy),start:now,end:now+Math.min(walk,far>1?walk/far*1.2:walk),speed:1};
  }
  function message(){
-  const scene=window.NearbyPlayers?.snapshot()||{look:{},pets:[]},data={n:sent?.n||++seq,s:state?.stage||0,r:state?.rev||0,
-   p:{x:Math.round(worldX),y:Math.round(worldY),look:scene.look,pets:scene.pets,hp:Math.max(0,Math.round(hp)),max:Math.round(maxHp),down:!!CharacterActions.dead,hid:!!window.ClassBuffs?.invisible?.()||document.hidden||!sceneStarted}};
+  const scene=window.NearbyPlayers?.snapshot()||{look:{},pets:[]},data={n:sent?.n||++seq,s:state?.stage||0,r:state?.rev||0,k:mailNo,
+   p:{x:Math.round(worldX),y:Math.round(worldY),look:scene.look,pets:scene.pets,...defense(),hp:Math.max(0,Math.round(hp)),max:Math.round(maxHp),down:!!CharacterActions.dead,hid:!!window.ClassBuffs?.invisible?.()||document.hidden||!sceneStarted}};
   if(!sent){
-   sent={n:data.n,s:data.s,h:[...hits].slice(0,40),f:marks.splice(0,40),say:chat.shift()};for(const [no]of sent.h)hits.delete(no);
+   sent={n:data.n,s:data.s,h:[...hits].slice(0,40),f:marks.splice(0,40),q:letters.splice(0,24),say:chat.shift()};for(const [no]of sent.h)hits.delete(no);
   }
-  data.s=sent.s;data.h=sent.h;data.f=sent.f;if(sent.say)data.p.say=sent.say;
+  data.s=sent.s;data.h=sent.h;data.f=sent.f;data.q=sent.q;if(sent.say)data.p.say=sent.say;
   data.o=[...moved.values()].filter(m=>m.own&&m.hp).slice(0,40).map(m=>[m.spawn.arena.no,m.step?m.step.x:m.x,m.step?m.step.y:m.y,m.heading,m.lastAct||null]);moved=new Map();
   return data;
  }
@@ -135,19 +192,22 @@ window.ArenaBattle=(()=>{
  function revive(){
   if(state?.world){
    if(!CharacterActions.dead){downAt=0;return;}downAt||=performance.now();
-   if(state.phase==='fight'&&performance.now()-downAt>=10000&&CharacterActions.revive()){IslandNpcAi.updateRevive();downAt=0;say('你已復活，繼續戰鬥！');}return;
+   if(state.phase==='fight'&&performance.now()-downAt>=10000&&CharacterActions.revive(1)){IslandNpcAi.updateRevive();downAt=0;say('你已復活，剩 1 HP，請先補血！');}return;
   }
-  if(state&&CharacterActions.dead&&state.phase!=='fight'&&state.phase!=='end'&&state.phase!=='wait'&&CharacterActions.revive()){IslandNpcAi.updateRevive();say('隊友過關，你已復活。');}}
+  if(state&&CharacterActions.dead&&state.phase!=='fight'&&state.phase!=='end'&&state.phase!=='wait'&&CharacterActions.revive(1)){IslandNpcAi.updateRevive();say('隊友過關，你已復活，剩 1 HP，請先補血。');}}
  const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
  function drawHud(){
   if(!state){if(hud)hud.hidden=true;return;}
-  if(!hud){hud=el('section','arena-hud');hud.setAttribute('aria-label','無限大賽');document.querySelector('.game').append(hud);}
+  if(!hud){hud=el('section','arena-hud');hud.setAttribute('aria-label','無限大賽');document.querySelector('.game').append(hud);
+   // 點隊友名字＝設為補血對象，再點一次切回自己（名單常重畫，所以由外框接收）
+   hud.addEventListener('pointerdown',e=>{const seat=e.target.closest?.('[data-seat]')?.dataset.seat,m=peers.get(Number(seat));if(seat==null||!m?.hp)return;e.preventDefault();e.stopPropagation();IslandMonsters.setSupport(IslandMonsters.support===m?null:m);hudKey='';});}
   hud.hidden=false;const left=state.left-(performance.now()-got),alive=[...mobs.values()].filter(m=>m.hp>0).length;
   const boss=state.world&&mobs.get(1);
   const title=state.world?(state.phase==='end'?'世界 BOSS 戰結束':'世界 BOSS'):state.phase==='wait'?'等待隊友進場':state.phase==='rest'?(state.stage?'第 '+state.stage+' 關過關':'準備開始'):state.phase==='end'?'挑戰結束':'第 '+state.stage+' 關'+(state.stage%4?'':'　BOSS');
   const info=performance.now()-lastOk>3000?'重新連線中…':state.world?(state.phase==='end'?clock(left)+' 後離場':clock(left)):state.phase==='fight'?'剩餘怪物 '+alive+'　'+(state.spent==null?clock(left):'已打 '+clock(state.spent+performance.now()-got)):state.phase==='end'?clock(left)+' 後離場':clock(left);
-  const key=title+info+(boss?boss.serverHp:'')+(CharacterActions.dead?Math.ceil(10-(performance.now()-downAt)/1000):'')+state.players.map(p=>p.name+p.damage+(p.hp||0)+p.down+p.lost).join()+hp;if(key===hudKey)return;hudKey=key;
-  const rows=(state.world?[...state.players].sort((a,b)=>!!b.me-!!a.me||b.damage-a.damage).slice(0,10):state.players).map(p=>{const row=el('div','arena-mate'+(p.me?' me':'')),down=p.me?CharacterActions.dead:p.down,now=p.me?hp:Number(p.hp)||0,max=p.me?maxHp:Number(p.max)||1,bar=el('i'),fill=el('u');fill.style.width=Math.max(0,Math.min(100,now/max*100))+'%';bar.append(fill);
+  const pick=IslandMonsters.support?.spawn.peer?IslandMonsters.support.spawn.seat:-1;
+  const key=pick+title+info+(boss?boss.serverHp:'')+(CharacterActions.dead?Math.ceil(10-(performance.now()-downAt)/1000):'')+state.players.map(p=>p.name+p.damage+(p.hp||0)+p.down+p.lost).join()+hp;if(key===hudKey)return;hudKey=key;
+  const rows=(state.world?[...state.players].sort((a,b)=>!!b.me-!!a.me||b.damage-a.damage).slice(0,10):state.players).map(p=>{const row=el('div','arena-mate'+(p.me?' me':'')+(p.seat===pick?' pick':'')),down=p.me?CharacterActions.dead:p.down,now=p.me?hp:Number(p.hp)||0,max=p.me?maxHp:Number(p.max)||1,bar=el('i'),fill=el('u');fill.style.width=Math.max(0,Math.min(100,now/max*100))+'%';bar.append(fill);if(!p.me&&!p.lost&&!down)row.dataset.seat=p.seat;
    row.append(el('b','',p.name),bar,el('span','',p.lost?'斷線':down?'倒下':Number(p.damage).toLocaleString()));return row;});
   const life=[];if(boss){const line=el('div','arena-boss'),bar=el('i'),fill=el('u');fill.style.width=boss.serverHp/boss.spawn.npc.hp*100+'%';bar.append(fill);line.append(bar,el('span','',Number(boss.serverHp).toLocaleString()+' / '+Number(boss.spawn.npc.hp).toLocaleString()));life.push(line);}
   hud.replaceChildren(el('strong','',title),el('em','',info),...life,...rows);if(state.world&&state.players.length>10)hud.append(el('p','arena-more','同空間共 '+state.players.length+' 人'));if(state.world){if(CharacterActions.dead&&state.phase==='fight')hud.append(el('p','',Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒後復活；按「結算離場」就會離開。'));}else if(CharacterActions.dead&&state.phase==='fight')hud.append(el('p','','等隊友過關會復活，全員倒下就一起結算；按「結算離場」可先離開。'));
@@ -187,5 +247,5 @@ window.ArenaBattle=(()=>{
  }
  document.addEventListener('player-chat',e=>{const text=String(e.detail||'').trim();if(game&&text&&!/^[/"／]/.test(text)&&chat.length<4)chat.push(text.slice(0,60));});
  setInterval(tick,100);
- return {settle,get stale(){return !!game&&performance.now()-Math.max(lastOk,joinedAt)>30000;},taken,detours,hit,mark,advance,get active(){return !!game;},get state(){return state;},get mobs(){return [...mobs.values()];}};
+ return {settle,canHeal,canHit,hitPeer,healPeer,healNear,get peers(){return [...peers.values()];},get stale(){return !!game&&performance.now()-Math.max(lastOk,joinedAt)>30000;},taken,detours,hit,mark,advance,get active(){return !!game;},get state(){return state;},get mobs(){return [...mobs.values()];}};
 })();

@@ -713,11 +713,22 @@ NPC 穿衣服（2026-11-13）：
 - 減益由 ClassBuffs.mark 送出並共享；BOSS 範圍技由每位玩家各自判斷是否在範圍內並承受傷害。
 - 關卡：每 4 關一輪，前 3 關各 40 隻，第 4 關 BOSS，沒有時間限制也沒有最後一關（v20261225g），順序巴列斯、巨蟻女皇、巴風特、惡魔、不死鳥、巴拉卡斯。每關都變強：一般怪血量 ×1.3^((關卡-1)/4)（每關約 +6.8%）；BOSS 每次出現血量 ×1.15；攻擊倍率 1＋0.0375×(關卡-1)，沒有上限。數值在 tm_arena_spawn，攻擊倍率在 arena-battle.js 的 create。
 - 每日次數：每個帳號每天一次，台灣時間 0 點重置，記在 tm_arena_days（每帳號一列）。第 1 關開打時 tm_arena_sync 為場上的人各記一次，晚到的人到場時記；重連不重複記。tm_arena 的 create／join／queue 檢查（TM_ARENA_DAILY），狀態的 daily 供視窗顯示。
-- 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家。全員倒下（斷線 30 秒視同倒下）才結束並一起結算，15 秒後離場；先倒下的人可留在場內等。戰鬥中 tm_arena_matches.until_at 是該關開始時間，同步回傳 spent（已打毫秒）；後台仍是舊版 SQL 時沒有 spent，畫面照舊倒數。改完要重跑 tianmo-arena.sql（回報 TM_ARENA_V5）。
+- 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家（1 HP）。全員倒下（斷線 30 秒視同倒下）才結束並一起結算，15 秒後離場；先倒下的人可留在場內等。戰鬥中 tm_arena_matches.until_at 是該關開始時間，同步回傳 spent（已打毫秒）；後台仍是舊版 SQL 時沒有 spent，畫面照舊倒數。改完要重跑 tianmo-arena.sql（目前回報 TM_ARENA_V6）。
 - 獎勵：站著的玩家得到怪物原本的經驗，不掉落道具、卡片；場內倒下不扣經驗；不計入離線掛機紀錄。沒有報名費與過關獎勵。
 - 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。對方連續回報攻擊／施法時動作會循環播放，1.5 秒沒有新資料就停（v20261225f）。NearbyPlayers.arena(玩家, faint)：世界 BOSS 傳 faint＝true，其他玩家名字改 10px、透明度 .55；無限大戰與一般地圖不變。
 - 原版資料：spawnlist_ub（table-151，ub_id 1 為奇岩）、ub_settings（table-181）、ub_supplies（table-182）。
 - 測試：tools/arena-battle.test.cjs、tools/arena-sql.test.cjs。
+
+競技場真人互補與互打（2026-12-25，v20261225h，無限大戰與世界 BOSS 共用）：
+- 只在 ArenaBattle.active 時有效，一般地圖的真人仍只是顯示。arena-battle.js 為每位其他玩家建立選取用目標：spawn.bot＝true、spawn.peer＝玩家編號、spawn.seat＝座位，人物仍由 nearby-players.js 畫，island-monsters.js 的 drawPeer 只畫選取圈、血條並登記點選範圍。botList 不含 peer，假人 AI 不會處理。
+- 補血：體力回復術 49、生命的祝福 164 補自己周圍 10 格內的真人（group-healing.js → ArenaBattle.healNear）；1／19／35／57 補輔助目標（player-skills.js healAlly → healPeer），點人物或左側戰況名單選取，再點名單一次切回自己。增益仍放在自己身上。
+- 攻擊：要開「強制攻擊」才成立（FakePlayers.canAttack → ArenaBattle.canHit），只在戰鬥階段，只打選取的人，範圍技不波及旁人。控制與減益技能尚未支援真人（class-buffs.js targetInRange 直接擋下，不扣魔力）。點選時若沒開強制攻擊，重疊的怪物優先於真人。
+- 傳遞：同步資料 q＝[對象座位, heal／hit／magic／back, 數值, 技能]，後台放進對方 fighters.mail（mail_no 編號，最多 60 筆），對方套用後以 k 回報最大編號才清除，所以斷線重送不會重複。後台檢查：自己與對方都沒倒下、對方 4 秒內有連線、距離 20 格內、補血 1～2000、傷害 1～20000、每次最多 24 筆；休息時間只收補血。
+- 結算在被打的人這邊（openMail）：扣自己的防禦與減傷（NativeCombatRules.guard）、變身的 PK 減傷，再走 ClassBuffs.onHurt 護盾與反擊；反彈用 back，不會再被反彈。魔防由施法者用對方回報的 mr 計算。血量仍以各自的遊戲為準，後台不驗證傷害是否合理，正式玩家戰鬥（計分、獎勵）之前要補強。
+- 命中：player-ranged-rules.js 的 peerHits，沿用怪物打玩家的負防禦擲骰（等級＋命中＋2＋d20 對 11～10＋|AC|），怪物的命中公式不變。
+- 復活：場內一律 1 HP（CharacterActions.revive(1)），MP 維持倒下時的數值，復活前不能補血、喝水或回魔。回村復活與離場照舊補滿 HP。
+- 兩份 SQL 都要重跑：tianmo-arena.sql（TM_ARENA_V6）、tianmo-world-boss.sql（TM_WORLD_BOSS_V2）。後台是舊版時回傳沒有 mail，互補與互打自動停用，不扣魔力。
+- 測試：arena-battle.test.cjs、arena-sql.test.cjs、world-boss-sql.test.cjs。
 
 世界 BOSS（2026-12-25，v20261225d）：
 - 競技場視窗分成「無限大戰」與「世界 BOSS」（colosseum.js 的 tab）。無限大戰規則與後台不變。世界 BOSS 不用組隊，單人按「立即進場」。
@@ -725,7 +736,7 @@ NPC 穿衣服（2026-11-13）：
 - 資料表：tm_world_boss 一列（settings 是 GM 存的設定，live 是這一場開放時的快照，另有共用血量）；tm_world_damage 每場每帳號傷害與已發點數；tm_world_days 每日次數與個人剩餘時間；rooms／fighters／mobs 是暫存（unlogged）。
 - 空間：同場地分成多個空間，每個最多 20 人（seat 0～19；2026-12-25 由 10 人提高，執行過舊版 SQL 可直接重跑升級），優先補進人多的空間。戰況欄只列自己與傷害前 9 名。BOSS 位置與小怪各空間分開，血量共用：傷害先累積在空間的 pool，每秒合併一次到 tm_world_boss，合併時判定死亡。
 - 戰鬥同步沿用 arena-battle.js（battle.world＝true 時改呼叫 worldSync），沒有關卡；BOSS 固定 no 1，小怪死亡 30 秒後用新編號補滿，回傳的 alive 用來移除漏收死亡通知的怪物。
-- 時間與次數：第一次同步才扣次數並開始個人倒數；時間內離開、斷線或重新整理可再進場接續，不重複扣。場內 60 秒沒有連線會移除。倒下 10 秒後原地復活。
+- 時間與次數：第一次同步才扣次數並開始個人倒數；時間內離開、斷線或重新整理可再進場接續，不重複扣。場內 60 秒沒有連線會移除。倒下 10 秒後原地復活（1 HP）。
 - 獎品：BOSS 死亡當下由 tm_world_award 發一次，離線也有；GM 關閉或時間到沒打死就不發。設定存在 settings.prize＝{all:[[道具,數量]],tiers:[{from,to,points,items}]}，由 tm_world_prize／tm_world_items 檢查（每組最多 5 種、名次最多 10 組且不可重疊、可堆疊道具與鑽石每種最多 1,000,000、武器防具每種最多 10 件）。
   參戰獎勵：打過 BOSS（小怪不算）的帳號都拿一樣，points 傭兵點數＋prize.all 道具。名次獎勵：依全場傷害排行，和參戰獎勵一起拿；同分時先達到的在前。
   傭兵點數直接入帳；道具每種寄一封信件（tm_gm_actions kind=gift、scope=world＋tm_gm_warehouse_deliveries），信件編號由場次＋獎勵組＋序號固定產生，重跑不會重寄。tm_world_damage.place／gifts／paid 供結算畫面顯示。結算共用血量前先鎖 tm_world_boss 再寫傷害，避免與發獎互相等待。

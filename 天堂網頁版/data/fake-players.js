@@ -220,9 +220,9 @@ const FakePlayers=(()=>{
  function wander(mob,now,stepToward,r){const f=mob.fp;if(now<f.think)return;f.think=now+rnd(1500,5000);if(Math.random()<.35)return;
   for(let i=0;i<6;i++){const x=mob.homeX+ri(-r,r),y=mob.homeY+ri(-r,r);if(stepToward(mob,x,y,now)){f.goal=[x,y];return;}}}
  // 村莊雙向保護：出手與傷害落下時都檢查，踏入安全區立即停戰。
- function canFight(mob){return !!mob?.fp&&!mob.fp.hidden&&!mob.fp.vanish&&!mob.fp.stall&&mob.fp.partyOwner!==window.activeCharacterId&&mob.hp>0&&(mob.spawn.mapId||0)===(window.activeMapId||0)&&!safe(worldX,worldY)&&!(typeof movementTween!=='undefined'&&movementAnimating()&&safe(movementTween.fromTileX,movementTween.fromTileY))&&!safe(mob.x,mob.y)&&(!mob.step||!safe(mob.step.x,mob.step.y));}
+ function canFight(mob){if(mob?.spawn?.peer)return !!window.ArenaBattle?.canHit(mob);return !!mob?.fp&&!mob.fp.hidden&&!mob.fp.vanish&&!mob.fp.stall&&mob.fp.partyOwner!==window.activeCharacterId&&mob.hp>0&&(mob.spawn.mapId||0)===(window.activeMapId||0)&&!safe(worldX,worldY)&&!(typeof movementTween!=='undefined'&&movementAnimating()&&safe(movementTween.fromTileX,movementTween.fromTileY))&&!safe(mob.x,mob.y)&&(!mob.step||!safe(mob.step.x,mob.step.y));}
  // 手動強制攻擊和掛機反擊都受安全區保護。
- function canAttack(mob){return (window.ForceAttack?.on||IslandCombat.canRetaliate(mob))&&canFight(mob);}
+ function canAttack(mob){if(mob?.spawn?.peer)return !!window.ArenaBattle?.canHit(mob);return (window.ForceAttack?.on||IslandCombat.canRetaliate(mob))&&canFight(mob);}
  function canPartyAttack(mob){
   return !!mob?.fp?.red&&canFight(mob)&&
    (mob.fp.pk&&mob.fp.enemyId===window.activeCharacterId||IslandMonsters.target===mob&&canAttack(mob));

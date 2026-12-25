@@ -134,7 +134,7 @@ const PlayerSkills = (() => {
        }
        if(hitResult.critical)victim.magicCriticalUntil=now+650;
        victim.allyTarget=null;
-       if(hitResult.amount>0)IslandMonsters.damage(victim,hitResult.amount);
+       if(hitResult.amount>0)IslandMonsters.damage(victim,hitResult.amount,{magic:id});
       }
       if(id>=181&&result.hit)window.ClassBuffs?.afterCast(id,mob);
       if(id===87){if(PlayerAbilityRules.statusHits({...skill,id},mob))mob.ready=Math.max(mob.ready||0,now+skill.duration*1000);else mob.rangedMissUntil=now+650;}
@@ -144,11 +144,14 @@ const PlayerSkills = (() => {
   function healAlly(id,skill,ally,options,now){
     const max=Number(ally.spawn.npc.hp)||ally.hp;
     if(ally.hp>=max){toast((ally.fp?.name||ally.spawn.npc.name)+' 的體力是滿的。');return false;}
+    const peer=ally.spawn.peer;
+    if(peer&&!window.ArenaBattle?.canHeal(ally)){toast('現在無法幫這位玩家補血。');return false;}
     const amount=PlayerAbilityRules.magicAmount(skill,null,{healing:true}).amount;
     if(!(options.pay?options.pay():OwnedInventory.castCost(skill)))return false;
     if(!CharacterActions.play('skill'))return false;
     window.ClassBuffs?.reveal();cooldowns.set(id,now+skill.reuse);
     IslandMonsters.playEffect(skill.gfx,ally.x,ally.y,now);
+    if(peer){ArenaBattle.healPeer(ally,Math.max(1,amount),{...skill,id});return true;}
     ally.hp=Math.min(max,ally.hp+Math.max(1,amount));if(ally.fp)ally.fp.hpShow=now+3000;
     window.PartyHud?.refresh?.();window.GameEntry?.saveActive?.();
     return true;
