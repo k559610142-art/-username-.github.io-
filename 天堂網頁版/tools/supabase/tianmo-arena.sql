@@ -156,7 +156,7 @@ do $$declare t text;begin foreach t in array array['tm_arena_matches','tm_arena_
  execute format('alter table public.%I enable row level security',t);execute format('revoke all on public.%I from public,anon,authenticated',t);
 end loop;end$$;
 
--- 關卡：每 4 關一輪，前 3 關各 40 隻，第 4 關 BOSS。血量依 4 人設定，每輪提高。
+-- 關卡：每 4 關一輪，前 3 關各 40 隻，第 4 關 BOSS。血量依 4 人設定，每過一關都再提高，沒有最後一關。
 create or replace function public.tm_arena_spawn(p_match uuid,p_stage integer) returns void
 language plpgsql security definer set search_path='' as $spawn$
 declare
@@ -178,7 +178,7 @@ begin
    from (select row_number() over(order by random())::integer n,(v->>0)::integer x,(v->>1)::integer y from jsonb_array_elements(
     '[[33492,32722],[33495,32722],[33498,32722],[33501,32722],[33510,32722],[33513,32722],[33516,32722],[33492,32725],[33495,32725],[33498,32725],[33501,32725],[33504,32725],[33507,32725],[33510,32725],[33513,32725],[33516,32725],[33492,32728],[33495,32728],[33498,32728],[33501,32728],[33504,32728],[33507,32728],[33510,32728],[33513,32728],[33516,32728],[33492,32731],[33495,32731],[33498,32731],[33501,32731],[33504,32731],[33507,32731],[33510,32731],[33513,32731],[33516,32731],[33495,32734],[33498,32734],[33501,32734],[33504,32734],[33507,32734],[33510,32734],[33513,32734],[33516,32734],[33495,32737],[33510,32737],[33513,32737],[33516,32737],[33492,32740],[33495,32740],[33510,32740],[33513,32740],[33516,32740],[33492,32743],[33495,32743],[33510,32743],[33513,32743],[33516,32743],[33492,32746],[33495,32746],[33498,32746],[33501,32746],[33504,32746],[33507,32746],[33510,32746],[33513,32746],[33516,32746]]'::jsonb) v) p
    cross join lateral (select pool->(floor(random()*jsonb_array_length(pool)+p.n*0)::integer) e) b
-   cross join lateral (select least(1e12,floor((e->>1)::numeric*power(1.3,least(lap,80))))::bigint h) q
+   cross join lateral (select least(1e12,floor((e->>1)::numeric*power(1.3,least((p_stage-1)/4.0,80))))::bigint h) q
    where p.n<=40;
  end if;
 end $spawn$;
@@ -253,7 +253,7 @@ begin
   game.phase:='rest';game.until_at:=stamp+interval '5 seconds';
  elsif game.phase='rest' and stamp>=game.until_at then
   game.stage:=game.stage+1;game.phase:='fight';starting:=game.stage=1;
-  game.until_at:=stamp+case when game.stage%4=0 then interval '8 minutes' else interval '5 minutes' end;
+  game.until_at:=stamp; -- 沒有時間限制（2026-12-25）：戰鬥中 until_at 是這一關的開始時間
   perform public.tm_arena_spawn(me.match_id,game.stage);
   update public.tm_arena_mobs set rev=game.rev where match_id=me.match_id;
  elsif game.phase='fight' then
@@ -263,7 +263,7 @@ begin
     where p.match_id=me.match_id and f.seen>stamp-interval '30 seconds'
     on conflict(user_id,character_id) do update set best_stage=excluded.best_stage,best_at=stamp where tm_arena_records.best_stage<excluded.best_stage;
    game.phase:='rest';game.until_at:=stamp+interval '8 seconds';
-  elsif standing=0 or stamp>=game.until_at then
+  elsif standing=0 then -- 全員倒下才結束，先倒下的人等隊友一起結算
    game.phase:='end';game.until_at:=stamp+interval '15 seconds';
   end if;
  end if;
@@ -285,7 +285,8 @@ begin
    where m.match_id=me.match_id and m.no=pick.no and pick.seat is not null and m.owner is distinct from pick.seat;
  end if;
 
- return jsonb_build_object('n',p_data->'n','rev',game.rev,'stage',game.stage,'phase',game.phase,'left',greatest(0,floor(extract(epoch from game.until_at-stamp)*1000)),'seat',me.seat,
+ return jsonb_build_object('n',p_data->'n','rev',game.rev,'stage',game.stage,'phase',game.phase,'left',greatest(0,floor(extract(epoch from game.until_at-stamp)*1000)),
+  'spent',case when game.phase='fight' then greatest(0,floor(extract(epoch from stamp-game.until_at)*1000)) end,'seat',me.seat,
   'best',coalesce((select best_stage from public.tm_arena_records where user_id=actor and character_id=p_character_id),0),
   'mobs',coalesce((select jsonb_agg(jsonb_build_array(no,npc,hp,max_hp,x,y,dir,owner,act,
     (select jsonb_object_agg(k,v::text::bigint-epoch) from jsonb_each(fx) j(k,v) where v::text::bigint>epoch)) order by no) from public.tm_arena_mobs where match_id=me.match_id and rev>known),'[]'::jsonb),
@@ -297,4 +298,4 @@ revoke all on function public.tm_arena_sync(text,jsonb) from public,anon;
 grant execute on function public.tm_arena_sync(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
-select 'TM_ARENA_V4' as feature,has_function_privilege('authenticated','public.tm_arena_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_arena_sync(text,jsonb)','execute') anonymous;
+select 'TM_ARENA_V5' as feature,has_function_privilege('authenticated','public.tm_arena_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_arena_sync(text,jsonb)','execute') anonymous;

@@ -90,6 +90,8 @@ test('無限大賽後台：4 人同一批怪物、血量累加、仇恨、過關
  r=await clear();assert.equal(r.phase,'rest');assert.equal(r.best,1);assert.equal(r.players.find(p=>p.me).damage>0,true);
  for(const stage of [2,3,4]){await skip();r=await sync(1);assert.equal(r.stage,stage);if(stage<4)await clear();}
  assert.equal(r.mobs.length,1);assert.equal(r.mobs[0][1],45583);await clear();await skip();r=await sync(1);assert.equal(r.stage,5);assert.equal(r.mobs.length,40);assert.ok(r.mobs.every(m=>m[2]>=832));
+ // 沒有時間限制：打再久也不會結束，並回傳已打時間
+ await db.exec("update tm_arena_matches set until_at=now()-interval '3 hours'");r=await sync(1);assert.equal(r.phase,'fight');assert.equal(r.stage,5);assert.ok(r.spent>=10800000);
  // 離開的人立即移除；剩下的人全倒 → 結束
  await arena(4,'leave');await assert.rejects(sync(4),/TM_ARENA_GONE/);r=await sync(1);assert.equal(r.players.length,3);
  for(const n of [1,2])assert.equal((await sync(n,{p:{down:true}})).phase,'fight');r=await sync(3,{p:{down:true}});assert.equal(r.phase,'end');assert.equal(r.best,4);
@@ -107,6 +109,9 @@ test('無限大賽後台：4 人同一批怪物、血量累加、仇恨、過關
  await assert.rejects(db.query("select tm_arena('c1','join',$1)",[JSON.stringify({code:room})]),/TM_ARENA_DAILY/);assert.equal((await arena(2,'status')).match.entered,true);
  await db.exec('update tm_arena_days set day=day-1');assert.equal((await arena(1,'queue')).team.queued,true);
  await db.exec('delete from tm_arena_players;delete from tm_arena_matches');for(const n of [1,2,3,4])await arena(n,'queue');await db.exec("update tm_arena_players set start_at=now()-interval '1 second'");for(const n of [1,2,3,4])await arena(n,'enter');await sync(1,{});
+ // 每關都比前一關強（同一種怪的血量）
+ {const g=(await db.query('select match_id m from tm_arena_matches')).rows[0].m,of=async s=>{await db.query('select tm_arena_spawn($1,$2)',[g,s]);return new Map((await db.query('select npc,hp from tm_arena_mobs')).rows.map(x=>[x.npc,Number(x.hp)]));};
+ const a=await of(1),b=await of(5);for(const [npc,v]of a)if(b.has(npc))assert.equal(b.get(npc),Math.floor(v*1.3+1e-6));const c=await of(2);if(c.has(45284))assert.equal(c.get(45284),Math.floor(2240*1.3**.25));}
  // 第 200 關血量不溢位
  const m=(await db.query('select match_id m from tm_arena_matches')).rows[0].m;for(const s of [24,199,200,2000]){await db.query('select tm_arena_spawn($1,$2)',[m,s]);assert.ok((await db.query('select min(hp) h from tm_arena_mobs')).rows[0].h>0);}
  }finally{await db.close();}
