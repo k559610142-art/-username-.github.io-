@@ -14,7 +14,7 @@
   if(rule)rule.stackable=true;
  }
 })(typeof window!=='undefined'?window:globalThis,(root)=>{
- const TYPES={helm:'頭盔',armor:'盔甲',pants:'脛甲',cloak:'斗篷',glove:'手套',boots:'靴子',shield:'盾牌',ring:'戒指',amulet:'項鍊',earring:'耳環',belt:'腰帶',talisman:'符石',runeword:'符石',sword:'單手劍',dagger:'匕首',tohandsword:'雙手劍',blunt:'鈍器',bow:'弓',staff:'法杖',parasol:'油傘',spear:'矛',singlespear:'單手矛',edoryu:'雙刀',claw:'鋼爪',kiringku:'奇古獸',chainsword:'鎖鏈劍',tohandblunt:'雙手鈍器',tshirt:'內衣',arrow:'箭矢',potion:'藥水',scroll:'卷軸',gem:'寶石',material:'材料',questitem:'任務／製作道具',spellbook:'技能書'};
+ const TYPES={helm:'頭盔',armor:'盔甲',pants:'脛甲',cloak:'斗篷',glove:'手套',boots:'靴子',shield:'盾牌',ring:'戒指',amulet:'項鍊',earring:'耳環',belt:'腰帶',talisman:'護身符',talisman2:'護身符',talisman3:'護身符',runeword:'符石',sword:'單手劍',dagger:'匕首',tohandsword:'雙手劍',blunt:'鈍器',bow:'弓',staff:'法杖',parasol:'油傘',spear:'矛',singlespear:'單手矛',edoryu:'雙刀',claw:'鋼爪',kiringku:'奇古獸',chainsword:'鎖鏈劍',tohandblunt:'雙手鈍器',tshirt:'內衣',arrow:'箭矢',potion:'藥水',scroll:'卷軸',gem:'寶石',material:'材料',questitem:'任務／製作道具',spellbook:'技能書'};
  const ATTR={str:'力量',dex:'敏捷',con:'體質',int:'智力',wis:'精神',cha:'魅力',hp:'HP',mp:'MP'};
  const RULES={m_def:'魔法防禦 MR',add_sp:'魔攻 SP',add_hpr:'體力恢復',add_mpr:'魔力恢復',damage_reduction:'傷害減免',magic_critical:'魔法暴擊',exp_point:'經驗加成'};
  const sign=n=>n>0?'+'+n:String(n);
@@ -40,7 +40,7 @@
   for(const [key,label]of Object.entries(elements)){const n=Number(native[key]??r['defense_'+key])||0;if(n)add(label,sign(n));}
   for(const [key,label]of Object.entries({stun:'昏迷耐性',stone:'石化耐性',sleep:'睡眠耐性',freeze:'寒冰耐性',sustain:'支撐耐性',blind:'暗黑耐性'})){const n=Number(native.control?.[key]??r['regist_'+key])||0;if(n)add(label,sign(n));}
   if(Number(native.critical))add('魔法暴擊',sign(Number(native.critical))+'%');
-  if(['weapon','armor'].includes(item.kind)&&Number.isFinite(Number(r.safenchant)))add('強化安定值',Number(r.safenchant)<0?'無法強化':r.safenchant);
+  if(['weapon','armor'].includes(item.kind)&&Number.isFinite(Number(r.safenchant)))add('強化安定值',item.enchantNote?item.enchantNote:Number(r.safenchant)<0?'無法強化':r.safenchant);
   if(['weapon','armor'].includes(item.kind)){
    const allowed=item.allowed||[];
    const oilParasolCanEquip=item.kind==='armor'&&root.OwnedInventory?.slotFor(item);

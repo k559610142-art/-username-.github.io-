@@ -97,6 +97,17 @@ window.TdjSystems = (() => {
     // 寵物、金幣與藥劑一起存檔，任何一項失敗都會還原。
     return commitPetState({...state,pets},()=>OwnedInventory.applyChange(rows,{skipAutoSell:true}));
   }
+  // 寵物經驗卡：寵物須已收回，經驗與卡片同一筆存檔。
+  function usePetXpCard(id,key,count){
+    if(!playing()||!MonsterPetCollars.xpCards.has(key)||!Number.isSafeInteger(count)||count<1||!Summons.registeredPet(id)||
+      state.petActives.includes(id)||Summons.activePetIds().includes(id)||AccountCollections.reserved('pets',id))return false;
+    const target=state.pets[id]||{aptitude:50,xp:0};
+    if(count>MonsterPetCollars.xpCardLimit(target,key))return false;
+    const rows=MonsterPetCollars.takeItems(OwnedInventory.snapshot,[[key,count]]);
+    if(!rows)return false;
+    const xp=Math.min(MonsterPetCollars.maxXpOf(target),target.xp+MonsterPetCollars.xpCards.get(key).amount*count);
+    return commitPetState({...state,pets:{...state.pets,[id]:{...target,xp}}},()=>OwnedInventory.applyChange(rows,{skipAutoSell:true}));
+  }
   // 伺服器已扣除項圈寵物時，連同新背包一起寫回本機。
   function installPetRecords(records,apply){
     if(!playing())return false;
@@ -1350,7 +1361,7 @@ window.TdjSystems = (() => {
   }
   const get = () => (ensure(), state);
   return {
-    petProfile,creditPetTeam,updatePet,addPet,absorbPet,promotePet,installPetRecords,renamePet,releasePet,setPetActive,markPetDead,
+    petProfile,creditPetTeam,updatePet,addPet,absorbPet,promotePet,usePetXpCard,installPetRecords,renamePet,releasePet,setPetActive,markPetDead,
     get petIds(){return ensure()?Object.keys(state.pets).map(Number).filter(id=>!state.pets[id].absorbed):[];},
     get petActives(){return ensure()?state.petActives.slice():[];},
     useItem,

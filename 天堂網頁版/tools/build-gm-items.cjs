@@ -35,6 +35,7 @@ do $verify$
 begin
  if public.tm_gm_item_stackable('etcitem:39287') is not true
  or public.tm_gm_item_stackable('etcitem:990203') is not true
+ or public.tm_gm_item_stackable('etcitem:990911') is not true
  or public.tm_gm_item_stackable('armor:20001') is not false
  or public.tm_gm_item_stackable('weapon:1') is not false
  or public.tm_gm_item_stackable('etcitem:999999999') is not null then

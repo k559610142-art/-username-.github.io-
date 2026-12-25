@@ -197,6 +197,7 @@
   // 2026-11-17 使用者：人物狀態／裝備直接用天地劫天堂客戶端的介面圖（Sprite.idx 563c.img，257×336，狀態與裝備同一張）。
   //  12 個裝備格照原圖位置（左上角座標，格寬 33）；原圖沒有的脛甲、耳環、第 3～4 枚戒指放在圖下方一排。數值填進原圖的欄位。
   const SLOT={helm:[174,33],necklace:[138,55],tshirt:[110,95],armor:[147,95],cloak:[184,95],weapon:[77,133],belt:[160,131],[right]:[199,143],ring1:[80,167],glove:[115,153],ring2:[193,179],boots:[196,265]};
+  const TALISMAN={talisman:[129,212],talisman2:[161,212],talisman3:[193,212]}; // 三個護身符欄位在腰帶與名字之間，原圖沒有框，由 CSS 畫
   const sheet=el('div','qy-sheet'),lv=Number(window.activeCharacterLevel)||1,LOCK={ring3:76,ring4:81},X=v=>(v/257*100)+'%',Y=v=>(v/336*100)+'%';
   const put=(cls,text,x,y,w,h,key)=>{const t=el('span','qy-f '+cls,String(text??''));t.style.left=X(x);t.style.top=Y(y);t.style.width=X(w);t.style.height=Y(h);if(key)t.dataset.qyVital=key;sheet.append(t);return t};
   const x=expInfo(),circle={法師:[4,10],妖精:[8,6],王族:[10,2],騎士:[50,1],黑妖:[12,2]}[job],magicLv=circle?Math.min(circle[1],Math.floor(lv/circle[0])):0;
@@ -208,6 +209,7 @@
   [d.elements?.earth,d.elements?.water,d.elements?.fire,d.elements?.wind].forEach((v,i)=>put('',v||0,82,274+i*13,32,12));
   put('',d.dodge||0,154,300,45,12);
   for(const [k,[sx,sy]]of Object.entries(SLOT)){const b=buttons.get(k);if(!b)continue;b.classList.add('qy-sheet-slot');b.style.setProperty('--x',X(sx));b.style.setProperty('--y',Y(sy));sheet.append(b)}
+  for(const [k,[sx,sy]]of Object.entries(TALISMAN)){const b=buttons.get(k);if(!b)continue;b.classList.add('qy-sheet-slot','qy-talisman');b.style.setProperty('--x',X(sx));b.style.setProperty('--y',Y(sy));sheet.append(b)}
   box.append(sheet);
   const extra=el('div','qy-sheet-extra');for(const [k,l]of [['pants','脛甲'],['earring','耳環'],['ring3','戒指'],['ring4','戒指']]){const b=buttons.get(k);if(!b)continue;const cell=el('label','qy-extra-cell');cell.append(b,el('span','',l));if(LOCK[k]&&lv<LOCK[k]){b.classList.add('qy-locked');b.append(el('span','qy-slot-lock','Lv.'+LOCK[k]));b.title='Lv.'+LOCK[k]+' 開放';}extra.append(cell)}
   box.append(extra);return box}
@@ -292,6 +294,7 @@
  .qy-sheet .qy-f.wide,.qy-sheet .qy-f.name{justify-content:flex-start;padding-left:1.5cqw;box-sizing:border-box}
  .qy-sheet .qy-f.name{color:#ffe2a0}
  .qy-win .qy-sheet .equipment-slot.qy-sheet-slot{position:absolute!important;left:var(--x)!important;top:var(--y)!important;right:auto!important;bottom:auto!important;width:12.84%!important;height:9.82%!important;min-width:0!important;min-height:0!important;aspect-ratio:auto;padding:1px!important;margin:0!important;background:transparent!important;border:1px solid transparent!important;border-radius:0!important}
+ .qy-win .qy-sheet .equipment-slot.qy-talisman{width:11.67%!important;height:8.63%!important;background:#15161a99!important;border-color:#8b7a52!important}
  .qy-win .qy-sheet .equipment-slot.qy-sheet-slot:hover,.qy-win .qy-sheet .equipment-slot.qy-sheet-slot:focus-visible{border-color:#d7b464!important;box-shadow:0 0 6px #d7b46488}
  .qy-win .qy-sheet .equipment-slot .slot-symbol,.qy-win .qy-sheet-extra .equipment-slot .slot-symbol{display:none}
  .qy-win .qy-sheet .equipment-slot img{width:100%;height:100%;object-fit:contain;background:transparent!important}

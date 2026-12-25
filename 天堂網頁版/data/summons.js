@@ -677,6 +677,12 @@ const Summons=(()=>{
    return installShopPets(character,await window.TmCloud.promoteCloudPet(id,star,sources));
   });
  }
+ function useShopPetXpCard(id,key,count){
+  return shopOperation(async character=>{
+   if(character!==window.activeCharacterId||activePetIds().includes(id))return false;
+   return installShopPets(character,await window.TmCloud.useShopPetXpCard(id,key,count));
+  });
+ }
  function renameShopPet(id,name){
   return shopOperation(async character=>{
    if(character!==window.activeCharacterId)return false;
@@ -685,6 +691,6 @@ const Summons=(()=>{
  }
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
  return {capacity,managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
- get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,promoteCloudPet,renameShopPet,activePetIds,refreshPetGrowth,refreshBattlePets,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
+ get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,promoteCloudPet,useShopPetXpCard,renameShopPet,activePetIds,refreshPetGrowth,refreshBattlePets,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
  get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,growPets,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get hudMobs(){return owner===window.activeCharacterId?allies.map(a=>a.mob):[];},get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;

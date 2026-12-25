@@ -1,6 +1,6 @@
 // 古典框體與 3.63 物品／魔法資料。穿戴與使用僅接受角色實際持有的物品。
 const interfaceCatalog=window.INTERFACE_CATALOG,previewEquipment=new Map();
-const equipmentSlots=[['necklace','項鍊'],['helm','頭盔'],['earring','耳環'],['cloak','斗篷'],['armor','盔甲'],['tshirt','內衣'],['pants','脛甲'],['weapon','左手'],['belt','腰帶'],['shield','右手'],['glove','手套'],['ring1','戒指Ⅰ'],['ring2','戒指Ⅱ'],['ring3','戒指Ⅲ'],['boots','長靴'],['ring4','戒指Ⅳ'],['weapon2','第二把斧']];
+const equipmentSlots=[['necklace','項鍊'],['helm','頭盔'],['earring','耳環'],['cloak','斗篷'],['armor','盔甲'],['tshirt','內衣'],['pants','脛甲'],['weapon','左手'],['belt','腰帶'],['shield','右手'],['glove','手套'],['ring1','戒指Ⅰ'],['ring2','戒指Ⅱ'],['ring3','戒指Ⅲ'],['boots','長靴'],['ring4','戒指Ⅳ'],['weapon2','第二把斧'],['talisman','護身符Ⅰ'],['talisman2','護身符Ⅱ'],['talisman3','護身符Ⅲ']];
 let classicTab='bag',catalogPage=0,catalogQuery='',catalogKind='all',equipmentOwner='';
 const uiElement=(tag,className,text)=>{const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e};
 function itemKey(item){return item.kind+':'+item.id}
@@ -151,7 +151,8 @@ function showItemDetails(item,detail,entry,bringToFront=true,origin){
   const button=uiElement('button','classic-use','批量'+scrollTitle);
   button.type='button';button.onclick=()=>beginBagEnchant(entry,true);detail.append(button);
  }
- if(slotForItem(item)&&window.MonsterCardsUI)MonsterCardsUI.gearDetail(detail,entry);
+ if(/^talisman/.test(item.type)); // 護身符沒有鑲嵌孔
+ else if(slotForItem(item)&&window.MonsterCardsUI)MonsterCardsUI.gearDetail(detail,entry);
  else if(slotForItem(item))detail.append(uiElement('p','classic-weapon-soul','鑲嵌孔：'+(entry.socketCount||0)+'/3 洞　'+'◯ '.repeat(entry.socketCount||0)));
  if(entry.awakening)detail.append(uiElement('p','classic-weapon-soul','覺醒：'+Awakening.describe(entry)));
  if(entry.weaponBlessing)detail.append(uiElement('p','classic-weapon-blessing',entry.weaponBlessing==='blessed'?'賦予祝福：'+WeaponBlessing.bonusText(item)+'（不能重複祝福）':'毀損：無法裝備或使用。'));

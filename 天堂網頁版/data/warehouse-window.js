@@ -7,7 +7,7 @@ window.WarehouseWindow = (() => {
     blunt:'鈍器',staff:'魔杖',spear:'長矛',chainsword:'鎖鏈劍',kiringku:'奇古獸',
     helm:'頭盔',armor:'盔甲',tshirt:'內衣',T:'內衣',cloak:'斗篷',glove:'手套',
     boots:'長靴',shield:'盾牌',guarder:'臂甲',ring:'戒指',ring2:'戒指',
-    necklace:'項鍊',amulet:'項鍊',earring:'耳環',belt:'腰帶',
+    necklace:'項鍊',amulet:'項鍊',earring:'耳環',belt:'腰帶',talisman:'護身符',talisman2:'護身符',talisman3:'護身符',
     food:'食物',potion:'藥水',arrow:'箭矢',scroll:'卷軸',gem:'寶石',material:'材料',other:'其他'
   };
   const element = (tag, className, text) => uiElement(tag,className,text);

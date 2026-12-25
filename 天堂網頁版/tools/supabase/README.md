@@ -40,6 +40,10 @@
 
 在 [tianmo-shop-pets.sql](tianmo-shop-pets.sql) 及 [tianmo-offline-hunt.sql](tianmo-offline-hunt.sql) 之後執行 [tianmo-pet-promotion.sql](tianmo-pet-promotion.sql)。它新增星級與名字欄位、調整各星級的經驗上限，並提供 `tm_promote_shop_pet` 和 `tm_rename_shop_pet`。前者的主寵與材料可混用商城寵物和項圈寵物。既有寵物保留等級、經驗與資質，預設 0 星、原名。可重複執行。之後若重跑前兩個檔案，需再執行一次本檔。
 
+護身符欄位：在 [tianmo-account-trade-safety.sql](tianmo-account-trade-safety.sql) 之後執行 [tianmo-talisman-slots.sql](tianmo-talisman-slots.sql)，讓穿戴護身符的角色可以登錄傭兵，成功回報 `TM_TALISMAN_SLOTS_V1`，可重複執行。
+
+寵物經驗卡：在 [tianmo-pet-promotion.sql](tianmo-pet-promotion.sql) 之後執行 [tianmo-pet-xp-card.sql](tianmo-pet-xp-card.sql)，提供商城寵物使用的 `tm_use_pet_xp_card`，成功回報 `TM_PET_XP_CARD_V1`。GM 要發送經驗卡，另需重跑 [tianmo-gm-items.sql](tianmo-gm-items.sql)。
+
 ### 鑽石百貨的伺服器結算
 
 測試資料庫先具備第一階段名冊，再依序執行 [tianmo-phase2.sql](tianmo-phase2.sql) 和 [tianmo-phase2-pools.sql](tianmo-phase2-pools.sql)。後者使用現在遊戲的三個獎池。變更獎池時，需一併更新前端與這份種子資料。

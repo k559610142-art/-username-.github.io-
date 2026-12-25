@@ -5,12 +5,12 @@ function start(){
  const node=()=>({dataset:{},append(){},replaceChildren(){},setAttribute(){},addEventListener(){},showModal(){},close(){},remove(){},style:{},hidden:false,firstChild:{}});
  const npc={name:'測試怪',gfx:1,hp:100,mp:0,walk:600,attack:1000,exp:9,skills:[]};
  const g={document:{createElement:node,querySelector:node,addEventListener(){},hidden:false},performance:{now:()=>clock},movementTime:()=>clock,setInterval:f=>{tick=f;},setTimeout,sceneStarted:true,
-  worldX:33500,worldY:32738,hp:50,maxHp:100,islandMonsterTemplates:{7:npc},islandMonsterFrames:{1:{}},CharacterActions:{dead:false,revive(){this.dead=false;return true;}},CombatSound:{monsterAttack(){}},IslandCombat:{clearShot:()=>true},IslandNpcAi:{updateRevive(){}},
+  INTERFACE_CATALOG:{items:[]},worldX:33500,worldY:32738,hp:50,maxHp:100,islandMonsterTemplates:{7:npc},islandMonsterFrames:{1:{}},CharacterActions:{dead:false,revive(){this.dead=false;return true;}},CombatSound:{monsterAttack(){}},IslandCombat:{clearShot:()=>true},IslandNpcAi:{updateRevive(){}},
   IslandMonsters:{addArena:(spawn,x,y)=>({spawn,x,y,hp:spawn.npc.hp,heading:4,step:null}),removeAlly(){},killArena:m=>{m.hp=0;killed.push(m.spawn.arena.no);},playEffect(){}},
   PlayerProgression:{roll:()=>({experience:9,loot:['道具']}),award:m=>awards.push(m.reward)},Colosseum:{battle:{id:'m',seat:0,character:'a'},quit(){},refresh(){}},
   row:[101,7,1000,1000,33505,32730,4,0,null,null],phase:'fight',stage:1,fail:false,
   TmCloud:{arenaSync:async d=>{sentLog.push(structuredClone(d));if(g.fail)throw Error('網路');return structuredClone({n:d.n,rev:5,stage:g.stage,phase:g.phase,left:9000,seat:0,best:0,mobs:[g.row],players:[{seat:0,name:'A',me:true,damage:0}]});}}};
- g.window=g;vm.createContext(g);vm.runInContext(read('arena-battle.js'),g);
+ g.window=g;vm.createContext(g);vm.runInContext('Math.random=()=>roll',Object.assign(g,{roll:.5}));vm.runInContext(read('arena-battle.js'),g);
  return {g,sentLog,killed,awards,run:async(ms=400,n=1)=>{for(let i=0;i<n;i++){clock+=ms;tick();await new Promise(r=>setTimeout(r));}}};
 }
 test('傷害送後台；失敗用同一序號重送；死亡與經驗只看後台',async()=>{
@@ -20,6 +20,22 @@ test('傷害送後台；失敗用同一序號重送；死亡與經驗只看後�
  g.ArenaBattle.hit(mob,5);g.fail=false;await s.run(1100);const again=s.sentLog.at(-1);assert.equal(again.n,first.n);assert.deepEqual(again.h,first.h);
  await s.run();assert.ok(s.sentLog.at(-1).n>first.n);assert.deepEqual(s.sentLog.at(-1).h,[[101,5]]);assert.equal(s.killed.length,0);
  g.row=[101,7,0,1000,33505,32730,4,0,null,null];await s.run();assert.deepEqual(s.killed,[101]);assert.equal(s.awards.length,1);assert.equal(s.awards[0].experience,9);assert.equal(s.awards[0].loot.length,0);
+});
+test('無限大戰掉落表：小怪看機率、BOSS 必得四種，倒下與世界 BOSS 沒有，背包滿仍給經驗',async()=>{
+ const kill=async({no=101,roll=.5,down=false,world=false,full=null}={})=>{
+  const s=start(),{g}=s,sync=g.TmCloud.arenaSync,got=[];g.roll=roll;g.row=[no,7,1000,1000,33505,32730,4,0,null,null];g.stage=Math.floor(no/100);g.OwnedInventory={items:(full||[]).map(key=>({key}))};
+  if(world){g.Colosseum.battle.world=true;g.IslandMonsters.preload=()=>{};g.TmCloud.worldSync=async(...a)=>({...await sync(...a),world:true,power:1});}
+  g.PlayerProgression.award=m=>{if(full&&m.reward.loot.some(r=>!full.includes(r.key)))return false;got.push([m.reward.experience,...m.reward.loot.map(r=>r.key.slice(8)+'x'+r.count)].join());return true;};
+  await s.run();assert.equal(g.ArenaBattle.mobs.length,1);g.CharacterActions.dead=down;g.row=[no,7,0,1000,33505,32730,4,0,null,null];await s.run(400,2);assert.deepEqual(s.killed,[no]);return got;
+ };
+ assert.deepEqual(await kill(),['9']);assert.deepEqual(await kill({roll:.03}),['9,39287x1']);assert.deepEqual(await kill({roll:.02}),['9,990911x1,39287x1,60219x1']);
+ assert.deepEqual(await kill({no:540,roll:.001}),['9,990911x1,990912x1,39287x1,60219x1,40074x1,40087x1']);
+ for(const no of [401,801,2401])assert.deepEqual(await kill({no}),['9,990913x1,40308x150000,39287x30,60219x4']);
+ assert.deepEqual(await kill({no:401,roll:.001}),['9,990913x1,40308x100100,39287x20,60219x3,40074x1,40087x1,990203x1,990105x1']);
+ assert.deepEqual(await kill({no:401,roll:.9999}),['9,990913x1,40308x199990,39287x40,60219x5']);
+ assert.deepEqual(await kill({no:401,down:true}),[]);assert.deepEqual(await kill({no:401,full:[]}),['9']);
+ assert.deepEqual(await kill({no:401,full:['etcitem:40308','etcitem:39287']}),['9,40308x150000,39287x30']);
+ assert.deepEqual(await kill({no:1,roll:0,world:true}),['9']);
 });
 test('自己負責的怪物跑 AI 並回報；別人負責的只跟隨位置',async()=>{
  const s=start(),{g}=s;await s.run();const mob=g.ArenaBattle.mobs[0];let thinks=0;

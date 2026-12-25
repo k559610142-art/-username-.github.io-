@@ -131,6 +131,58 @@ window.PetCollection=(()=>{
   const timer=setInterval(()=>{if(owner!==window.activeCharacterId||window.gameFlowState!=='playing')box.close();},500);
   box.addEventListener('close',()=>{clearInterval(timer);box.remove();},{once:true});
  }
+ // 經驗卡視窗：選種類與張數，寵物須已收回。
+ function openXpCards({pet,label,current,use}){
+  const M=MonsterPetCollars,owner=window.activeCharacterId;
+  const box=el('dialog','diamond-commerce daily-check-in');
+  box.setAttribute('aria-label','使用寵物經驗卡');
+  const heading=el('div','dc-heading'),close=el('button','dc-close','✕');
+  close.type='button';close.setAttribute('aria-label','關閉寵物經驗卡');close.onclick=()=>box.close();
+  heading.append(el('strong','','寵物經驗卡'),close);
+  const body=el('div','dc-body'),status=el('p',''),notice=el('p','dc-notice'),list=el('div','pet-materials');
+  notice.setAttribute('role','status');notice.hidden=true;
+  const say=text=>{notice.textContent=text;notice.hidden=false;};
+  let busy=false;
+  const rows=[...M.xpCards.values()].map(card=>{
+   const row=el('div','pet-xp-card'),image=el('img'),count=el('input'),all=el('button','dc-button','最多'),go=el('button','dc-button','使用');
+   const held=el('span','');
+   image.src=card.icon;image.alt='';
+   count.type='number';count.min='1';count.step='1';count.value='1';count.inputMode='numeric';count.setAttribute('aria-label',card.name+' 使用張數');
+   all.type=go.type='button';all.setAttribute('aria-label',card.name+' 最多張數');go.setAttribute('aria-label','使用 '+card.name);
+   const limit=()=>{const profile=current();return profile?Math.min(M.held(OwnedInventory.snapshot,card.key),M.xpCardLimit(profile,card.key)):0;};
+   all.onclick=()=>{count.value=String(Math.max(1,limit()));};
+   go.onclick=async()=>{
+    const n=Number(count.value),max=limit(),before=current();
+    if(busy||owner!==window.activeCharacterId||!before)return;
+    if(!Number.isSafeInteger(n)||n<1||n>max){say('張數請輸入 1～'+max+'。');return;}
+    const gain=Math.min(card.amount*n,M.maxXpOf(before)-before.xp),level=M.calculateStats(pet,before,pet.npcId).level;
+    if(!confirm('對「'+label(pet)+'」使用 '+card.name+' '+n+' 張？\n獲得經驗 '+gain.toLocaleString()+(gain<card.amount*n?'（已達等級上限，多出的 '+(card.amount*n-gain)+' 經驗不會保留）':'')+'。'))return;
+    busy=true;update();
+    try{
+     if(!await use(card.key,n))throw Error('未能使用，請確認寵物已收回且背包可存檔。');
+     const after=M.calculateStats(pet,current(),pet.npcId).level;
+     say('經驗 +'+gain.toLocaleString()+(after>level?'，升到 Lv.'+after+'！':'。'));count.value='1';
+    }catch(error){say(error.message||'未能使用。');}
+    finally{busy=false;update();}
+   };
+   row.append(image,held,count,all,go);list.append(row);
+   return ()=>{
+    const max=limit();
+    held.textContent=card.name+'　持有 '+M.held(OwnedInventory.snapshot,card.key).toLocaleString();
+    count.max=String(Math.max(1,max));count.disabled=all.disabled=go.disabled=busy||!max;
+   };
+  });
+  function update(){
+   const profile=current();
+   if(!profile){box.close();return;}
+   const stats=M.calculateStats(pet,profile,pet.npcId);
+   status.textContent='Lv.'+stats.level+'　'+(stats.required?'經驗 '+stats.progress.toLocaleString()+'／'+stats.required.toLocaleString():'已達目前星級的最高等級');
+   for(const refreshRow of rows)refreshRow();
+  }
+  body.append(el('h3','',label(pet)),status,list,notice);box.append(heading,body);game.append(box);update();box.showModal();
+  const timer=setInterval(()=>{if(owner!==window.activeCharacterId||window.gameFlowState!=='playing')box.close();},500);
+  box.addEventListener('close',()=>{clearInterval(timer);box.remove();},{once:true});
+ }
  let typeFilter='';
  function open(){
   if(window.gameFlowState!=='playing'||panel?.open)return;
@@ -294,7 +346,19 @@ window.PetCollection=(()=>{
        throw error;
       }finally{busy=false;if(box.open)render();}
      }});
-    card.append(deploy,action,promote,rename);
+    const feed=el('button','dc-button'),out=active(pet.npcId)||pet.shop&&!!pet.profile.characterId;
+    feed.type='button';feed.textContent=!stats.required?'已滿級':out?'收回後可用經驗卡':'使用經驗卡';
+    feed.disabled=busy||!stats.required||out||!!reserved(pet);
+    feed.setAttribute('aria-label',label(pet)+' '+feed.textContent);
+    feed.onclick=()=>openXpCards({pet,label,
+     current:()=>pet.shop?Summons.shopPets.find(row=>row.id===pet.npcId):Summons.registeredPet(pet.npcId)?TdjSystems.petProfile(pet.npcId)||{aptitude:50,xp:0}:null,
+     use:async(key,count)=>{
+      busy=true;render();
+      try{return pet.shop?await Summons.useShopPetXpCard(pet.npcId,key,count):TdjSystems.usePetXpCard(pet.npcId,key,count);}
+      catch(error){if(pet.shop)await load();throw error;} // 回應中斷時重讀雲端結果
+      finally{busy=false;if(box.open)render();}
+     }});
+    card.append(deploy,action,feed,promote,rename);
     if(pet.shop&&pet.profile.characterId===window.activeCharacterId&&!active(pet.npcId)){
      const recall=el('button','dc-button','解除雲端出戰');
      recall.type='button';recall.disabled=busy;

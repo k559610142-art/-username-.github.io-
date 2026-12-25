@@ -33,10 +33,35 @@ window.ArenaBattle=(()=>{
   mob.art??=[...new Set((mob.spawn.npc.skills||[]).flatMap(k=>Object.values(NPC_EFFECT_DATA[k.gfx||k.spell?.gfx]?.directions||{}).flat().map(f=>f[0])).filter(Boolean))];
   IslandMonsters.preload(mob.art);
  }
+ // 無限大戰掉落表（使用者 2026-12-25）：[道具,機率,最少,最多]。站著的玩家各抽各的；每 4 關的第 4 關是 BOSS。世界 BOSS 不掉
+ const DROPS=[
+  ['etcitem:990911',.03,1,1],['etcitem:990912',.01,1,1], // 寵物經驗卡 +100、+200
+  ['etcitem:39287',.05,1,3],['etcitem:60219',.03,1,1], // 武魂結晶、魔法娃娃成長藥劑
+  ['etcitem:40074',.005,1,1],['etcitem:40087',.003,1,1] // 對盔甲、武器施法的卷軸
+ ],BOSS_DROPS=[
+  ['etcitem:990913',1,1,1],['etcitem:40308',1,100000,200000], // 寵物經驗卡 +500、金幣
+  ['etcitem:39287',1,20,40],['etcitem:60219',1,3,5],
+  ['etcitem:40074',.3,1,1],['etcitem:40087',.2,1,1],
+  ['etcitem:990203',.03,1,1],['etcitem:990105',.01,1,1] // 喚醒石、鑽石抽獎卷
+ ];
+ function arenaLoot(mob){
+  if(state.world)return [];
+  return (Math.floor(mob.spawn.arena.no/100)%4===0?BOSS_DROPS:DROPS).filter(([,rate])=>Math.random()<rate).map(([key,,min,max])=>
+   ({key,count:min+Math.floor(Math.random()*(max-min+1)),name:INTERFACE_CATALOG.items.find(i=>i.kind+':'+i.id===key)?.name||key}));
+ }
+ // 背包滿時先只收背包裡已有的堆疊道具，再不行就只給經驗
+ function award(mob){
+  const all=mob.reward.loot;if(PlayerProgression.award(mob)||!all.length)return;
+  const owned=new Set(OwnedInventory.items.map(e=>e.key));
+  for(const loot of [all.filter(row=>owned.has(row.key)),[]]){
+   mob.reward.loot=loot;if(!PlayerProgression.award(mob))continue;
+   say('背包空間不足，未能獲得 '+all.filter(row=>!loot.includes(row)).map(row=>row.name).join('、')+'。');return;
+  }
+ }
  function die(mob,rewarded){
   if(!mob.hp)return;
-  if(rewarded&&!CharacterActions.dead){ // 每位站著的玩家都得到經驗；場內不掉落道具
-   mob.reward??={...PlayerProgression.roll(mob),loot:[]};PlayerProgression.award(mob);
+  if(rewarded&&!CharacterActions.dead){ // 每位站著的玩家都得到經驗與無限大戰掉落；不掉落怪物原本的道具
+   mob.reward??={...PlayerProgression.roll(mob),loot:arenaLoot(mob)};award(mob);
   }
   window.Summons?.killed(mob);IslandMonsters.killArena(mob);
  }

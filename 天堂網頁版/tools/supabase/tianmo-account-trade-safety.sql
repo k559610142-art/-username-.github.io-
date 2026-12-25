@@ -77,7 +77,7 @@ begin
   if p_inventory and slot_name is null then continue; end if;
   item_key:=item->>'key';
   if slot_name is null or slot_name not in ('weapon','weapon2','helm','armor','tshirt','pants','cloak',
-    'glove','boots','shield','necklace','belt','earring','ring1','ring2','ring3','ring4')
+    'glove','boots','shield','talisman','talisman2','talisman3','necklace','belt','earring','ring1','ring2','ring3','ring4')
     or slot_name=any(slots) or coalesce(item_key,'') !~ '^(weapon|armor):[0-9]+$'
     or (item_key like 'weapon:%')<>(slot_name in ('weapon','weapon2'))
     or (p_inventory and item->'count' is distinct from '1'::jsonb)

@@ -647,6 +647,25 @@ NPC 穿衣服（2026-11-13）：
 - data/assist-system.js：state.summonGreen（預設關閉，與 petGreen 各自獨立），careForPets 對同地圖的 Summons.healingSummons 呼叫 drinkPet(40013)，每隻依商店單價扣金幣，寫入 mob.petHasteUntil。
 - 加速沿用 ClassBuffs.allyHasted（移動與普攻間隔 ×0.755）。測試：tools/pet-care.test.cjs。
 
+【2026-12-25 聖誕活動（v20261225j）】
+- data/christmas-event.js（window.ChristmasEvent，載在 colosseum.js 後）：活動時間 start／end、掉落率 chance、各級消耗與能力 levels 都在檔案開頭。
+- 麋鹿之心 etcitem:350101：2026-12-25 到 2027-01-10（台灣時間），歐瑞（地圖 4 的 [33856,32192,33920,32738]、[33920,32128,34303,32738]）與水晶洞穴 72～74，5%、1 個、不受倍率影響。由 db-game-rules.js extraDrops 呼叫 drops()，本區掉寶與隨身傳送會自動顯示。離線掛機在水晶洞穴會掉；大陸沒有擊殺座標，不會掉。
+- 聖誕精靈：npcId／gfx 990920，歐瑞村 34058,32274。native-npc-dialogs.js open() 轉到 ChristmasEvent.open()。
+- 耶誕鈴鐺 armor:21230 強化 +1～+9，消耗 10／20／30／50／80／120／180／260／350（共 1,100），必定成功；活動結束後仍可強化。能力由 owned-inventory.js presented() 投影（present()），存檔只記 enchant；AC 每級 −1 是原本的防具規則。卷軸仍不能強化鈴鐺。
+- 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。
+- 測試：tools/christmas-event.test.cjs。
+
+【2026-12-25 護身符欄位（v20261225j）】
+- 欄位 talisman／talisman2／talisman3，名稱等於道具類型，各放一個（與 tianmo-collection-guard.sql 的 slot 相同，不可改名）。畫面位置在 character-bag-panels.js 的 TALISMAN，欄位清單在 owned-inventory.js 的 slots 與 classic-panels.js 的 equipmentSlots（新欄位只能加在最後，前面的順序被當索引用）。
+- 目前只有 armor:21230 耶誕鈴鐺（talisman3，第三格）可以穿戴；要開放其他護身符時加進 owned-inventory.js 的 wearableTalismans。護身符不能強化、沒有鑲嵌孔、不受變身限制。
+- 後台：tools/supabase/tianmo-talisman-slots.sql 讓戴護身符的角色可以登錄傭兵（回報 TM_TALISMAN_SLOTS_V1），重跑 tianmo-account-trade-safety.sql 舊版後要再執行。測試：tools/talisman-slots.test.cjs。
+
+【2026-12-25 寵物經驗卡（v20261225j）】
+- 道具：etcitem:990911（+100）、990912（+200）、990913（+500）。可堆疊、不能在交易所上架，圖示為 data/monster-pet-collars.js 內的 SVG。定義在 MonsterPetCollars.xpCards，張數上限 xpCardLimit，扣道具 takeItems（晉級的 payPromotion 也用它）。
+- 使用：寵物欄（data/pet-collection.js 的 openXpCards）選種類與張數。寵物須先收回；出戰中、其他角色使用中、已滿級都不能用。最後一張超過目前星級上限的經驗不保留，確認視窗會提示。在背包點卡片會提示並開啟寵物欄（owned-inventory.js useItem）。
+- 項圈寵物：TdjSystems.usePetXpCard，經驗與扣卡同一筆存檔。商城寵物：Summons.useShopPetXpCard → TmCloud.useShopPetXpCard → tm_use_pet_xp_card（tools/supabase/tianmo-pet-xp-card.sql，須在 tianmo-pet-promotion.sql 之後執行，回報 TM_PET_XP_CARD_V1）。數值兩邊要一致。
+- GM 發送：道具由 tools/build-gm-items.cjs 產生白名單，須重跑 tianmo-gm-items.sql（GM_ITEMS_10188_OK）。玩家來源：無限大戰掉落。測試：tools/pet-promotion.test.cjs。
+
 【2026-12-25 寵物欄排序（v20261225g）】
 - data/pet-collection.js 的 render：已召喚的寵物排最前面，其次是已勾選出戰但未召喚（含冷卻中）的寵物，其餘維持原順序。召喚、收回與勾選後會重新排序。
 
@@ -716,7 +735,7 @@ NPC 穿衣服（2026-11-13）：
 - 關卡：每 4 關一輪，前 3 關各 40 隻，第 4 關 BOSS，沒有時間限制也沒有最後一關（v20261225g），順序巴列斯、巨蟻女皇、巴風特、惡魔、不死鳥、巴拉卡斯。每關都變強：一般怪血量 ×1.3^((關卡-1)/4)（每關約 +6.8%）；BOSS 每次出現血量 ×1.15；攻擊倍率 1＋0.0375×(關卡-1)，沒有上限。數值在 tm_arena_spawn，攻擊倍率在 arena-battle.js 的 create。
 - 每日次數：每個帳號每天一次，台灣時間 0 點重置，記在 tm_arena_days（每帳號一列）。第 1 關開打時 tm_arena_sync 為場上的人各記一次，晚到的人到場時記；重連不重複記。tm_arena 的 create／join／queue 檢查（TM_ARENA_DAILY），狀態的 daily 供視窗顯示。
 - 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家（1 HP）。全員倒下（斷線 30 秒視同倒下）才結束並一起結算，15 秒後離場；先倒下的人可留在場內等。戰鬥中 tm_arena_matches.until_at 是該關開始時間，同步回傳 spent（已打毫秒）；後台仍是舊版 SQL 時沒有 spent，畫面照舊倒數。改完要重跑 tianmo-arena.sql（目前回報 TM_ARENA_V6）。
-- 獎勵：站著的玩家得到怪物原本的經驗，不掉落道具、卡片；場內倒下不扣經驗；不計入離線掛機紀錄。沒有報名費與過關獎勵。
+- 獎勵：站著的玩家得到怪物原本的經驗，不掉落怪物原本的道具、卡片；無限大戰專屬掉落（v20261225j，arena-battle.js 的 DROPS／BOSS_DROPS／arenaLoot，每人在自己的瀏覽器各抽各的，不需後台）：小怪為寵物經驗卡 +100 3%、+200 1%、武魂結晶 5%×1～3、魔法娃娃成長藥劑 3%、盔甲卷軸 0.5%、武器卷軸 0.3%；BOSS 必得經驗卡 +500、金幣 10 萬～20 萬、武魂結晶 20～40、成長藥劑 3～5，另盔甲卷軸 30%、武器卷軸 20%、喚醒石 3%、鑽石抽獎卷 1%。改數值時 colosseum.js 的規則文字要一起改。背包滿時先收已有的堆疊道具，再不行只給經驗並提示，世界 BOSS 不掉；場內倒下不扣經驗；不計入離線掛機紀錄。沒有報名費與過關獎勵。
 - 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。對方連續回報攻擊／施法時動作會循環播放，1.5 秒沒有新資料就停（v20261225f）。NearbyPlayers.arena(玩家, faint)：世界 BOSS 傳 faint＝true，其他玩家名字改 10px、透明度 .55；無限大戰與一般地圖不變。
 - 原版資料：spawnlist_ub（table-151，ub_id 1 為奇岩）、ub_settings（table-181）、ub_supplies（table-182）。
 - 測試：tools/arena-battle.test.cjs、tools/arena-sql.test.cjs。

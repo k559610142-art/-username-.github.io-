@@ -16,7 +16,7 @@ function session({pets={},inventory=[]}={}){
  ctx.window=ctx;vm.createContext(ctx);
  for(const file of ['monster-pet-collars','account-collections','pet-skills','summons'])vm.runInContext(read(file),ctx);
  const tdj=read('tdj-systems');
- vm.runInContext(tdj.slice(0,tdj.indexOf('  const pick = list'))+'return {promotePet,installPetRecords,renamePet,petProfile,absorbPet,setPetActive,updatePet};})();',ctx);
+ vm.runInContext(tdj.slice(0,tdj.indexOf('  const pick = list'))+'return {promotePet,usePetXpCard,installPetRecords,renamePet,petProfile,absorbPet,setPetActive,updatePet};})();',ctx);
  ctx.AccountCollections.reconcile(roles,'t');
  ctx.store=store;
  return ctx;
@@ -261,4 +261,47 @@ test('補助型四技能：回春、守護、庇佑、涅槃，共用冷卻且�
   q.ctx.t=300999;q.hit(5000);assert.equal(q.ctx.hp,0);assert.equal(q.ctx.characterDead,true);assert.equal(q.ctx.deaths,1);}
  {const q=make(6);q.at(1000,false);q.pets[0].petState.mp=49;q.hit(5000);assert.equal(q.ctx.hp,0);}
  {const q=make(6);q.at(1000,false);q.pets[0].hp=0;q.hit(5000);assert.equal(q.ctx.hp,0);}
+});
+test('寵物經驗卡：收回才可用，依張數加經驗並扣卡，滿級、超量、存檔失敗都不消耗',()=>{
+ const K=[911,912,913].map(n=>'etcitem:990'+n),[main,other]=ids;
+ const cards=()=>[{uid:'a',key:K[0],count:3},{uid:'b',key:K[1],count:5},{uid:'c',key:K[2],count:200},{uid:'d',key:K[2],count:200}];
+ const ctx=session({pets:{[main]:{aptitude:80,xp:0,name:'甲'},[other]:{aptitude:80,xp:12250}},inventory:cards()}),T=ctx.TdjSystems,M=ctx.MonsterPetCollars;
+ assert.deepEqual([...M.xpCards.values()].map(card=>card.amount),[100,200,500]);
+ assert.ok(K.every(key=>ctx.ITEM_USE_RULES.definitions[key].stackable));
+ const keep=()=>assert.deepEqual([plain(ctx.rows),T.petProfile(main).xp],[cards(),0]);
+ for(const [id,key,count] of [[main,K[0],4],[main,K[0],0],[main,K[0],1.5],[main,'etcitem:40308',1],[main,K[2],26],[other,K[0],1]]){assert.equal(T.usePetXpCard(id,key,count),false);keep();}
+ assert.ok(T.setPetActive(main,true)!==false);assert.equal(T.usePetXpCard(main,K[0],1),false);keep();T.setPetActive(main,false);
+ ctx.saved=false;assert.equal(T.usePetXpCard(main,K[0],1),false);keep();ctx.saved=true;
+ assert.ok(T.usePetXpCard(main,K[0],2));assert.ok(T.usePetXpCard(main,K[1],5));
+ assert.deepEqual(plain(T.petProfile(main)),{aptitude:80,xp:1200,name:'甲'});assert.deepEqual(plain(ctx.rows).map(r=>[r.uid,r.count]),[['a',1],['c',200],['d',200]]);
+ assert.equal(M.xpCardLimit(T.petProfile(main),K[2]),23);assert.ok(T.usePetXpCard(main,K[2],23));
+ assert.equal(T.petProfile(main).xp,12250);assert.equal(T.usePetXpCard(main,K[0],1),false);
+});
+test('寵物經驗卡 SQL：扣卡加經驗、需收回、滿級與越權拒絕、重送不重扣',async()=>{
+ const {PGlite}=require('@electric-sql/pglite'),db=new PGlite(),me='00000000-0000-0000-0000-000000000001',other='00000000-0000-0000-0000-000000000002';
+ const use=(pet,item,count,revision)=>db.query('select tm_use_pet_xp_card($1,$2,$3,$4,$5) r',['hero',pet,'etcitem:'+item,count,revision]).then(x=>x.rows[0].r);
+ try{
+  await db.exec(`create schema auth;create role anon;create role authenticated;
+  create function auth.uid() returns uuid language sql as $$select '${me}'::uuid$$;
+  create table auth.users(id uuid primary key,email_confirmed_at timestamptz);insert into auth.users values('${me}',now()),('${other}',now());
+  create table tm_player_rosters(user_id uuid,characters jsonb);insert into tm_player_rosters values('${me}','[{"id":"hero"},{"id":"alt"}]');
+  create table tm_beta_account_assets(user_id uuid,snapshot jsonb,revision bigint,updated_at timestamptz);`);
+  await db.exec(sql('tianmo-shop-pets'));
+  await assert.rejects(db.exec(sql('tianmo-pet-xp-card')),/tianmo-pet-promotion/);await db.exec('rollback');
+  await db.exec(sql('tianmo-pet-promotion'));await db.exec(sql('tianmo-pet-xp-card'));await db.exec(sql('tianmo-pet-xp-card'));
+  await db.exec(`insert into tm_shop_pets(user_id,pet_id,aptitude,xp,star) values('${me}',980801,80,0,0),('${me}',1000001,80,87000,3),('${other}',2000001,80,0,0)`);
+  const rows=[{uid:'a',key:'etcitem:990911',count:3},{uid:'w',key:'weapon:1',count:1,slot:'weapon'},{uid:'b',key:'etcitem:990913',count:1},{uid:'c',key:'etcitem:990913',count:9}];
+  await db.query(`insert into tm_beta_account_assets values('${me}',$1,1,now())`,[JSON.stringify({characters:{hero:{inventory:rows}}})]);
+  await assert.rejects(use(2000001,990911,1,1),/TM_PET_NOT_OWNED/);await assert.rejects(use(980801,990911,4,1),/TM_PET_CARD/);
+  await assert.rejects(use(980801,40308,1,1),/TM_FORMAT/);await assert.rejects(use(980801,990911,-1,1),/TM_FORMAT/);await assert.rejects(use(1000001,990913,2,1),/TM_PET_MAX/);
+  for(const who of ['hero','alt']){await db.query('update tm_shop_pets set character_id=$1 where pet_id=980801',[who]);await assert.rejects(use(980801,990911,1,1),/TM_PET_BUSY/);}
+  await db.exec('update tm_shop_pets set character_id=null');
+  const done=await use(980801,990913,2,1);
+  assert.deepEqual(done.inventory,[rows[0],rows[1],{...rows[3],count:8}]);assert.equal(done.assetsRevision,2);assert.equal(done.pets.find(p=>p.id===980801).xp,1000);
+  await assert.rejects(use(980801,990913,2,1),/TM_PET_SYNC/);
+  assert.equal((await use(1000001,990913,1,2)).pets.find(p=>p.id===1000001).xp,87250);await assert.rejects(use(1000001,990911,1,3),/TM_PET_MAX/);
+ }finally{await db.close()}
+});
+test('經驗卡數值前後台一致',()=>{
+ for(const card of session().MonsterPetCollars.xpCards.values())assert.ok(sql('tianmo-pet-xp-card').includes("when '"+card.key+"' then "+card.amount));
 });

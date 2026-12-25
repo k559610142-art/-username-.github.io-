@@ -1233,6 +1233,16 @@ const TmCloud=(()=>{
    return result.pets;
   }catch(error){throw petUpgradeError(error);}
  }
+ async function useShopPetXpCard(id,key,count){
+  try{
+   const result=await applyCloudBagReward(({p_character_id,p_assets_revision})=>rpc('tm_use_pet_xp_card',{
+    p_character_id,p_pet_id:id,p_item:key,p_count:count,p_assets_revision}));
+   return result.pets;
+  }catch(error){
+   const text={TM_PET_BUSY:'請先收回寵物，再使用經驗卡。',TM_PET_MAX:'寵物已滿級，或使用張數超過升滿所需。',TM_PET_CARD:'寵物經驗卡數量不足。'}[error.message];
+   throw text?Error(text):error.code==='PGRST202'?Error('商城寵物的經驗卡功能尚未在雲端開放。'):petUpgradeError(error);
+  }
+ }
  async function renameShopPet(character,id,name){
   if(!user||offlineOnly||character!==window.activeCharacterId)throw Error('請登入雲端角色。');
   try{return await rpc('tm_rename_shop_pet',{p_character_id:character,p_pet_id:id,p_name:name});}
@@ -1383,7 +1393,7 @@ const TmCloud=(()=>{
   },
   get gmMailClaiming(){return gmMailClaimOwner!==null&&gmMailClaimOwner===window.activeCharacterId;},
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
-  absorbShopPet,promoteCloudPet,renameShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
+  absorbShopPet,promoteCloudPet,useShopPetXpCard,renameShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
   monsterCards,collectEquipment,getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

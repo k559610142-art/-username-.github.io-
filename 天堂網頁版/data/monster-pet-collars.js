@@ -37,9 +37,11 @@ const MonsterPetCollars=(()=>{
  const maxXpOf=record=>levelXp[starCaps[starOf(record)]];
  const goldKey='etcitem:40308',potionKey='etcitem:60219';
  const held=(rows,key)=>rows.reduce((sum,row)=>sum+(row.key===key&&!row.slot?row.count:0),0);
- function payPromotion(rows,rule){
+ const payPromotion=(rows,rule)=>takeItems(rows,[[goldKey,rule.gold],[potionKey,rule.potions]]);
+ // 扣除背包道具，數量不足時回傳 null。
+ function takeItems(rows,costs){
   const next=rows.map(row=>({...row}));
-  for(let [key,left] of [[goldKey,rule.gold],[potionKey,rule.potions]]){
+  for(let [key,left] of costs){
    for(const row of next){
     if(!left)break;
     if(row.key!==key||row.slot)continue;
@@ -82,6 +84,17 @@ const MonsterPetCollars=(()=>{
    icon:'assets/interface/client-icons/487.png',weight:0,sourceRules:{trade:1}});
   ITEM_USE_RULES.definitions[key]={handler:'0',useType:'petcollar',stackable:true,minLevel:0,maxLevel:0,bless:1};
  }
+ // 寵物經驗卡：在寵物空間對已收回的寵物使用。商城寵物由後台 tm_use_pet_xp_card 處理，數值要一致。
+ const xpCards=new Map([[990911,100,'#3f9b57','#1c5a30'],[990912,200,'#3d7fc4','#1b4378'],[990913,500,'#b0579c','#642458']].map(([id,amount,light,dark])=>{
+  const key='etcitem:'+id,name='寵物經驗卡（+'+amount+'）';
+  const icon='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="'+light+'"/><stop offset="1" stop-color="'+dark+'"/></linearGradient></defs><rect x="11" y="3" width="42" height="58" rx="5" fill="url(#g)" stroke="#e7c169" stroke-width="3"/><g fill="#fff1c4"><ellipse cx="32" cy="31" rx="9" ry="7.5"/><circle cx="20.500" cy="22.500" r="4"/><circle cx="28" cy="15.500" r="4.300"/><circle cx="36.500" cy="15.500" r="4.300"/><circle cx="43.500" cy="22.500" r="4"/></g><text x="32" y="54" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">+'+amount+'</text></svg>');
+  INTERFACE_CATALOG.items.push({id,kind:'etcitem',name,type:'other',icon,weight:0,sourceRules:{trade:1},
+   description:'在寵物空間使用，寵物經驗 +'+amount+'。寵物須先收回，出戰中或已滿級時無法使用。'});
+  ITEM_USE_RULES.definitions[key]={handler:'0',useType:'none',stackable:true,minLevel:0,maxLevel:0,bless:1};
+  return [key,{key,name,amount,icon}];
+ }));
+ // 練到目前星級上限最多用得到幾張。
+ const xpCardLimit=(record,key)=>Math.ceil(Math.max(0,maxXpOf(record)-record.xp)/xpCards.get(key).amount);
  function eligiblePet(spawn){
   if(!spawn?.npc||spawn.npc.kind!=='L1Monster'||spawn.resident||spawn.ally||spawn.bot||spawn.boss||spawn.quest||spawn.decoration||/BOSS/i.test(spawn.npc.name))return null;
   return byNpc.get(spawn.npcId)||byName.get(normalize(spawn.npc.name))||null;
@@ -143,5 +156,5 @@ const MonsterPetCollars=(()=>{
    progress:xp-levelXp[level],required:level===maxLevel?0:needXp(level),
    next:level===maxLevel?null:totals(level+1).map((value,index)=>value-current[index])};
  }
- return {promotions,maxStar,starCaps,starOf,maxXpOf,levelXp,held,goldKey,potionKey,payPromotion,canSacrifice,canPromote,cleanName,species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record,id)};
+ return {promotions,maxStar,starCaps,starOf,maxXpOf,levelXp,held,goldKey,potionKey,payPromotion,takeItems,xpCards,xpCardLimit,canSacrifice,canPromote,cleanName,species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record,id)};
 })();window.MonsterPetCollars=MonsterPetCollars;

@@ -8,7 +8,8 @@ const catalog = new Map(INTERFACE_CATALOG.items.map(item => [item.kind+':'+item.
 const equipmentSlotLabels=new Map(Object.entries({
  weapon:'武器',weapon2:'副手武器',helm:'頭盔',armor:'盔甲',tshirt:'內衣',pants:'褲子',
  cloak:'斗篷',glove:'手套',boots:'鞋子',shield:'盾牌',necklace:'項鍊',belt:'腰帶',
- earring:'耳環',ring1:'戒指 1',ring2:'戒指 2',ring3:'戒指 3',ring4:'戒指 4'
+ earring:'耳環',ring1:'戒指 1',ring2:'戒指 2',ring3:'戒指 3',ring4:'戒指 4',
+ talisman:'護身符 1',talisman2:'護身符 2',talisman3:'護身符 3'
 }));
 const gearCatalog=new Map(INTERFACE_CATALOG.items.filter(i=>['weapon','armor'].includes(i.kind)).map(i=>[i.kind+':'+i.id,i]));
 function gearDefense(e){

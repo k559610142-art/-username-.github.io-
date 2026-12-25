@@ -120,7 +120,7 @@ window.TransformCards = (() => {
     const p = card?.p;
     if (!p || !item) return true;
     if (item.kind === 'weapon') { const flag = weaponFlags[item.type]; return flag !== undefined && ((transformWeaponRules[p.gfx]?.weapons??p.w) & flag) !== 0; }
-    if (item.kind === 'armor') { const flag = armorFlags[item.type]; return flag !== undefined && (p.a & flag) !== 0; }
+    if (item.kind === 'armor') { if (/^talisman/.test(item.type)) return true; /* 護身符不受變身限制 */ const flag = armorFlags[item.type]; return flag !== undefined && (p.a & flag) !== 0; }
     return true;
   }
   function describe(mask, names) {

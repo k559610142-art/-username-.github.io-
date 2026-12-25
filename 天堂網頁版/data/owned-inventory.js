@@ -9,7 +9,7 @@ window.OwnedInventory=(()=>{
  function rollNewSockets(rows,start){
   for(let i=start;i<rows.length;i++){
    const row=rows[i];
-   if(isEquipmentKey(row.key)&&slotFor(definition(row))&&row.socketCount===undefined)row.socketCount=1+Math.floor(Math.random()*3);
+   if(isEquipmentKey(row.key)&&slotFor(definition(row))&&!isTalisman(definition(row))&&row.socketCount===undefined)row.socketCount=1+Math.floor(Math.random()*3);
   }
  }
  function splitLegacyEquipment(rows){
@@ -36,16 +36,19 @@ window.OwnedInventory=(()=>{
  const money='etcitem:40308';
  const visiblyTypedScroll=key=>/^etcitem:(?:[12])?400(?:74|87)$/.test(key);
  const clone=a=>JSON.parse(JSON.stringify(a)),level=()=>Number(window.activeCharacterLevel)||1;
- const slots=['weapon','weapon2','helm','armor','tshirt','pants','cloak','glove','boots','shield','necklace','belt','earring','ring1','ring2','ring3','ring4'];
+ const slots=['weapon','weapon2','helm','armor','tshirt','pants','cloak','glove','boots','shield','necklace','belt','earring','ring1','ring2','ring3','ring4','talisman','talisman2','talisman3'];
+ // 護身符欄位（2026-12-25）：欄位名稱就是道具類型，三種各一格。只有列在這裡的道具可以穿戴；護身符沒有鑲嵌孔。
+ const wearableTalismans=new Set([21230]),isTalisman=item=>/^talisman[23]?$/.test(item?.type||''); // 21230 耶誕鈴鐺（talisman3）
  // 2026-11-17 右手欄：盾牌、臂甲（guarder，也放 shield 欄）或戰士的第二把單手斧（weapon2），三選一。臂甲可以配雙手武器。
  const isAxe=item=>item?.kind==='weapon'&&!item.twoHand&&/斧/.test(item.name||''),isGuarder=item=>item?.type==='guarder';
- function slotFor(item){if(item.kind==='weapon')return 'weapon';if(item.kind!=='armor')return null;return {helmet:'helm',shirt:'tshirt',T:'tshirt',gloves:'glove',amulet:'necklace',ring:'ring1',ring2:'ring1',guarder:'shield'}[item.type]||(['helm','armor','tshirt','pants','cloak','glove','boots','shield','necklace','belt','earring'].includes(item.type)?item.type:null)}
+ function slotFor(item){if(item.kind==='weapon')return 'weapon';if(item.kind!=='armor')return null;if(isTalisman(item))return wearableTalismans.has(item.id)?item.type:null;return {helmet:'helm',shirt:'tshirt',T:'tshirt',gloves:'glove',amulet:'necklace',ring:'ring1',ring2:'ring1',guarder:'shield'}[item.type]||(['helm','armor','tshirt','pants','cloak','glove','boots','shield','necklace','belt','earring'].includes(item.type)?item.type:null)}
  const definition=e=>catalog.get(e.key),presented=e=>{
   let item=catalog.get(e.key);
   if(e.bless===1&&item?.cursed)item={...item,name:item.baseName||item.name,icon:item.baseIcon||item.icon,cursed:false};
   else if(e.unid&&!visiblyTypedScroll(e.key)&&item?.baseName)item={...item,name:item.baseName,icon:item.baseIcon||item.icon,unidentified:true};
   item=window.WeaponBlessing?.present(item,e)||item;
   if(e.awakening)item=window.Awakening?.present(item,e.awakening)||item;
+  item=window.ChristmasEvent?.present(item,e)||item; // 耶誕鈴鐺 +1～+9
   const attribute=window.ItemEffects?.elementInfo(e);
   return attribute?{...item,attribute}:item;
  },config=e=>({...rules.definitions[e.key],bless:e.bless??rules.definitions[e.key]?.bless});
@@ -387,7 +390,7 @@ window.OwnedInventory=(()=>{
  function openDrill(tool){
   if(tool.slot||document.getElementById('gear-drill'))return false;
   const actor=owner,{name,drillRate}=definition(tool);
-  const eligible=row=>row.count===1&&slotFor(definition(row))&&(row.socketCount??0)<3;
+  const eligible=row=>row.count===1&&slotFor(definition(row))&&!isTalisman(definition(row))&&(row.socketCount??0)<3;
   const options=entries.filter(eligible);
   if(!options.length){toast('沒有可打洞的裝備，已滿 3 洞的裝備無法再打洞。');return false;}
   cancelPointerGesture({preserveNavigation:true});
@@ -430,6 +433,7 @@ window.OwnedInventory=(()=>{
  function useItem(uid){
   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return false;const e=entries.find(i=>i.uid===uid);if(!e){toast('背包中沒有這個物品。');return false}if(CharacterActions.dead){toast('倒地時無法使用物品。');return false}
   if(definition(e)?.drillRate)return openDrill(e);
+  if(window.MonsterPetCollars?.xpCards.has(e.key)){toast('請在寵物空間選擇已收回的寵物，按「使用經驗卡」。');window.PetCollection?.open();return false;}
   if(e.key==='etcitem:990203'){toast('請帶至奇岩喚醒師（33459, 32791）進行覺醒。');return false;}
   if(e.key==='etcitem:990103'){
    const current=Number(window.activeCharacterExperience)||0,target=PlayerProgression.experienceForLevel(10);

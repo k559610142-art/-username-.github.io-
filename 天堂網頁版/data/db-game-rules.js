@@ -206,6 +206,7 @@ const DBGameRules = (() => {
       ...(element?[{id:element,min:1,max:1,chance:20000,fixedRate:true}]:[]),
       ...parasolDrops(map,spawn,template,boss),
       ...(window.MonsterPetCollars?.drop(spawn)||[]),
+      ...(window.ChristmasEvent?.drops(mob,template)||[]), // 聖誕活動：麋鹿之心
       ...(window.LevelQuests?.drops(mob)||[]) // 等級任務補的掉落（data/level-quests.js）
     ].filter(drop=>drop.id!==39288&&!/娃娃/.test(byId.get(drop.id)?.name||''));
   }
