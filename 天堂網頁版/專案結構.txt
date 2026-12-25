@@ -655,6 +655,16 @@ NPC 穿衣服（2026-11-13）：
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。
 - 測試：tools/christmas-event.test.cjs。
 
+【2026-12-25 無限大戰關卡數顯示（v20261225o）】
+- arena-battle.js drawHud：無限大戰標題改為 .arena-stage（關卡數放大，BOSS 關另有紅色標籤）＋ .arena-info（剩餘怪物、時間），世界 BOSS 標題不變。
+- 無限大戰也有抽屜按鈕：收合時顯示關卡數與剩餘怪物（倒下時顯示「倒下」），狀態存 localStorage tianmo-arena-hud，與世界 BOSS 的 tianmo-world-hud 分開。
+- placeHud：量任務按鈕（.qt-drawer-toggle）的下緣寫入 --arena-top，colosseum.css 取較低的位置，護盾條把任務按鈕往下推時戰況欄也跟著往下（無限大戰與世界 BOSS 都適用）。
+
+【2026-12-25 音樂與音效分開調音量（v20261225o）】
+- settings-panel.js volumeFor：設定→系統→聲音的「背景音樂」「戰鬥音效」各有 0～100% 滑桿（每格 5%），開關照舊。
+- island-music.js setVolume／volume（localStorage lineage-web-music-volume）、combat-sound.js setVolume／volume／preview（lineage-web-combat-volume）。50＝原本音量，100＝兩倍，單一聲音最大 1。登入配樂跟著背景音樂音量。
+- iPhone（iOS Safari）不能用程式改 <audio> 音量：IslandMusic.adjustable 為 false，音樂滑桿停用並顯示說明；戰鬥音效用 Web Audio，不受影響。
+
 【2026-12-25 功夫聖誕老人降龍掌範圍化（v20261225n）】
 - kungfu-santa.js：降龍掌加 area:[3,3]。中心是出招當下鎖定的玩家位置，其他玩家由 arena-battle.js play() 用 BossCombat.radius 判定，各自計算傷害；傷害、施放機率不變。連環掌與普通攻擊仍是單體。
 - island-npc-ai.js strike 第 4 個參數 quiet：只算傷害、不播特效。arena-battle.js play() 已播過特效，避免旁邊的玩家身上重複播一次。
@@ -664,7 +674,7 @@ NPC 穿衣服（2026-11-13）：
 - 檔案：assets/music/music-arena1.mp3、music-arena2.mp3（使用者提供）；檔名不是純數字，tools/music/build.js 重建時不會刪除。待上傳副本在 assets/_upload-arena-music/music/，對應 Storage 的 assets/music/。
 
 【2026-12-25 世界 BOSS 戰況欄抽屜（v20261225l）】
-- arena-battle.js drawHud：.arena-hud 內分成 .arena-body（內容，常重畫）與 .arena-drawer（固定的收合按鈕，不重建，避免點擊失效）。只有世界 BOSS 有按鈕，無限大戰照舊。
+- arena-battle.js drawHud：.arena-hud 內分成 .arena-body（內容，常重畫）與 .arena-drawer（固定的收合按鈕，不重建，避免點擊失效）。無限大戰自 v20261225o 起也有按鈕。
 - 收合（.shut）時整欄滑到畫面左側外，按鈕留在左緣，顯示 BOSS 剩餘血量百分比；倒下時另顯示復活倒數。選擇存在 localStorage 的 tianmo-world-hud（shut／open），預設展開。
 
 【2026-12-25 世界 BOSS 進場按鈕（v20261225k）】
@@ -735,7 +745,8 @@ NPC 穿衣服（2026-11-13）：
 - 場內鎖定（v20261225g，無限大戰與世界 BOSS 共用）：Colosseum.locked 為 true 時不能離場，只有活動結束（phase＝end）或人物倒下才解除；與後台斷線超過 30 秒（ArenaBattle.stale）也放行，避免卡住。
   手動使用走 Colosseum.blockTravel()（鎖定時提示並回傳 true）：teleport-scrolls.js（瞬移、回家、記憶座標）、tower-scrolls.js、class-buffs.js（傳送法術、世界樹的呼喚），都在扣道具或魔力之前檢查。portable-teleport.js、teleporter-services.js（場內警衛）用 locked 顯示原因。
   自動功能直接看 locked 並略過：auto-potion.js 自動回家、assist-system.js 沒怪瞬移／撐不住瞬移／危險迴避。之後新增任何會移動座標的功能都要檢查 locked。
-  倒下時「回村復活」按鈕改為「結算離場」（island-npc-ai.js → ArenaBattle.settle）：顯示目前成績後送出場外。不離場仍照原規則復活（無限大戰過關後、世界 BOSS 10 秒後）。只有前端限制，後台 SQL 不變。
+  例外（v20261225o）：無限大戰還站著時，可按戰況欄右上的「離開」（.arena-leave）→ ArenaBattle.askLeave 確認視窗 → settle 結算離場；競技場視窗的「離開競技場」也走同一個確認。傳送類仍鎖定。世界 BOSS 沒有這個按鈕。倒下時隱藏，改用畫面中央的「結算離場」。
+  倒下時「回村復活」按鈕改為「結算離場」（island-npc-ai.js → ArenaBattle.settle）：顯示目前成績後送出場外。不離場時，世界 BOSS 10 秒後復活，無限大戰不復活、等全員倒下。只有前端限制，後台 SQL 不變。
 - 測試：tools/colosseum.test.cjs、tools/arena-sql.test.cjs（需要 @electric-sql/pglite）。
 - 測試後台與遊戲同步時，兩個視窗都要曾切到前景，否則場景不會開始更新。
 
@@ -747,9 +758,10 @@ NPC 穿衣服（2026-11-13）：
 - 怪物 spawn.arena＝{no,power}。island-monsters.js 的 advance／damage／botHit 遇到 arena 一律交給 ArenaBattle，不可在別處直接改 hp 或走位。召喚小怪在場內停用。
 - 場內怪物一格一隻（ArenaBattle.taken／detours）：前方被佔就繞到目標旁空位，四周 8 格站滿時在外圈等。
 - 減益由 ClassBuffs.mark 送出並共享；BOSS 範圍技由每位玩家各自判斷是否在範圍內並承受傷害。
-- 關卡：每 4 關一輪，前 3 關各 40 隻，第 4 關 BOSS，沒有時間限制也沒有最後一關（v20261225g），順序巴列斯、巨蟻女皇、巴風特、惡魔、不死鳥、巴拉卡斯。每關都變強：一般怪血量 ×1.3^((關卡-1)/4)（每關約 +6.8%）；BOSS 每次出現血量 ×1.15；攻擊倍率 1＋0.0375×(關卡-1)，沒有上限。數值在 tm_arena_spawn，攻擊倍率在 arena-battle.js 的 create。
+- 關卡：每 4 關一輪，前 3 關各 40 隻，第 4 關 BOSS，沒有最後一關（v20261225g），整場限時 30 分鐘（v20261225o），順序巴列斯、巨蟻女皇、巴風特、惡魔、不死鳥、巴拉卡斯。每關都變強：一般怪血量 ×1.3^((關卡-1)/4)（每關約 +6.8%）；BOSS 每次出現血量 ×1.15；攻擊倍率 1＋0.0375×(關卡-1)，沒有上限。數值在 tm_arena_spawn，攻擊倍率在 arena-battle.js 的 create。
 - 每日次數：每個帳號每天一次，台灣時間 0 點重置，記在 tm_arena_days（每帳號一列）。第 1 關開打時 tm_arena_sync 為場上的人各記一次，晚到的人到場時記；重連不重複記。tm_arena 的 create／join／queue 檢查（TM_ARENA_DAILY），狀態的 daily 供視窗顯示。
-- 開場等 4 人到齊（最多 20 秒），過關休息 8 秒並復活倒下的玩家（1 HP）。全員倒下（斷線 30 秒視同倒下）才結束並一起結算，15 秒後離場；先倒下的人可留在場內等。戰鬥中 tm_arena_matches.until_at 是該關開始時間，同步回傳 spent（已打毫秒）；後台仍是舊版 SQL 時沒有 spent，畫面照舊倒數。改完要重跑 tianmo-arena.sql（目前回報 TM_ARENA_V6）。
+- 限時：tm_arena_matches.ends_at 在第 1 關開打時設為 30 分鐘後（休息也計入），時間到 phase 變 end、全員結算。同步回傳 limit（整場剩餘毫秒）、timeup（因時間到結束）、cleared（實際通過關數，休息時結束也算已過的那關）。戰況欄顯示剩餘時間，最後 1 分鐘變紅，剩 5／1 分鐘各提醒一次。後台仍是舊版 SQL 時沒有 limit，畫面顯示已打時間且不限時。
+- 開場等 4 人到齊（最多 20 秒），過關休息 8 秒；倒下的玩家整場不能復活（v20261225o）。後台 tm_arena_fighters.down 在第 1 關開打後只會變成 true，之後不理會玩家回報，並擋掉其傷害、減益、補血與攻擊；同步回傳自己的 down，重新登入時由 CharacterActions.fall 直接倒地。全員倒下（斷線 30 秒視同倒下）才結束並一起結算，15 秒後離場；先倒下的人可留在場內等。戰鬥中 tm_arena_matches.until_at 是該關開始時間，同步回傳 spent（已打毫秒）；後台仍是舊版 SQL 時沒有 spent，畫面照舊倒數。改完要重跑 tianmo-arena.sql（目前回報 TM_ARENA_V8）。
 - 獎勵：站著的玩家得到怪物原本的經驗，不掉落怪物原本的道具、卡片；無限大戰專屬掉落（v20261225j，arena-battle.js 的 DROPS／BOSS_DROPS／arenaLoot，每人在自己的瀏覽器各抽各的，不需後台）：小怪為寵物經驗卡 +100 3%、+200 1%、武魂結晶 5%×1～3、魔法娃娃成長藥劑 3%、盔甲卷軸 0.5%、武器卷軸 0.3%；BOSS 必得經驗卡 +500、金幣 10 萬～20 萬、武魂結晶 20～40、成長藥劑 3～5，另盔甲卷軸 30%、武器卷軸 20%、喚醒石 3%、鑽石抽獎卷 1%。改數值時 colosseum.js 的規則文字要一起改。背包滿時先收已有的堆疊道具，再不行只給經驗並提示，世界 BOSS 不掉；場內倒下不扣經驗；不計入離線掛機紀錄。沒有報名費與過關獎勵。
 - 其他玩家的人物、寵物、聊天用 nearby-players.js 的 NearbyPlayers.arena 顯示，場內暫停一般的附近玩家查詢。對方連續回報攻擊／施法時動作會循環播放，1.5 秒沒有新資料就停（v20261225f）。NearbyPlayers.arena(玩家, faint)：世界 BOSS 傳 faint＝true，其他玩家名字改 10px、透明度 .55；無限大戰與一般地圖不變。
 - 原版資料：spawnlist_ub（table-151，ub_id 1 為奇岩）、ub_settings（table-181）、ub_supplies（table-182）。
@@ -762,8 +774,8 @@ NPC 穿衣服（2026-11-13）：
 - 傳遞：同步資料 q＝[對象座位, heal／hit／magic／back, 數值, 技能]，後台放進對方 fighters.mail（mail_no 編號，最多 60 筆），對方套用後以 k 回報最大編號才清除，所以斷線重送不會重複。後台檢查：自己與對方都沒倒下、對方 4 秒內有連線、距離 20 格內、補血 1～2000、傷害 1～20000、每次最多 24 筆；休息時間只收補血。
 - 結算在被打的人這邊（openMail）：扣自己的防禦與減傷（NativeCombatRules.guard）、變身的 PK 減傷，再走 ClassBuffs.onHurt 護盾與反擊；反彈用 back，不會再被反彈。魔防由施法者用對方回報的 mr 計算。血量仍以各自的遊戲為準，後台不驗證傷害是否合理，正式玩家戰鬥（計分、獎勵）之前要補強。
 - 命中：player-ranged-rules.js 的 peerHits，沿用怪物打玩家的負防禦擲骰（等級＋命中＋2＋d20 對 11～10＋|AC|），怪物的命中公式不變。
-- 復活：場內一律 1 HP（CharacterActions.revive(1)），MP 維持倒下時的數值，復活前不能補血、喝水或回魔。回村復活與離場照舊補滿 HP。
-- 兩份 SQL 都要重跑：tianmo-arena.sql（TM_ARENA_V6）、tianmo-world-boss.sql（TM_WORLD_BOSS_V2）。後台是舊版時回傳沒有 mail，互補與互打自動停用，不扣魔力。
+- 復活（只有世界 BOSS）：場內一律 1 HP（CharacterActions.revive(1)），MP 維持倒下時的數值，復活前不能補血、喝水或回魔。回村復活與離場照舊補滿 HP。
+- 兩份 SQL 都要重跑：tianmo-arena.sql（TM_ARENA_V8）、tianmo-world-boss.sql（TM_WORLD_BOSS_V2）。後台是舊版時回傳沒有 mail，互補與互打自動停用，不扣魔力。
 - 測試：arena-battle.test.cjs、arena-sql.test.cjs、world-boss-sql.test.cjs。
 
 世界 BOSS（2026-12-25，v20261225d）：

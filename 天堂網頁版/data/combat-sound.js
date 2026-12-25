@@ -6,6 +6,11 @@ const CombatSound = (() => {
   const recent = new Map();
   let enabled = true;
   try { enabled = localStorage.getItem(key) !== 'off'; } catch {}
+  // 音量（使用者 2026-12-25）：0～100，50＝原本音量、100＝兩倍（單一音效最大 1，避免破音）
+  const volumeKey = 'lineage-web-combat-volume';
+  let level = 50;
+  try { const n = Number(localStorage.getItem(volumeKey) ?? 50); if (n >= 0 && n <= 100) level = n; } catch {}
+  const loud = base => Math.min(1, base * level / 50);
 
   // 2026-11-19 iPhone 站著打怪 FPS 掉到 8～12、每次出手／被打卡 80～160ms：原本每個音效用 <audio> 元素，
   //  每次 currentTime=0 再 play()，iOS Safari 這樣會卡住主執行緒。改用 Web Audio：每個音效只下載解碼一次（解碼不在主執行緒），
@@ -35,7 +40,7 @@ const CombatSound = (() => {
     if (!c || !entry.buffer || sources.size >= 10 || !enabled || document.hidden) return;
     try {
       const source = c.createBufferSource(), gain = c.createGain();
-      source.buffer = entry.buffer; gain.gain.value = volume;
+      source.buffer = entry.buffer; gain.gain.value = loud(volume);
       source.connect(gain); gain.connect(c.destination);
       source.onended = () => sources.delete(source);
       sources.add(source); source.start();
@@ -60,7 +65,7 @@ const CombatSound = (() => {
       clip.addEventListener('error', () => playing.delete(clip));
       clips.set(id, clip);
     }
-    clip.volume = volume;
+    clip.volume = loud(volume);
     clip.currentTime = 0;
     playing.add(clip);
     clip.play().catch(() => playing.delete(clip));
@@ -120,6 +125,12 @@ const CombatSound = (() => {
   };
 
   return {
+    get volume() { return level; },
+    setVolume(n) {
+      level = Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+      try { localStorage.setItem(volumeKey, String(level)); } catch {}
+    },
+    preview() { play(701, .55); }, // 放開滑桿時試聽
     playerAttack(action) {
       schedule(playerEvents(1) || [[.35,[701]]],action.started,action.duration,.45,
         () => characterActionState===action);

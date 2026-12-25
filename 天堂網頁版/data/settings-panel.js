@@ -65,6 +65,9 @@
  // 原本的開關按鈕（文字是「遊戲音樂 開啟／關閉」）改成開關；點開關就按原本的按鈕
  function switchFor(source){const s=el('button','qy-switch');s.type='button';s.setAttribute('role','switch');const sync=()=>s.setAttribute('aria-checked',String(/開啟|ON/i.test(source.textContent)));sync();
   s.setAttribute('aria-label',source.textContent.replace(/\s*(開啟|關閉)\s*$/,''));s.onclick=()=>{source.click();setTimeout(sync,0)};return s}
+ // 音量滑桿：拖曳時立即套用；done 在放開時執行（戰鬥音效試聽）
+ function volumeFor(sound,label,done){const val=el('span','val',sound.volume+'%'),s=el('input');s.type='range';s.min='0';s.max='100';s.step='5';s.value=sound.volume;s.setAttribute('aria-label',label);
+  s.oninput=()=>{sound.setVolume(s.value);val.textContent=s.value+'%'};if(done)s.onchange=done;if(sound.adjustable===false)s.disabled=true;return [s,val]}
  function transform(frame){const content=frame.querySelector('.floating-window-content');if(!content||content.dataset.qy)return;content.dataset.qy='1';frame.classList.add('qy-settings');
   const h=frame.querySelector('.floating-window-header');if(h){h.querySelector('h2').textContent='設定';const x=h.querySelector('button');if(x)x.textContent='✕'}
   const nodes=[...content.children],byText=re=>nodes.flatMap(n=>n.matches('button')?[n]:[...n.querySelectorAll('button')]).find(b=>re.test(b.textContent));
@@ -78,8 +81,8 @@
   if(resetQuick)g1.append(row('⌨️','重設快捷欄','',action('重設',()=>resetQuick.click())));
   sys.append(el('div','qy-set-head','一般'),g1);
   const g2=el('div','qy-set-group');
-  if(music)g2.append(row('🎵','背景音樂','',switchFor(music)));
-  if(sfx)g2.append(row('🔊','戰鬥音效','',switchFor(sfx)));
+  if(music)g2.append(row('🎵','背景音樂',IslandMusic.adjustable?'':'iPhone 請用機身音量鍵調整',...volumeFor(IslandMusic,'背景音樂音量'),switchFor(music)));
+  if(sfx)g2.append(row('🔊','戰鬥音效','',...volumeFor(CombatSound,'戰鬥音效音量',()=>CombatSound.preview()),switchFor(sfx)));
   if(g2.children.length)sys.append(el('div','qy-set-head','聲音'),g2);
   const g3=el('div','qy-set-group');
   if(screenSelect)g3.append(row('🖥️','螢幕尺寸','',screenSelect));

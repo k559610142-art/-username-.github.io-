@@ -27,6 +27,19 @@ const IslandMusic = (() => {
   for (const a of players) { a.preload = 'none'; a.volume = 0; a.addEventListener('ended', () => next(a)); }
   let enabled = true, active = 0, list = null, listKey = '', index = 0, fadeTimer = 0, fadeUntil = 0;
   try { enabled = localStorage.getItem(key) !== 'off'; } catch {}
+  // 音量（使用者 2026-12-25）：0～100，50＝原本音量、100＝兩倍。iPhone 不能用程式改音量，adjustable 為 false 時設定頁停用滑桿
+  const volumeKey = 'lineage-web-music-volume';
+  let level = 50;
+  try { const n = Number(localStorage.getItem(volumeKey) ?? 50); if (n >= 0 && n <= 100) level = n; } catch {}
+  const loud = base => Math.min(1, base * level / 50);
+  const adjustable = (() => { const a = new Audio(); try { a.volume = .5; } catch {} return a.volume === .5; })();
+  function setVolume(n) {
+    level = Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+    try { localStorage.setItem(volumeKey, String(level)); } catch {}
+    if (list && Date.now() > fadeUntil) players[active].volume = loud(VOLUME); // 換曲淡入中由 fadeTo 套用
+    if (window.LoginBgm) window.LoginBgm.volume = loud(.7);
+  }
+  if (window.LoginBgm) window.LoginBgm.volume = loud(.7);
 
   const sys = (name, fallback) => [data.sys[name] ?? fallback];
   // 目前該放的曲目清單（與辨識用的 key：同一個區域就不重新開始）
@@ -58,7 +71,7 @@ const IslandMusic = (() => {
     fadeTimer = setInterval(() => {
       const k = Math.min(1, (Date.now() - t0) / FADE_MS);
       from.forEach((a, i) => { try { a.volume = Math.max(0, startVol[i] * (1 - k)); } catch {} if (k >= 1 && !a.paused) a.pause(); });
-      if (to) try { to.volume = VOLUME * k; } catch {}
+      if (to) try { to.volume = loud(VOLUME) * k; } catch {}
       if (k >= 1) clearInterval(fadeTimer);
     }, 50);
   }
@@ -135,6 +148,6 @@ const IslandMusic = (() => {
     refresh();
     document.querySelector('#panelContent').append(button);
   };
-  return { sync, setEnabled, guard, get playing() { return players.filter(a => !a.paused).map(a => a.src.split('/').pop()); }, get enabled() { return enabled; }, get scene() { return listKey; }, get track() { return players[active].src; } };
+  return { sync, setEnabled, setVolume, adjustable, get volume() { return level; }, guard, get playing() { return players.filter(a => !a.paused).map(a => a.src.split('/').pop()); }, get enabled() { return enabled; }, get scene() { return listKey; }, get track() { return players[active].src; } };
 })();
 window.IslandMusic = IslandMusic;

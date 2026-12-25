@@ -50,7 +50,7 @@ test('競技場後台：組隊、配對滿 4 人、進場、離開與逾時',asy
  }finally{await db.close();}
 });
 
-test('無限大賽後台：4 人同一批怪物、血量累加、仇恨、過關、復活與結束',async()=>{
+test('無限大賽後台：4 人同一批怪物、血量累加、仇恨、過關、倒下不復活與結束',async()=>{
  const db=new (require('@electric-sql/pglite').PGlite)(),id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0'),seq={};
  try{
  await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);
@@ -83,6 +83,9 @@ test('無限大賽後台：4 人同一批怪物、血量累加、仇恨、過關
  r=await sync(3);assert.deepEqual(r.mobs[0].slice(4,7),[33501,32731,3]);assert.deepEqual(r.mobs[0][8],[7,'attack',1,33502,32738]);assert.ok(r.mobs[0][9][29]>4000);
  // 倒下就換人追
  r=await sync(2,{p:{down:true}});assert.notEqual(r.mobs[0][7],seat[2]);
+ // 倒下後整場不能復活：回報站著也沒用，傷害、減益、補血都無效
+ {const before=(await sync(3)).mobs[0],mine=r.players.find(p=>p.me).damage;assert.equal(r.players.find(p=>p.me).down,true);
+  r=await sync(2,{s:1,h:[[no,50]],f:[[no,57,5000]],q:[[seat[3],'heal',5,1]]});assert.equal(r.players.find(p=>p.me).down,true);assert.equal(r.players.find(p=>p.me).damage,mine);assert.equal(r.mobs[0][2],before[2]);assert.equal(r.mobs[0][9]?.[57],undefined);assert.notEqual(r.mobs[0][7],seat[2]);assert.deepEqual((await sync(3)).mail,[]);}
  // 聊天與位置
  await sync(4,{p:{say:'集火'}});r=await sync(1);assert.equal(r.players.find(p=>p.name==='P4').messages[0].text,'集火');assert.equal(r.players.find(p=>p.name==='P2').down,true);
  // 玩家互動：補血與攻擊送到對方，收到回報後清除；重送、自己、太遠、倒下、超額都無效
@@ -93,16 +96,21 @@ test('無限大賽後台：4 人同一批怪物、血量累加、仇恨、過關
  await sync(3,{k:2,p:{x:33519,y:32748}});await sync(4,{p:{x:33491,y:32721},q:[[seat[3],'hit',5,0]]});assert.deepEqual((await sync(3,{k:2})).mail,[],'距離太遠');await sync(4);
  for(let i=0;i<4;i++)await sync(1,{q:Array.from({length:30},()=>[seat[3],'heal',1,1])});r=await sync(3,{k:2});assert.equal(r.mail.length,60);assert.equal(r.mail.at(-1)[0],98);await sync(3,{k:98});
  await sync(3,{p:{ac:-140,mr:90,lv:70}});{const p=(await sync(1)).players.find(x=>x.name==='P3');assert.deepEqual([p.ac,p.mr,p.lv],[-140,90,70]);}
- // 全部擊倒 → 記錄 → 下一關；第 4 關是 BOSS，第 5 關血量提高
+ // 全部擊倒 → 記錄 → 下一關；第 4 關是 BOSS，第 5 關血量提高；過關後倒下的人仍倒下
  const clear=async()=>{r=await sync(1);return sync(1,{s:r.stage,h:r.mobs.map(m=>[m[0],m[2]])});};
  r=await clear();assert.equal(r.phase,'rest');await sync(1,{q:[[seat[3],'hit',9,0],[seat[3],'heal',9,1]]});assert.deepEqual((await sync(3,{k:98})).mail.map(m=>m[2]),['heal'],'休息時間只能補血');await sync(3,{k:999});assert.equal(r.best,1);assert.equal(r.players.find(p=>p.me).damage>0,true);
  for(const stage of [2,3,4]){await skip();r=await sync(1);assert.equal(r.stage,stage);if(stage<4)await clear();}
- assert.equal(r.mobs.length,1);assert.equal(r.mobs[0][1],45583);await clear();await skip();r=await sync(1);assert.equal(r.stage,5);assert.equal(r.mobs.length,40);assert.ok(r.mobs.every(m=>m[2]>=832));
- // 沒有時間限制：打再久也不會結束，並回傳已打時間
- await db.exec("update tm_arena_matches set until_at=now()-interval '3 hours'");r=await sync(1);assert.equal(r.phase,'fight');assert.equal(r.stage,5);assert.ok(r.spent>=10800000);
+ assert.equal(r.mobs.length,1);assert.equal(r.mobs[0][1],45583);await clear();await skip();r=await sync(1);assert.equal(r.stage,5);assert.equal((await sync(2)).players.find(p=>p.me).down,true);assert.equal(r.mobs.length,40);assert.ok(r.mobs.every(m=>m[2]>=832));
+ // 回傳這一關已打時間與整場剩餘時間
+ await db.exec("update tm_arena_matches set until_at=now()-interval '10 minutes'");r=await sync(1);assert.equal(r.phase,'fight');assert.equal(r.stage,5);assert.ok(r.spent>=600000);assert.ok(r.limit>1700000&&r.limit<=1800000);assert.equal(r.timeup,false);assert.equal(r.cleared,4);
+ // 時間到：戰鬥中與休息中都會結束，通過關數正確；期限只在第 1 關設定一次
+ const end=(await db.query('select ends_at e from tm_arena_matches')).rows[0].e,late=()=>db.exec("update tm_arena_matches set ends_at=now()-interval '1 second'"),back=(phase)=>db.query('update tm_arena_matches set ends_at=$1,phase=$2,until_at=now()',[end,phase]);
+ await late();r=await sync(1);assert.equal(r.phase,'end');assert.equal(r.timeup,true);assert.equal(r.cleared,4);assert.equal(r.limit,null);assert.ok(r.left>14000&&r.left<=15000);assert.equal((await sync(3)).timeup,true);
+ await back('fight');r=await clear();assert.equal(r.phase,'rest');assert.ok(r.limit>1700000);await late();r=await sync(1);assert.equal(r.phase,'end');assert.equal(r.cleared,5,'休息時結束，剛過的關要算');
+ await back('rest');r=await sync(1);assert.equal(r.stage,6);assert.ok(r.limit<=1800000);assert.equal(+(await db.query('select ends_at e from tm_arena_matches')).rows[0].e,+end);
  // 離開的人立即移除；剩下的人全倒 → 結束
  await arena(4,'leave');await assert.rejects(sync(4),/TM_ARENA_GONE/);r=await sync(1);assert.equal(r.players.length,3);
- for(const n of [1,2])assert.equal((await sync(n,{p:{down:true}})).phase,'fight');r=await sync(3,{p:{down:true}});assert.equal(r.phase,'end');assert.equal(r.best,4);
+ for(const n of [1,2])assert.equal((await sync(n,{p:{down:true}})).phase,'fight');r=await sync(3,{p:{down:true}});assert.equal(r.phase,'end');assert.equal(r.timeup,false);assert.equal(r.cleared,5);assert.equal(r.best,5);
  await assert.rejects(sync(5),/TM_ARENA_GONE/);await assert.rejects(raw(1,{n:1}),/TM_FORMAT/);
  // 每日一次：開打才扣；打過的人不能再報名，隔天重置；沒開打的人不受影響
  await db.exec('delete from tm_arena_players;delete from tm_arena_matches;delete from tm_arena_days');for(const n of [1,2,3,4])seq[n]=0;

@@ -147,6 +147,8 @@ create unlogged table if not exists public.tm_arena_mobs(
 );
 -- 變動序號：只回傳上次同步後有變動的怪物，節省流量
 alter table public.tm_arena_matches add column if not exists rev bigint not null default 0;
+-- 每場限時 30 分鐘（2026-12-25）：第 1 關開打時設定，過關休息也計入
+alter table public.tm_arena_matches add column if not exists ends_at timestamptz;
 alter table public.tm_arena_mobs add column if not exists rev bigint not null default 0;
 create table if not exists public.tm_arena_records(
  user_id uuid not null references auth.users(id) on delete cascade, character_id text not null,
@@ -191,7 +193,7 @@ language plpgsql security definer set search_path='' as $sync$
 declare
  actor uuid:=auth.uid(); stamp timestamptz:=clock_timestamp(); epoch bigint:=floor(extract(epoch from stamp)*1000);
  me public.tm_arena_players%rowtype; game public.tm_arena_matches%rowtype; mine public.tm_arena_fighters%rowtype;
- fresh boolean; entry jsonb; amount bigint; present integer; standing integer; expected integer; known bigint; joined boolean; starting boolean:=false; today date:=(stamp at time zone 'Asia/Taipei')::date;
+ fresh boolean; fallen boolean; entry jsonb; amount bigint; present integer; standing integer; expected integer; known bigint; joined boolean; starting boolean:=false; today date:=(stamp at time zone 'Asia/Taipei')::date;
 begin
  if actor is null then raise exception 'TM_AUTH'; end if;
  select * into me from public.tm_arena_players where user_id=actor and character_id=p_character_id and match_id is not null and entered;
@@ -209,12 +211,13 @@ begin
 
  select * into mine from public.tm_arena_fighters where match_id=me.match_id and seat=me.seat;
  fresh:=not found or (p_data->>'n')::bigint>mine.seq;
+ fallen:=coalesce(mine.down,false) and game.stage>0; -- 倒下後整場不能復活（2026-12-25）：不看玩家之後回報的狀態
  insert into public.tm_arena_fighters(match_id,seat,user_id,seq,seen,x,y) values(me.match_id,me.seat,actor,0,stamp,33502,32740) on conflict do nothing;
  joined:=found;
  if fresh then
   update public.tm_arena_fighters set seq=(p_data->>'n')::bigint,seen=stamp,
    x=greatest(33491,least(33519,(p_data#>>'{p,x}')::integer)),y=greatest(32721,least(32748,(p_data#>>'{p,y}')::integer)),
-   down=coalesce((p_data#>>'{p,down}')::boolean,false),hid=coalesce((p_data#>>'{p,hid}')::boolean,false),
+   down=fallen or coalesce((p_data#>>'{p,down}')::boolean,false),hid=coalesce((p_data#>>'{p,hid}')::boolean,false),
    view=jsonb_build_object('look',p_data#>'{p,look}','pets',p_data#>'{p,pets}','hp',p_data#>'{p,hp}','max',p_data#>'{p,max}','ac',p_data#>'{p,ac}','mr',p_data#>'{p,mr}','lv',p_data#>'{p,lv}'),
    chat=(select coalesce(jsonb_agg(c order by c->>'at'),'[]'::jsonb) from (select c from jsonb_array_elements(chat
      ||case when length(trim(p_data#>>'{p,say}')) between 1 and 60 then jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'at',epoch,'text',trim(p_data#>>'{p,say}'))) else '[]'::jsonb end) c
@@ -232,7 +235,7 @@ begin
     where m.match_id=me.match_id and m.no=q.no and m.owner=me.seat and m.hp>0
      and ((m.x,m.y,m.dir) is distinct from (q.x,q.y,q.dir) or jsonb_typeof(q.act)='array' and m.act is distinct from q.act);
   end if;
-  if not coalesce((p_data#>>'{p,down}')::boolean,false) or jsonb_typeof(p_data->'h')='array' then
+  if not fallen and (not coalesce((p_data#>>'{p,down}')::boolean,false) or jsonb_typeof(p_data->'h')='array') then
    with q as (select (e->>0)::integer no,(e->>1)::bigint dmg from (select e from jsonb_array_elements(case when jsonb_typeof(p_data->'h')='array' then p_data->'h' else '[]'::jsonb end) e limit 40) l),
     sums as (select q.no,sum(q.dmg)::bigint dmg from q where q.dmg between 1 and 20000000 group by q.no),
     done as (update public.tm_arena_mobs m set hp=greatest(0,m.hp-s.dmg),threat[me.seat+1]=m.threat[me.seat+1]+s.dmg,rev=game.rev
@@ -251,7 +254,7 @@ begin
  -- 玩家互相補血與攻擊（2026-12-25）：q＝[對象座位, heal／hit／magic／back, 數值, 技能]，放進對方的 mail，由對方的遊戲套用後用 k 回報已收到
  update public.tm_arena_fighters f set mail=(select coalesce(jsonb_agg(j.v order by j.i),'[]'::jsonb) from jsonb_array_elements(f.mail) with ordinality j(v,i) where (j.v->>0)::bigint>coalesce((p_data->>'k')::bigint,0))
   where f.match_id=me.match_id and f.seat=me.seat and f.mail<>'[]'::jsonb;
- if fresh and game.phase in ('rest','fight') and not coalesce((p_data#>>'{p,down}')::boolean,false) and jsonb_typeof(p_data->'q')='array' then
+ if fresh and not fallen and game.phase in ('rest','fight') and not coalesce((p_data#>>'{p,down}')::boolean,false) and jsonb_typeof(p_data->'q')='array' then
   for entry in select e from jsonb_array_elements(p_data->'q') e limit 24 loop
    if (entry->>1) in ('heal','hit','magic','back') and (entry->>2)::integer between 1 and (case when entry->>1='heal' then 2000 else 20000 end) and (entry->>1='heal' or game.phase='fight') then
     update public.tm_arena_fighters f set mail_no=f.mail_no+1,mail=case when jsonb_array_length(f.mail)>=60 then f.mail-0 else f.mail end
@@ -268,7 +271,8 @@ begin
   game.phase:='rest';game.until_at:=stamp+interval '5 seconds';
  elsif game.phase='rest' and stamp>=game.until_at then
   game.stage:=game.stage+1;game.phase:='fight';starting:=game.stage=1;
-  game.until_at:=stamp; -- 沒有時間限制（2026-12-25）：戰鬥中 until_at 是這一關的開始時間
+  game.until_at:=stamp; -- 戰鬥中 until_at 是這一關的開始時間；整場期限看 ends_at
+  if starting then game.ends_at:=stamp+interval '30 minutes'; end if;
   perform public.tm_arena_spawn(me.match_id,game.stage);
   update public.tm_arena_mobs set rev=game.rev where match_id=me.match_id;
  elsif game.phase='fight' then
@@ -282,13 +286,16 @@ begin
    game.phase:='end';game.until_at:=stamp+interval '15 seconds';
   end if;
  end if;
+ if game.phase in ('rest','fight') and stamp>=game.ends_at then -- 時間到：不論站著或倒下，全員一起結算
+  game.phase:='end';game.until_at:=stamp+interval '15 seconds';
+ end if;
  -- 每日次數：第 1 關開打時全場各記一次；開打後才到場的人到場時記。重連回同一場不會重複記。
  if starting or joined and game.stage>0 then
   insert into public.tm_arena_days(user_id,day,match_id)
    select user_id,today,match_id from public.tm_arena_fighters where match_id=me.match_id and (starting or user_id=actor)
    on conflict(user_id) do update set day=excluded.day,match_id=excluded.match_id;
  end if;
- update public.tm_arena_matches set stage=game.stage,phase=game.phase,until_at=game.until_at where match_id=me.match_id;
+ update public.tm_arena_matches set stage=game.stage,phase=game.phase,until_at=game.until_at,ends_at=game.ends_at where match_id=me.match_id;
 
  -- 仇恨：傷害最高者被追打，超過目前目標 25% 才換人；倒下、隱身或斷線 3 秒就換人。被追打的玩家負責回報該怪物的位置。
  if game.phase='fight' then
@@ -301,11 +308,13 @@ begin
  end if;
 
  return jsonb_build_object('n',p_data->'n','rev',game.rev,'stage',game.stage,'phase',game.phase,'left',greatest(0,floor(extract(epoch from game.until_at-stamp)*1000)),
-  'mail',coalesce((select mail from public.tm_arena_fighters where match_id=me.match_id and seat=me.seat),'[]'::jsonb),'spent',case when game.phase='fight' then greatest(0,floor(extract(epoch from stamp-game.until_at)*1000)) end,'seat',me.seat,
+  'mail',coalesce((select mail from public.tm_arena_fighters where match_id=me.match_id and seat=me.seat),'[]'::jsonb),'spent',case when game.phase='fight' then greatest(0,floor(extract(epoch from stamp-game.until_at)*1000)) end,
+  'limit',case when game.phase in ('rest','fight') then greatest(0,floor(extract(epoch from game.ends_at-stamp)*1000)) end,'timeup',game.phase='end' and game.until_at-interval '15 seconds'>=game.ends_at,
+  'cleared',greatest(0,game.stage-case when exists(select 1 from public.tm_arena_mobs where match_id=me.match_id and hp>0) then 1 else 0 end),'seat',me.seat,
   'best',coalesce((select best_stage from public.tm_arena_records where user_id=actor and character_id=p_character_id),0),
   'mobs',coalesce((select jsonb_agg(jsonb_build_array(no,npc,hp,max_hp,x,y,dir,owner,act,
     (select jsonb_object_agg(k,v::text::bigint-epoch) from jsonb_each(fx) j(k,v) where v::text::bigint>epoch)) order by no) from public.tm_arena_mobs where match_id=me.match_id and rev>known),'[]'::jsonb),
-  'players',coalesce((select jsonb_agg(case when f.seat=me.seat then jsonb_build_object('seat',f.seat,'name',p.hero->>'name','damage',f.damage,'me',true)
+  'players',coalesce((select jsonb_agg(case when f.seat=me.seat then jsonb_build_object('seat',f.seat,'name',p.hero->>'name','damage',f.damage,'down',f.down,'me',true)
     else f.view||p.hero||jsonb_build_object('id',me.match_id||':'||f.seat,'seat',f.seat,'x',f.x,'y',f.y,'down',f.down,'damage',f.damage,'messages',f.chat,'lost',f.seen<stamp-interval '4 seconds') end order by f.seat)
     from public.tm_arena_fighters f join public.tm_arena_players p on p.user_id=f.user_id and p.match_id=f.match_id where f.match_id=me.match_id),'[]'::jsonb));
 end $sync$;
@@ -313,4 +322,4 @@ revoke all on function public.tm_arena_sync(text,jsonb) from public,anon;
 grant execute on function public.tm_arena_sync(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
-select 'TM_ARENA_V6' as feature,has_function_privilege('authenticated','public.tm_arena_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_arena_sync(text,jsonb)','execute') anonymous;
+select 'TM_ARENA_V8' as feature,has_function_privilege('authenticated','public.tm_arena_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_arena_sync(text,jsonb)','execute') anonymous;

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,'data',f),'utf8');
 function start(){
  let clock=1000,tick;const sentLog=[],killed=[],awards=[];
- const node=()=>({dataset:{},append(){},replaceChildren(){},setAttribute(){},addEventListener(){},showModal(){},close(){},remove(){},style:{},hidden:false,firstChild:{}});
+ const node=()=>({dataset:{},append(){},replaceChildren(){},setAttribute(){},addEventListener(){},showModal(){},close(){},remove(){},style:{setProperty(){}},hidden:false,firstChild:{}});
  const npc={name:'測試怪',gfx:1,hp:100,mp:0,walk:600,attack:1000,exp:9,skills:[]};
  const g={document:{createElement:node,querySelector:node,addEventListener(){},hidden:false},performance:{now:()=>clock},movementTime:()=>clock,setInterval:f=>{tick=f;},setTimeout,sceneStarted:true,
   INTERFACE_CATALOG:{items:[]},worldX:33500,worldY:32738,hp:50,maxHp:100,islandMonsterTemplates:{7:npc},islandMonsterFrames:{1:{}},CharacterActions:{dead:false,revive(){this.dead=false;return true;}},CombatSound:{monsterAttack(){}},IslandCombat:{clearShot:()=>true},IslandNpcAi:{updateRevive(){}},
@@ -49,9 +49,11 @@ test('怪物不重疊：被佔住就繞到空位，四周站滿就等待',async(
  const ways=A.detours(mob,mob.x+2,mob.y,dirs);assert.equal(ways[0],2);assert.ok(!ways.includes(6));
  mob.step={x:mob.x+1,y:mob.y};assert.equal(A.taken({},mob.x,mob.y),false,'正要離開的格子可進入');assert.equal(A.taken({},mob.x+1,mob.y),true);
 });
-test('倒下的玩家在過關後復活；怪物程式都經過同步',async()=>{
+test('無限大戰倒下後過關也不復活，後台記得倒下就直接倒地；怪物程式都經過同步',async()=>{
  const s=start(),{g}=s;await s.run();g.CharacterActions.dead=true;assert.equal(g.ArenaBattle.hit(g.ArenaBattle.mobs[0],5),false);await s.run();assert.equal(g.CharacterActions.dead,true);
- g.phase='rest';await s.run(400,2);assert.equal(g.CharacterActions.dead,false);
+ g.phase='rest';await s.run(400,2);assert.equal(g.CharacterActions.dead,true,'過關不復活');g.stage=2;g.phase='fight';await s.run(400,2);assert.equal(g.CharacterActions.dead,true);
+ {const w=start(),q=w.g,sync=q.TmCloud.arenaSync;let down=true;q.CharacterActions.fall=function(){if(this.dead)return false;return this.dead=true;};q.TmCloud.arenaSync=async d=>{const r=await sync(d);r.players[0].down=down;return r;};
+  await w.run();assert.equal(q.CharacterActions.dead,true,'重新登入仍是倒下');q.ArenaBattle.settle();assert.equal(q.CharacterActions.dead,false);await w.run();assert.equal(q.CharacterActions.dead,false,'離場途中不會再倒下');}
  const m=read('island-monsters.js');assert.ok(m.includes('if(mob.spawn.arena)window.ArenaBattle?.advance(mob,now,advanceMob);else advanceMob(mob,now);'));assert.ok(/parent\.spawn\.arena\)return/.test(m));
  assert.ok(read('player-progression.js').includes('if(window.ArenaBattle?.active)return 0;'));
  const h=fs.readFileSync(path.join(root,'index.html'),'utf8');assert.ok(h.indexOf('data/arena-battle.js')>h.indexOf('data/nearby-players.js'));
@@ -71,12 +73,21 @@ test('倒下時結算離場：復活並強制送出場外；斷線超過 30 秒�
  g.fail=true;await s.run(1100,5);assert.equal(A.stale,false);await s.run(5000,6);assert.equal(A.stale,true);g.fail=false;await s.run(1100,2);assert.equal(A.stale,false);
 });
 
-test('無限大戰沒有時間限制，攻擊每關提高且沒有上限',async()=>{
+test('無限大戰站著也能離開：先確認，取消不離場；世界 BOSS 不提供',async()=>{
+ const s=start(),{g}=s,quits=[],made=[],create=g.document.createElement;g.Colosseum.quit=f=>quits.push(f);const A=g.ArenaBattle;assert.equal(A.askLeave(),false);await s.run();
+ g.document.createElement=()=>{const n=create(),on={};n.addEventListener=(k,f)=>{on[k]=f;};n.close=()=>on.close?.();made.push(n);return n;};
+ const press=text=>made.filter(n=>n.textContent===text).at(-1).onclick();
+ assert.equal(A.askLeave(),true);assert.equal(A.askLeave(),false,'不重複開啟');press('繼續戰鬥');assert.deepEqual(quits,[]);assert.equal(A.active,true);
+ assert.equal(A.askLeave(),true);press('確定離開');assert.deepEqual(quits,[true]);
+ const w=start();w.g.Colosseum.battle.world=true;w.g.TmCloud.worldSync=async d=>({n:d.n,rev:5,world:true,power:1,stage:1,phase:'fight',left:9000,seat:0,best:0,mobs:[],players:[{seat:0,name:'A',me:true,damage:0}]});await w.run();assert.equal(w.g.ArenaBattle.askLeave(),false);
+});
+
+test('無限大戰整場限時 30 分鐘，攻擊每關提高且沒有上限',async()=>{
  const power=async stage=>{const s=start();s.g.stage=stage;await s.run();return s.g.ArenaBattle.mobs[0].spawn.arena.power;};
  let last=0;for(const n of [1,2,3,4,5,40,200]){const p=await power(n);assert.ok(p>last,'第 '+n+' 關');last=p;}
  assert.equal(await power(1),1);assert.equal(await power(5),1.15);assert.ok(last>6);
  const sql=fs.readFileSync(path.join(root,'tools/supabase/tianmo-arena.sql'),'utf8');
- assert.ok(!/interval '[58] minutes' end/.test(sql));assert.ok(/elsif standing=0 then/.test(sql));assert.ok(sql.includes('power(1.3,least((p_stage-1)/4.0,80))'));
+ assert.ok(!/interval '[58] minutes' end/.test(sql));assert.ok(/elsif standing=0 then/.test(sql));assert.ok(sql.includes("ends_at:=stamp+interval '30 minutes'"));assert.ok(sql.includes('power(1.3,least((p_stage-1)/4.0,80))'));
 });
 
 function duel(){
@@ -102,7 +113,7 @@ test('攻擊真人要開強制攻擊；收到的補血與傷害各套用一次',
  g.ForceAttack.on=false;g.ClassBuffs={onHurt:(mob,n)=>{A.hitPeer(mob,n);return 0;}};g.mail=[[3,1,'hit',20,0]];await s.run();assert.equal(g.hp,65);await s.run();assert.deepEqual(s.sentLog.at(-1).q,[[1,'back',15,0]]);
  g.mail=[[4,1,'back',20,0]];await s.run();assert.equal(g.hp,50);await s.run();assert.deepEqual(s.sentLog.at(-1).q,[]);
  g.ClassBuffs=undefined;g.mail=[[5,1,'hit',999,0],[6,1,'heal',30,1]];await s.run();assert.equal(g.CharacterActions.dead,true);assert.equal(g.hp,0,'倒下後的補血無效');
- g.phase='rest';g.mail=[];let at;g.CharacterActions.revive=function(n){at=n;this.dead=false;g.hp=n;return true;};await s.run(400,2);assert.equal(at,1,'復活只有 1 HP');
+ g.phase='rest';g.mail=[];g.CharacterActions.dead=false;g.hp=1;await s.run(400,2);
  g.mail=[[7,1,'hit',20,0]];await s.run();assert.equal(g.hp,1,'休息時間不受攻擊');
 });
 test('復活血量：競技場 1 HP，一般復活仍補滿；MP 都不變',()=>{

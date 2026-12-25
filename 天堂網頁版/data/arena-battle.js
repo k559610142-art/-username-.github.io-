@@ -5,13 +5,13 @@ window.ArenaBattle=(()=>{
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const GAP=300,say=text=>window.GameChat?.say(text,'system');
  const mobs=new Map(),chat=[];
- let game=null,state=null,got=0,seq=0,flight=false,next=0,lastOk=0,sent=null,hits=new Map(),marks=[],moved=new Map(),actId=Date.now()%900000,hud=null,hudBody=null,drawer=null,hudKey='',result=null,lostNote=false,downAt=0,joinedAt=0;
+ let game=null,state=null,got=0,seq=0,flight=false,next=0,lastOk=0,sent=null,hits=new Map(),marks=[],moved=new Map(),actId=Date.now()%900000,hud=null,hudBody=null,drawer=null,hudKey='',result=null,lostNote=false,downAt=0,joinedAt=0,leaving=false,exitBtn=null,asking=null;
  let letters=[],mailNo=0,reflecting=false,shield=null,shieldAt=0; // 玩家互動：待送出的補血／攻擊、已收到的最大編號
  const peers=new Map(); // 座位 → 其他真人的選取用目標（畫面由 nearby-players.js 畫）
  const current=()=>window.Colosseum?.battle||null;
  function clearMobs(){for(const m of mobs.values())IslandMonsters.removeAlly(m);mobs.clear();}
  function reset(){
-  clearMobs();for(const m of peers.values())IslandMonsters.removeAlly(m);peers.clear();letters=[];mailNo=0;state=null;sent=null;hits=new Map();marks=[];moved=new Map();chat.length=0;lastOk=0;downAt=0;next=0;lostNote=false;
+  clearMobs();for(const m of peers.values())IslandMonsters.removeAlly(m);peers.clear();letters=[];mailNo=0;state=null;sent=null;hits=new Map();marks=[];moved=new Map();chat.length=0;lastOk=0;downAt=0;next=0;lostNote=false;leaving=false;dropAsk();
   window.NearbyPlayers?.arena([]);if(hud)hud.hidden=true;hudKey='';
  }
  const pendingHp=no=>(hits.get(no)||0)+(sent?.h?.find(h=>h[0]===no)?.[1]||0);
@@ -161,7 +161,11 @@ window.ArenaBattle=(()=>{
    hits=new Map();marks=[];moved=new Map();
    if(r.phase==='rest'){say('第 '+r.stage+' 關過關！8 秒後進入下一關。');}
   }
-  if(r.phase==='end'&&before?.phase!=='end'){result=r.world?r:{cleared:r.stage-1,best:r.best,players:r.players};showResult();}
+  if(r.phase==='end'&&before?.phase!=='end'){result=r.world?r:{cleared:r.cleared??r.stage-1,best:r.best,players:r.players,timeup:r.timeup};showResult();}
+  // 整場限時 30 分鐘：剩 5 分鐘與 1 分鐘時提醒
+  if(!r.world&&r.limit!=null&&before?.limit!=null)for(const m of [5,1])if(before.limit>m*60000&&r.limit<=m*60000)say('無限大戰剩下 '+m+' 分鐘，時間到就全員一起結算。');
+  // 後台記得已倒下（例如倒下後重新整理）：這裡也倒下。離場途中不處理，避免把已復活的人再打倒
+  if(!r.world&&!leaving&&(r.phase==='fight'||r.phase==='rest')&&r.players.find(p=>p.me)?.down&&CharacterActions.fall?.()){IslandNpcAi.updateRevive();say('你在這一場已經倒下，無法復活，請等待全員倒下或時間到後結算。');}
   syncPeers(r);openMail(r);
   window.NearbyPlayers?.arena(r.players.filter(p=>!p.me&&!p.lost),!!r.world);
  }
@@ -219,39 +223,53 @@ window.ArenaBattle=(()=>{
    if(!CharacterActions.dead){downAt=0;return;}downAt||=performance.now();
    if(state.phase==='fight'&&performance.now()-downAt>=10000&&CharacterActions.revive(1)){IslandNpcAi.updateRevive();downAt=0;say('你已復活，剩 1 HP，請先補血！');}return;
   }
-  if(state&&CharacterActions.dead&&state.phase!=='fight'&&state.phase!=='end'&&state.phase!=='wait'&&CharacterActions.revive(1)){IslandNpcAi.updateRevive();say('隊友過關，你已復活，剩 1 HP，請先補血。');}}
+  // 無限大戰倒下後不能復活（使用者 2026-12-25），等全員倒下一起結算；第 1 關開打前例外
+  if(state?.phase==='rest'&&!state.stage&&CharacterActions.dead&&CharacterActions.revive(1))IslandNpcAi.updateRevive();}
  const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
- // 世界 BOSS 戰況欄可收到畫面左側（抽屜）；收合時把手仍顯示 BOSS 剩餘血量與復活倒數。選擇記在這台裝置
- let shut=false;try{shut=localStorage.getItem('tianmo-world-hud')==='shut';}catch{}
- function toggleDrawer(){shut=!shut;try{localStorage.setItem('tianmo-world-hud',shut?'shut':'open');}catch{}hudKey='';drawHud();}
+ // 戰況欄可收到畫面左側（抽屜）；收合時把手仍顯示重點：世界 BOSS 為剩餘血量與復活倒數，無限大戰為關卡數與剩餘怪物。兩種場地各自記在這台裝置
+ const shut={world:false,arena:false};for(const k of Object.keys(shut))try{shut[k]=localStorage.getItem('tianmo-'+k+'-hud')==='shut';}catch{}
+ function toggleDrawer(){if(!state)return;const k=state.world?'world':'arena';shut[k]=!shut[k];try{localStorage.setItem('tianmo-'+k+'-hud',shut[k]?'shut':'open');}catch{}hudKey='';drawHud();}
+ // 任務按鈕會因護盾條等往下移：戰況欄永遠排在它下面，避免標題被蓋住
+ function placeHud(){
+  const quest=document.querySelector('.quest-tracker'),button=quest?.querySelector?.('.qt-drawer-toggle'),top=button?.offsetHeight?Math.ceil(quest.offsetTop+button.offsetHeight+6)+'px':'0px';
+  if(hud.arenaTop!==top){hud.arenaTop=top;hud.style.setProperty('--arena-top',top);}
+ }
  function drawHud(){
   if(!state){if(hud)hud.hidden=true;return;}
-  if(!hud){hud=el('section','arena-hud');hud.setAttribute('aria-label','無限大賽');hudBody=el('div','arena-body');drawer=el('button','arena-drawer');drawer.type='button';hud.append(hudBody,drawer);document.querySelector('.game').append(hud);
+  if(!hud){hud=el('section','arena-hud');hud.setAttribute('aria-label','無限大賽');hudBody=el('div','arena-body');drawer=el('button','arena-drawer');drawer.type='button';exitBtn=el('button','arena-leave','離開');exitBtn.type='button';exitBtn.setAttribute('aria-label','離開無限大戰');hud.append(hudBody,exitBtn,drawer);document.querySelector('.game').append(hud);
+   exitBtn.addEventListener('pointerdown',e=>e.stopPropagation());exitBtn.addEventListener('click',e=>{e.stopPropagation();exitBtn.blur?.();askLeave();});
    drawer.addEventListener('pointerdown',e=>e.stopPropagation());drawer.addEventListener('click',e=>{e.stopPropagation();toggleDrawer();drawer.blur?.();});
    // 點隊友名字＝設為補血對象，再點一次切回自己（名單常重畫，所以由外框接收）
    hud.addEventListener('pointerdown',e=>{const seat=e.target.closest?.('[data-seat]')?.dataset.seat,m=peers.get(Number(seat));if(seat==null||!m?.hp)return;e.preventDefault();e.stopPropagation();IslandMonsters.setSupport(IslandMonsters.support===m?null:m);hudKey='';});}
-  hud.hidden=false;const left=state.left-(performance.now()-got),alive=[...mobs.values()].filter(m=>m.hp>0).length;
+  // 倒下時畫面中央已有「結算離場」，不重複顯示
+  hud.hidden=false;exitBtn.hidden=!!state.world||state.phase==='end'||CharacterActions.dead;placeHud();const left=state.left-(performance.now()-got),alive=[...mobs.values()].filter(m=>m.hp>0).length;
   const boss=state.world&&mobs.get(1);
-  const title=state.world?(state.phase==='end'?'世界 BOSS 戰結束':'世界 BOSS'):state.phase==='wait'?'等待隊友進場':state.phase==='rest'?(state.stage?'第 '+state.stage+' 關過關':'準備開始'):state.phase==='end'?'挑戰結束':'第 '+state.stage+' 關'+(state.stage%4?'':'　BOSS');
-  const info=performance.now()-lastOk>3000?'重新連線中…':state.world?(state.phase==='end'?clock(left)+' 後離場':clock(left)):state.phase==='fight'?'剩餘怪物 '+alive+'　'+(state.spent==null?clock(left):'已打 '+clock(state.spent+performance.now()-got)):state.phase==='end'?clock(left)+' 後離場':clock(left);
+  const title=state.world?(state.phase==='end'?'世界 BOSS 戰結束':'世界 BOSS'):state.phase==='wait'?'等待隊友進場':state.phase==='rest'?(state.stage?'第 '+state.stage+' 關過關':'準備開始'):state.phase==='end'?'挑戰結束':'第 '+state.stage+' 關';
+  const rest=state.limit==null?null:state.limit-(performance.now()-got);
+  const info=performance.now()-lastOk>3000?'重新連線中…':state.world?(state.phase==='end'?clock(left)+' 後離場':clock(left)):state.phase==='fight'?'剩餘怪物 '+alive+'　'+(rest!=null?'剩餘 '+clock(rest):state.spent==null?clock(left):'已打 '+clock(state.spent+performance.now()-got)):state.phase==='end'?clock(left)+' 後離場':(state.phase==='rest'&&state.stage?'下一關 ':'')+clock(left)+(rest!=null?'　剩餘 '+clock(rest):'');
   const pick=IslandMonsters.support?.spawn.peer?IslandMonsters.support.spawn.seat:-1;
   const key=pick+title+info+(boss?boss.serverHp:'')+(CharacterActions.dead?Math.ceil(10-(performance.now()-downAt)/1000):'')+state.players.map(p=>p.name+p.damage+(p.hp||0)+p.down+p.lost).join()+hp;if(key===hudKey)return;hudKey=key;
   const rows=(state.world?[...state.players].sort((a,b)=>!!b.me-!!a.me||b.damage-a.damage).slice(0,10):state.players).map(p=>{const row=el('div','arena-mate'+(p.me?' me':'')+(p.seat===pick?' pick':'')),down=p.me?CharacterActions.dead:p.down,now=p.me?hp:Number(p.hp)||0,max=p.me?maxHp:Number(p.max)||1,bar=el('i'),fill=el('u');fill.style.width=Math.max(0,Math.min(100,now/max*100))+'%';bar.append(fill);if(!p.me&&!p.lost&&!down)row.dataset.seat=p.seat;
    row.append(el('b','',p.name),bar,el('span','',p.lost?'斷線':down?'倒下':Number(p.damage).toLocaleString()));return row;});
   const life=[];if(boss){const line=el('div','arena-boss'),bar=el('i'),fill=el('u');fill.style.width=boss.serverHp/boss.spawn.npc.hp*100+'%';bar.append(fill);line.append(bar,el('span','',Number(boss.serverHp).toLocaleString()+' / '+Number(boss.spawn.npc.hp).toLocaleString()));life.push(line);}
-  hudBody.replaceChildren(el('strong','',title),el('em','',info),...life,...rows);if(state.world&&state.players.length>10)hudBody.append(el('p','arena-more','同空間共 '+state.players.length+' 人'));if(state.world){if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','',Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒後復活；按「結算離場」就會離開。'));}else if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','','等隊友過關會復活，全員倒下就一起結算；按「結算離場」可先離開。'));
-  const closed=!!state.world&&shut;hud.className='arena-hud'+(closed?' shut':'');drawer.hidden=!state.world;
-  if(state.world){
-   const life=boss?Math.ceil(boss.serverHp/boss.spawn.npc.hp*100)+'%':'',wait=CharacterActions.dead&&state.phase==='fight'?Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒復活':'';
-   drawer.replaceChildren(...(closed?[el('b','','BOSS '+life),...(wait?[el('small','',wait)]:[])]:[]),el('span','',closed?'▶':'◀'));
-   drawer.setAttribute('aria-expanded',String(!closed));drawer.setAttribute('aria-label',closed?'展開世界 BOSS 戰況':'收合世界 BOSS 戰況');
+  // 無限大戰：關卡數獨立一行放大，剩餘怪物與時間放在下一行
+  const head=state.world?[el('strong','',title),el('em','',info)]:[el('div','arena-stage'),el('div','arena-info')];
+  if(!state.world){
+   head[0].append(el('strong','',title));if(state.phase==='fight'&&state.stage%4===0)head[0].append(el('span','','BOSS'));
+   head[1].append(...info.split('　').map(text=>el('span',rest!=null&&rest<=60000&&text.startsWith('剩餘 ')?'arena-hurry':'',text)));
   }
+  hudBody.replaceChildren(...head,...life,...rows);if(state.world&&state.players.length>10)hudBody.append(el('p','arena-more','同空間共 '+state.players.length+' 人'));if(state.world){if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','',Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒後復活；按「結算離場」就會離開。'));}else if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','','倒下後無法復活，全員倒下或時間到就一起結算；按「結算離場」可先離開。'));
+  const closed=shut[state.world?'world':'arena'],name=state.world?'世界 BOSS 戰況':'無限大戰戰況';hud.className='arena-hud'+(closed?' shut':'');
+  const down=CharacterActions.dead&&state.phase==='fight',brief=state.world?'BOSS '+(boss?Math.ceil(boss.serverHp/boss.spawn.npc.hp*100)+'%':''):title,
+   note=state.world?(down?Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒復活':''):down?'倒下':state.phase==='fight'?'剩 '+alive:'';
+  drawer.replaceChildren(...(closed?[el('b','',brief),...(note?[el('small','',note)]:[])]:[]),el('span','',closed?'▶':'◀'));
+  drawer.setAttribute('aria-expanded',String(!closed));drawer.setAttribute('aria-label',(closed?'展開':'收合')+name);
  }
  function showResult(){
   const box=el('dialog','diamond-commerce daily-check-in arena-window arena-result'),head=el('div','dc-heading'),body=el('div','dc-body');box.setAttribute('aria-label','無限大賽結果');
   const close=el('button','dc-close','✕');close.type='button';close.setAttribute('aria-label','關閉結果');close.onclick=()=>box.close();head.append(el('strong','','無限大賽結束'),close);
   body.append(el('p','arena-status',result.cleared?'通過第 '+result.cleared+' 關':'未通過第 1 關'),el('p','arena-room','個人最佳　第 '+result.best+' 關'));
-  if(result.settled)head.firstChild.textContent='無限大賽結算';
+  if(result.settled)head.firstChild.textContent='無限大賽結算';else if(result.timeup)head.firstChild.textContent='30 分鐘時間到';
   if(result.world){
    const n=v=>Number(v).toLocaleString(),mine=result.players.find(p=>p.me);head.firstChild.textContent=result.settled?'世界 BOSS 戰結算':'世界 BOSS 戰結束';box.setAttribute('aria-label','世界 BOSS 戰結果');
    body.replaceChildren(el('p','arena-status',{killed:'世界 BOSS 已被擊敗！',time:'你的挑戰時間結束',closed:'這一場世界 BOSS 已結束'}[result.reason]||(result.settled?'你已倒下並離場':'挑戰結束')),
@@ -264,7 +282,7 @@ window.ArenaBattle=(()=>{
   const row=el('div','arena-actions'),out=el('button','dc-button arena-main',result.settled?'關閉':'離開競技場'),settled=result.settled;out.type='button';out.onclick=()=>{box.close();if(!settled)leave();};row.append(out);body.append(grid,row);box.append(head,body);
   box.addEventListener('close',()=>box.remove());document.querySelector('.game').append(box);box.showModal();
  }
- function leave(){if(CharacterActions.dead){CharacterActions.revive();IslandNpcAi.updateRevive();}window.Colosseum?.quit(true);}
+ function leave(){leaving=true;if(CharacterActions.dead){CharacterActions.revive();IslandNpcAi.updateRevive();}window.Colosseum?.quit(true);}
  // 倒下的玩家結算離場：先留下目前成績再送出場外。活動已結束時就是一般離場
  function settle(){
   if(!game)return false;
@@ -272,15 +290,27 @@ window.ArenaBattle=(()=>{
   if(state){result=state.world?{...state,settled:true}:{cleared:Math.max(0,state.phase==='rest'?state.stage:state.stage-1),best:state.best,players:state.players,settled:true};showResult();}
   leave();return true;
  }
+ // 無限大戰站著也能離開（使用者 2026-12-25）：先確認再結算離場。用遊戲內視窗，確認時戰鬥與同步照常進行
+ // 立即移除，不等 close 事件（畫面在背景時會延後送達）
+ function dropAsk(){const box=asking;asking=null;if(box){box.close();box.remove();}}
+ function askLeave(){
+  if(!game||!state||state.world||asking)return false;
+  if(state.phase==='end')return settle();
+  const box=asking=el('dialog','diamond-commerce daily-check-in arena-window arena-ask'),head=el('div','dc-heading'),body=el('div','dc-body'),row=el('div','arena-actions'),yes=el('button','dc-button','確定離開'),no=el('button','dc-button arena-main','繼續戰鬥');
+  box.setAttribute('aria-label','離開無限大戰');yes.type=no.type='button';no.onclick=dropAsk;yes.onclick=()=>{dropAsk();settle();};
+  head.append(el('strong','','離開無限大戰？'));row.append(no,yes);
+  body.append(el('p','arena-status','離開後無法回到這一場。'),el('p','arena-room',state.stage?'今天的次數已經使用，會以目前成績結算。隊友仍會繼續戰鬥。':'還沒開打，不會扣今天的次數。'),row);box.append(head,body);
+  box.addEventListener('close',()=>{if(asking===box)dropAsk();});document.querySelector('.game').append(box);box.showModal();return true;
+ }
  function tick(){
   const now=current();
   if(now?.id!==game?.id||now?.character!==game?.character){reset();game=now;if(game){seq=Date.now();joinedAt=performance.now();}}
   if(!game)return;
-  revive();drawHud();
+  revive();drawHud();if(state?.phase==='end')dropAsk();
   if(state?.phase==='end'&&performance.now()-got>state.left&&!flight){document.querySelector('.arena-result')?.close();leave();next=performance.now()+3000;return;}
   if(!flight&&performance.now()>=next)sync();
  }
  document.addEventListener('player-chat',e=>{const text=String(e.detail||'').trim();if(game&&text&&!/^[/"／]/.test(text)&&chat.length<4)chat.push(text.slice(0,60));});
  setInterval(tick,100);
- return {settle,canHeal,canHit,hitPeer,healPeer,healNear,get peers(){return [...peers.values()];},get stale(){return !!game&&performance.now()-Math.max(lastOk,joinedAt)>30000;},taken,detours,hit,mark,advance,get active(){return !!game;},get state(){return state;},get mobs(){return [...mobs.values()];}};
+ return {settle,askLeave,canHeal,canHit,hitPeer,healPeer,healNear,get peers(){return [...peers.values()];},get stale(){return !!game&&performance.now()-Math.max(lastOk,joinedAt)>30000;},taken,detours,hit,mark,advance,get active(){return !!game;},get state(){return state;},get mobs(){return [...mobs.values()];}};
 })();

@@ -5,7 +5,7 @@ window.Colosseum=(()=>{
  const bounds=[33491,32721,33519,32748],size=4,outside=[33499,32766],seats=[[33500,32738],[33504,32738],[33500,32742],[33504,32742]];
  const guard={id:50008,name:'競技場警衛',gfx:148,x:33500,y:32747,heading:4}; // 場內出口，外觀與編號照原版
  islandMonsterSpawns.push({spawnId:950000000+guard.id,zone:guard.name,count:1,npcId:guard.id,mapId:4,resident:true,group:0,point:[guard.x,guard.y],random:[0,0],bounds:[guard.x,guard.y,guard.x,guard.y],heading:guard.heading,respawn:[0,0],movement:0,npc:{...islandMonsterTemplates[guard.id],name:guard.name,gfx:guard.gfx}});
- NATIVE_NPC_DIALOGS.html['giran-arena-out']='<body><p>活動結束或倒下後，才能離開競技場。</p><br><a action="teleport giran-arena-out">離開競技場</a></body>';
+ NATIVE_NPC_DIALOGS.html['giran-arena-out']='<body><p>活動結束或倒下後，才能離開競技場。無限大戰可以按左邊戰況欄的「離開」提前離場。</p><br><a action="teleport giran-arena-out">離開競技場</a></body>';
  NATIVE_NPC_DIALOGS.actions[guard.id]={normal:'giran-arena-out',chaotic:'giran-arena-out',teleport:'',teleportA:'',currency:40308};
  TELEPORTER_DATA.routes.push({npcId:guard.id,action:'teleport giran-arena-out',name:'奇岩競技場外',x:outside[0],y:outside[1],mapId:4,heading:5,price:0});
 
@@ -94,28 +94,28 @@ window.Colosseum=(()=>{
    room=r.room;notice='';if(typeof closePanel==='function')closePanel();dialog?.close();say('已進入世界 BOSS 戰場。傭兵與寵物在場外等候，離場後會回來。');
   }catch(e){if(token===version){notice=errorText(e);render();}}
  }
- // 場內鎖定（使用者 2026-12-25）：活動結束或人物倒下才能離場。與後台斷線超過 30 秒時放行，避免卡在場內
+ // 場內鎖定（使用者 2026-12-25）：活動結束或人物倒下才能離場（無限大戰另可按戰況欄的「離開」，走 ArenaBattle.askLeave）。與後台斷線超過 30 秒時放行，避免卡在場內
  function locked(){
   if(!inside()||moving||!(room||state?.match?.entered&&entered)||CharacterActions.dead)return false;
   const battle=window.ArenaBattle;return !!battle?.active&&battle.state?.phase!=='end'&&!battle.stale;
  }
- const lockText='競技場內無法傳送離開，活動結束或倒下後才能離場。';let lockNoteAt=-1e9;
+ const lockText=()=>window.ArenaBattle?.state&&!ArenaBattle.state.world?'無限大戰內無法傳送，要離場請按左邊戰況欄的「離開」。':'競技場內無法傳送離開，活動結束或倒下後才能離場。';let lockNoteAt=-1e9;
  // 傳送類功能共用：鎖定時提示並回傳 true
- function blockTravel(){if(!locked())return false;const t=performance.now();if(t-lockNoteAt>3000){lockNoteAt=t;window.toast?.(lockText);}return true;}
+ function blockTravel(){if(!locked())return false;const t=performance.now();if(t-lockNoteAt>3000){lockNoteAt=t;window.toast?.(lockText());}return true;}
  async function quitWorld(){
   room=null;world=world&&{...world,room:null};const was=inside();sendWorld('leave').catch(()=>{});
   if(was)await move(...outside);render();return true;
  }
  // force：戰鬥已結算（arena-battle.js），一定送出場外；通知後台失敗時由 tick 再送一次
  async function quit(force=false){
-  if(force!==true&&locked()){notice=lockText;render();return false;}
+  if(force!==true&&locked()){notice=lockText();render();return false;}
   if(room)return quitWorld();
   const was=inside();
   const ok=await act('leave');if(ok&&was)entered=false;if(was&&(ok||force===true))await move(...outside);
   return ok;
  }
  // 視窗內的離場按鈕：戰鬥中倒下時先結算
- function exit(){if(locked()){notice=lockText;render();return;}if(window.ArenaBattle?.active){dialog?.close();ArenaBattle.settle();}else quit();}
+ function exit(){if(locked()){if(window.ArenaBattle?.state&&!ArenaBattle.state.world){dialog?.close();ArenaBattle.askLeave();return;}notice=lockText();render();return;}if(window.ArenaBattle?.active){dialog?.close();ArenaBattle.settle();}else quit();}
  function tick(){
   const who=playing(),t=performance.now();
   if(who!==owner){reset();if(!who)return;owner=who;since=t;}
@@ -191,7 +191,7 @@ window.Colosseum=(()=>{
   }
   body.append(row);
   const note=el('p','dc-notice',notice);note.setAttribute('role','status');body.append(note);
-  const rules=el('ul','arena-rules');for(const text of ['每個帳號每天可以打一次，台灣時間 0 點重置。第 1 關開打才計算，斷線重連回同一場不會多扣。','滿 4 人後，系統會將 4 人同時傳送進奇岩競技場。','可以一個人配對，也可以先組 2～4 人的隊伍。隊伍不會被拆開。','不能帶傭兵與假人隊友，也不能召喚寵物，寵物會留在寵物空間，離場後自動回來。','配對時可以關閉這個視窗繼續遊戲，但請讓遊戲畫面保持開啟。','4 人打同一批怪物，血量與位置同步。前 3 關各 40 隻，第 4 關 BOSS，之後循環。每過一關，怪物與 BOSS 的血量和攻擊都會再提高，沒有最後一關。','沒有時間限制。倒下後可以等隊友過關復活，全員倒下時一起結算；也可以按「結算離場」先離開。場內倒下不扣經驗。','場內怪物給經驗。每輪前 3 關的小怪會掉寵物經驗卡 +100（3%）與 +200（1%）、武魂結晶（5%）、魔法娃娃成長藥劑（3%）、對盔甲施法的卷軸（0.5%）、對武器施法的卷軸（0.3%）。','每次擊敗 BOSS 必得寵物經驗卡 +500、金幣 10 萬～20 萬、武魂結晶 20～40 個、魔法娃娃成長藥劑 3～5 瓶，另有機率得到對盔甲施法的卷軸（30%）、對武器施法的卷軸（20%）、喚醒石（3%）、鑽石抽獎卷（1%）。','站著的玩家各自獲得，倒下時沒有。請先留背包空間。','場內不能使用瞬間移動、回家卷軸與其他傳送。活動結束或倒下後才能結算離場，離場後無法回到同一場。'])rules.append(el('li','',text));
+  const rules=el('ul','arena-rules');for(const text of ['每個帳號每天可以打一次，台灣時間 0 點重置。第 1 關開打才計算，斷線重連回同一場不會多扣。','滿 4 人後，系統會將 4 人同時傳送進奇岩競技場。','可以一個人配對，也可以先組 2～4 人的隊伍。隊伍不會被拆開。','不能帶傭兵與假人隊友，也不能召喚寵物，寵物會留在寵物空間，離場後自動回來。','配對時可以關閉這個視窗繼續遊戲，但請讓遊戲畫面保持開啟。','4 人打同一批怪物，血量與位置同步。前 3 關各 40 隻，第 4 關 BOSS，之後循環。每過一關，怪物與 BOSS 的血量和攻擊都會再提高，沒有最後一關。','每場限時 30 分鐘，從第 1 關開打算起，過關休息也計入，時間到就全員一起結算。倒下後整場無法復活，過關也不會；可以留在場內等全員倒下或時間到一起結算，也可以按「結算離場」先離開。場內倒下不扣經驗。','場內怪物給經驗。每輪前 3 關的小怪會掉寵物經驗卡 +100（3%）與 +200（1%）、武魂結晶（5%）、魔法娃娃成長藥劑（3%）、對盔甲施法的卷軸（0.5%）、對武器施法的卷軸（0.3%）。','每次擊敗 BOSS 必得寵物經驗卡 +500、金幣 10 萬～20 萬、武魂結晶 20～40 個、魔法娃娃成長藥劑 3～5 瓶，另有機率得到對盔甲施法的卷軸（30%）、對武器施法的卷軸（20%）、喚醒石（3%）、鑽石抽獎卷（1%）。','站著的玩家各自獲得，倒下時沒有。請先留背包空間。','場內不能使用瞬間移動、回家卷軸與其他傳送。還站著時可以按左邊戰況欄的「離開」提前離場，離場後無法回到同一場，次數也不會退回。'])rules.append(el('li','',text));
   body.append(rules);
  }
  function renderWorld(body){
