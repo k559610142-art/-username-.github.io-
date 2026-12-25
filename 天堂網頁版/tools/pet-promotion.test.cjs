@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const read=f=>fs.readFileSync(__dirname+'/../data/'+f+'.js','utf8');
 const sql=f=>fs.readFileSync(__dirname+'/supabase/'+f+'.sql','utf8');
-const capXp=[12250,12250,12250,14850,17700,20800,31600];
+const capXp=[12250,12250,12250,87250,282250,682250,2182250];
 const plain=value=>JSON.parse(JSON.stringify(value));
 function session({pets={},inventory=[]}={}){
  const store=new Map(),roles=[{id:'hero',collection:[]},{id:'alt',collection:[]}];
@@ -35,8 +35,20 @@ test('升星保留等級，每星最大 HP、命中 +5%，普攻 +2%，不重複
    [Math.floor(basis.maxHp*(100+5*star)/100),Math.floor(basis.physicalAttack*(100+2*star)/100),Math.floor(basis.accuracy*(100+5*star)/100)]);
  }
  // 升級預告與實際增加量一致。
- const before=at(6,20800),after=at(6,5*66*65);
+ const before=at(6,682250),after=at(6,782250);
  assert.deepEqual([after.maxHp-before.maxHp,after.physicalAttack-before.physicalAttack,after.accuracy-before.accuracy],Array.from(before.next));
+});
+test('升級經驗表：50 級前為等級 ×10，50 級起照指定數值，前後台上限一致',()=>{
+ const M=session().MonsterPetCollars,pet={...M.template(45237)},need=[5000,10000,15000,20000,25000,30000,35000,40000,40000,50000,60000,70000,80000,90000,...Array(16).fill(100000)];
+ let xp=0;for(let level=1;level<80;level++){
+  const stats=M.calculateStats(pet,{aptitude:80,xp,star:6},ids[0]),want=level<50?10*level:need[level-50];
+  assert.equal(stats.level,level);assert.equal(stats.required,want);assert.equal(stats.progress,0);
+  assert.equal(M.calculateStats(pet,{aptitude:80,xp:xp+want-1,star:6},ids[0]).level,level);xp+=want;
+ }
+ assert.equal(xp,2182250);assert.deepEqual(capXp.map((_,star)=>M.maxXpOf({star})),capXp);
+ assert.ok(sql('tianmo-pet-promotion').includes('(array['+capXp.join(',')+'])[p_star+1]'));
+ // 舊存檔經驗不變，超過 50 級的照新表重算
+ assert.deepEqual([[3,14850],[6,31600]].map(([star,old])=>M.calculateStats(pet,{aptitude:80,xp:old,star},ids[0]).level),[50,52]);
 });
 test('六次晉級的材料、金幣、藥劑與資質條件',()=>{
  const rules=[[3,1e7,100],[2,1e7,100],[3,2e7,200],[4,3e7,500],[5,4e7,1000],[6,5e7,3000]];
@@ -198,15 +210,15 @@ test('商城寵物 SQL：晉級、費用、更名、越權與重跑',async()=>{
   await assert.rejects(promote(pets[0],2,pets.slice(6,9),3),/TM_PET_COST/);assert.equal(await count(),6);
   await db.exec(`update tm_beta_account_assets set snapshot=jsonb_set(snapshot,'{characters,hero,inventory}','[{"uid":"g","key":"etcitem:40308","count":50000000},{"uid":"a","key":"etcitem:60219","count":3000}]');
    insert into tm_shop_pets(user_id,pet_id,aptitude) values('${me}',3000011,80);
-   update tm_shop_pets set star=5,xp=20800,aptitude=80 where user_id='${me}';update tm_shop_pets set aptitude=79 where pet_id=3000011`);
+   update tm_shop_pets set star=5,xp=682250,aptitude=80 where user_id='${me}';update tm_shop_pets set aptitude=79 where pet_id=3000011`);
   const six=[...pets.slice(6),3000001,3000011];
   assert.equal(six.length,6);
   await assert.rejects(promote(pets[0],5,six,3),/TM_PET_INVALID/);
   await db.exec('update tm_shop_pets set aptitude=80 where pet_id=3000011');
   done=await promote(pets[0],5,six,3);assert.equal(done.pets[0].star,6);assert.deepEqual(done.inventory,[]);
-  await db.exec(`update tm_shop_pets set xp=31599,character_id='hero',lease='${me}' where pet_id=${pets[0]}`);
-  for(const xp of [31599,31600])await db.query("select tm_shop_pet_state('hero','gain',$1,$2,$3)",[pets[0],me,xp]);
-  assert.equal((await db.query('select xp from tm_shop_pets where pet_id=$1',[pets[0]])).rows[0].xp,31600);
+  await db.exec(`update tm_shop_pets set xp=2182249,character_id='hero',lease='${me}' where pet_id=${pets[0]}`);
+  for(const xp of [2182249,2182250])await db.query("select tm_shop_pet_state('hero','gain',$1,$2,$3)",[pets[0],me,xp]);
+  assert.equal((await db.query('select xp from tm_shop_pets where pet_id=$1',[pets[0]])).rows[0].xp,2182250);
   const rename=name=>db.query("select tm_rename_shop_pet('hero',$1,$2) r",[pets[0],name]).then(x=>x.rows[0].r[0].name);
   assert.equal(await rename(' 小  獅 '),'小 獅');assert.equal(await rename(''),null);
   for(const bad of ['<b>','a\\b','一二三四五六七八九十一二三'])await assert.rejects(rename(bad),/TM_PET_NAME/);

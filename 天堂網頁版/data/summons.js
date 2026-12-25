@@ -462,6 +462,13 @@ const Summons=(()=>{
    }
    return;
   }
+  growPets(mob);
+  if(mob.spawn.resident||protectedBoss(mob.spawn)||mob.spawn.npc.raw?.cant_resurrect)return;
+  corpses.unshift({npcId:mob.spawn.npcId,x:mob.x,y:mob.y,mapId:window.activeMapId||0,time:now()});corpses.length=Math.min(corpses.length,8);
+ }
+ // 怪物死亡時，有打到牠且還活著的出戰寵物各得 1 經驗，不論最後一擊是誰（island-monsters.js markDead 也會呼叫；名單用過即清，不會重複給）
+ function growPets(mob){
+  if(!mob.petGrowthAttackers)return;
   for(const ally of allies){
    if(mob.spawn.resident||mob.spawn.npc.kind!=='L1Monster'||!mob.petGrowthAttackers?.has(ally.mob)||!ally.mob.hp||!ally.mob.petStats)continue;
    const pet=ally.mob,previous=pet.petStats.level;
@@ -477,8 +484,6 @@ const Summons=(()=>{
    }
   }
   delete mob.petGrowthAttackers;
-  if(mob.spawn.resident||protectedBoss(mob.spawn)||mob.spawn.npc.raw?.cant_resurrect)return;
-  corpses.unshift({npcId:mob.spawn.npcId,x:mob.x,y:mob.y,mapId:window.activeMapId||0,time:now()});corpses.length=Math.min(corpses.length,8);
  }
 
  // ---- ally AI (called from IslandMonsters.advance for spawn.ally) ----
@@ -681,5 +686,5 @@ const Summons=(()=>{
  const activePetIds=()=>allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob.spawn.npcId);
  return {capacity,managed,command,hurt,get healingSummons(){return allies.filter(a=>['summon','elemental','tame','hatchling','zombie'].includes(a.kind)).map(a=>a.mob);},
  get battlePets(){return allies.filter(a=>a.kind==='collar'||a.kind==='shopPet').map(a=>a.mob);},petSpaceError,freePetSlots,releaseShopPet,absorbShopPet,promoteCloudPet,renameShopPet,activePetIds,refreshPetGrowth,refreshBattlePets,loadShopPets,toggleShopPet,get shopPets(){return shopOwner===window.activeCharacterId?shopPets:[];},
- get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get hudMobs(){return owner===window.activeCharacterId?allies.map(a=>a.mob):[];},get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
+ get activeShopPet(){return allies.find(a=>a.kind==='shopPet')?.mob.spawn.npcId??null;},hatch,useCollar,registeredPet,petCooldown,toggleRegisteredPet,get activeRegisteredPet(){return allies.find(a=>a.kind==='collar')?.mob.spawn.npcId??null;},previewPet,prepare,prepareShadow,activeShadow,update,drive,killed,growPets,restore,get snapshot(){return owner===window.activeCharacterId?snapshot().filter(a=>a.kind!=='collar'):[];},release:()=>release(),get hudMobs(){return owner===window.activeCharacterId?allies.map(a=>a.mob):[];},get mobs(){return allies.map(a=>a.mob);},get list(){return allies.map(a=>({name:a.mob.spawn.npc.name,hp:a.mob.hp,kind:a.kind}))},get room(){return room();},hasRing:()=>hasRing(),useLast(){if(lastChosen===null)return false;chosen=lastChosen;quantity=lastQuantity;return true;},get lastName(){return lastChosen===null?null:lastChosen===-1?'普通召喚':islandMonsterTemplates[RING_IDS[lastChosen]]?.name||null;}};
 })();window.Summons=Summons;

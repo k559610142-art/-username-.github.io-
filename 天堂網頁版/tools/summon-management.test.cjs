@@ -95,3 +95,15 @@ test('寵物欄：已召喚的排最前，其次是勾選出戰的，其餘維�
  const pets=[1,2,3,4,5].map(npcId=>({npcId})),out=vm.runInNewContext(line+sort+'pets.map(p=>p.npcId)',{pets,team:[3,5],active:id=>id===5});
  assert.deepEqual([...out],[5,3,1,2,4]);
 });
+test('寵物經驗：打到過就各得 1，不論誰收尾；沒打到、已倒下不給，也不重複給',()=>{
+ const src=read('summons'),isl=read('island-monsters'),got=[];
+ const pet=id=>({hp:10,petStats:{level:1},petName:id,spawn:{npcId:id,ally:true,npc:{}}}),a=pet('甲'),b=pet('乙'),miss=pet('沒打到'),down=pet('倒下');down.hp=0;
+ const c={allies:[a,b,miss,down].map(mob=>({mob,kind:'collar'})),TdjSystems:{updatePet:id=>{got.push(id);return true;}},GameEntry:{},applyPetGrowth(){},toast(){},protectedBoss:()=>false,corpses:[],now:()=>0,
+  islandMonsterFrames:{},movementTime:()=>0,monsterRespawnMinimum:()=>0,selected:null,directions:[],loadSheet(){}};
+ c.window=c;vm.createContext(c);const cut=(s,from,to)=>s.slice(s.indexOf(from),s.indexOf(to,s.indexOf(from)));
+ vm.runInContext(cut(src,' function killed(mob)',' // ---- ally AI')+cut(isl,'  function markDead(','  // 2026-11-21 傷害數字')+';window.Summons={killed,growPets};',c);
+ const mob=()=>({hp:1,x:0,y:0,heading:0,spawn:{npcId:1,mapId:0,respawn:[1,1],npc:{kind:'L1Monster'}},petGrowthAttackers:new Set([a,b,down])});
+ c.markDead(mob());assert.deepEqual(got.splice(0),['甲','乙'],'傭兵或隊友收尾');
+ const m=mob();c.killed(m);c.markDead(m);assert.deepEqual(got.splice(0),['甲','乙'],'角色或寵物收尾只給一次');
+ const none=mob();delete none.petGrowthAttackers;c.markDead(none);assert.deepEqual(got,[]);
+});

@@ -684,7 +684,7 @@ const IslandMonsters = (() => {
   function supportOk(mob){return !!mob&&!mob.spawn.decoration&&mob.hp>0&&mobs.includes(mob)&&(mob.spawn.mapId||0)===(window.activeMapId||0)&&!mob.fp?.hidden&&!mob.fp?.vanish;}
   function setSupport(mob){if(mob&&!supportOk(mob))mob=null;const changed=support!==mob;support=mob;redrawSoon();if(changed)window.toast?.(mob?'輔助目標：'+(mob.fp?.name||mob.spawn.npc.name)+'（治癒／增益會放在對方身上，按 SELF 切回自己）':'輔助目標：自己');return true;}
   function markDead(mob,at=movementTime(),respawnAt=null){
-    delete mob.petGrowthAttacker;
+    if(mob.petGrowthAttackers)globalThis.Summons?.growPets?.(mob); // 傭兵、隊友收尾時，寵物也有經驗
     globalThis.ClassBuffs?.clearTarget?.(mob);
     const frames=islandMonsterFrames[mob.spawn.npc.gfx]?.['d'+mob.heading+'/death']||islandMonsterFrames[mob.spawn.npc.gfx]?.['d0/death'];
     const duration=frames?.reduce((sum,f)=>sum+f[5],0)||0;

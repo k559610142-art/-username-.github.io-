@@ -30,7 +30,11 @@ const MonsterPetCollars=(()=>{
   {count:4,gold:30000000,potions:500},{count:5,gold:40000000,potions:1000},{count:6,gold:50000000,potions:3000,minAptitude:80}
  ];
  const starOf=record=>Number.isInteger(record?.star)&&record.star>0?Math.min(maxStar,record.star):0;
- const maxXpOf=record=>{const level=starCaps[starOf(record)];return 5*level*(level-1);};
+ // 升下一級需要的經驗：50 級以前是等級 ×10；50 級起用下表（50→51、51→52…），64→65 起每級 100,000。後台 tm_shop_pet_max_xp 的累積值要一致。
+ const lateXp=[5000,10000,15000,20000,25000,30000,35000,40000,40000,50000,60000,70000,80000,90000];
+ const needXp=level=>level<50?10*level:lateXp[level-50]??100000;
+ const levelXp=[0,0];for(let level=1;level<starCaps[maxStar];level++)levelXp[level+1]=levelXp[level]+needXp(level); // 到達該級的累積經驗
+ const maxXpOf=record=>levelXp[starCaps[starOf(record)]];
  const goldKey='etcitem:40308',potionKey='etcitem:60219';
  const held=(rows,key)=>rows.reduce((sum,row)=>sum+(row.key===key&&!row.slot?row.count:0),0);
  function payPromotion(rows,rule){
@@ -110,7 +114,7 @@ const MonsterPetCollars=(()=>{
  }
  function calculateStats(pet,record={aptitude:50,xp:0},id=record.id??pet.npcId??pet.id){
   const {aptitude,xp}=record,star=starOf(record),maxLevel=starCaps[star];
-  const level=Math.min(maxLevel,Math.floor((1+Math.sqrt(1+4*xp/5))/2));
+  let level=1;while(level<maxLevel&&xp>=levelXp[level+1])level++;
   const multiplier=150+aptitude;
   // 個體編號與升級次數決定固定亂數序列。重登、離線補級及吸收資質都沿用原分配。
   let seed=2166136261;
@@ -136,8 +140,8 @@ const MonsterPetCollars=(()=>{
   const current=totals(level),start=totals(1);
   const [maxHp,physicalAttack,accuracy]=current,[hp,attack,hit]=current.map((value,index)=>value-start[index]);
   return {star,maxLevel,maxMp:50+level+star*20,type:pet.growth[2]>pet.growth[1]?'補助型':'戰鬥型',aptitude,level,hp,attack,hit,maxHp,physicalAttack,accuracy,criticalRate:pet.shop?8:5,multiplier:multiplier/200,
-   progress:xp-5*level*(level-1),required:level===maxLevel?0:10*level,
+   progress:xp-levelXp[level],required:level===maxLevel?0:needXp(level),
    next:level===maxLevel?null:totals(level+1).map((value,index)=>value-current[index])};
  }
- return {promotions,maxStar,starCaps,starOf,maxXpOf,held,goldKey,potionKey,payPromotion,canSacrifice,canPromote,cleanName,species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record,id)};
+ return {promotions,maxStar,starCaps,starOf,maxXpOf,levelXp,held,goldKey,potionKey,payPromotion,canSacrifice,canPromote,cleanName,species,template,byKey,byNpc,eligiblePet,drop,rollItem,profiles,calculateStats,deathCooldownMs,remainingCooldown,stats:(id,record)=>calculateStats(template(id),record,id)};
 })();window.MonsterPetCollars=MonsterPetCollars;

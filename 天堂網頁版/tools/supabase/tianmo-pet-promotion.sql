@@ -4,8 +4,8 @@ begin;
 
 create or replace function public.tm_shop_pet_max_xp(p_star integer) returns integer
 language sql immutable set search_path='' as $$
- -- 0～6 星等級上限 50、50、50、55、60、65、80。經驗公式為 5 × 等級 × (等級 - 1)。
- select 5*lv*(lv-1) from (select (array[50,50,50,55,60,65,80])[p_star+1] as lv) caps;
+ -- 0～6 星等級上限 50、50、50、55、60、65、80 的累積經驗（2026-12-25 新經驗表，和 monster-pet-collars.js 的 levelXp 一致）。
+ select (array[12250,12250,12250,87250,282250,682250,2182250])[p_star+1];
 $$;
 revoke all on function public.tm_shop_pet_max_xp(integer) from public,anon,authenticated;
 
@@ -157,3 +157,4 @@ grant execute on function public.tm_rename_shop_pet(text,integer,text),
  public.tm_promote_shop_pet(text,integer,integer,integer[],bigint) to authenticated;
 notify pgrst,'reload schema';
 commit;
+select 'TM_PET_XP_V2' as feature,public.tm_shop_pet_max_xp(6) as max_xp;
