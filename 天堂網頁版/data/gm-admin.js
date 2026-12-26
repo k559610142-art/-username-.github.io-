@@ -197,7 +197,7 @@ for(const [name,rows]of [['npc',WORLD_BOSS_LIST.boss],['minionNpc',WORLD_BOSS_LI
  if(name==='minionNpc')worldField(name).add(new Option('不放小怪','0'));
  for(const [id,label,level,hp]of rows)worldField(name).add(new Option(label+'（Lv.'+level+'，血量 '+hp.toLocaleString()+'）',id));
 }
-function worldHint(){const row=worldNames.get(Number(worldField('npc').value));document.querySelector('#world-boss-hint').textContent=row?'原本血量 '+row[3].toLocaleString()+'。這是全服一起扣的血量，建議依參加人數調高。'+(row[0]===990901?'攻擊 1 倍時，中等防禦的玩家大約每下：普攻 170、連環掌 520、降龍掌與陰陽旋風 240、禮物雨 280；血量低於三成再多兩成。':''):'';}
+function worldHint(){const row=worldNames.get(Number(worldField('npc').value));document.querySelector('#world-boss-hint').textContent=row?'原本血量 '+row[3].toLocaleString()+'。這是全服一起扣的血量，建議依參加人數調高。'+(row[0]===990901?'攻擊 1 倍時，中等防禦的玩家大約每下：普攻 170、連環掌 520、降龍掌與陰陽旋風 240、禮物雨 280；變身後再乘：爆衣 1.5、賽亞老人1 2、賽亞老人2 2.5、賽亞老人3 3、終極 5 倍。':''):'';}
 worldField('npc').onchange=()=>{const row=worldNames.get(Number(worldField('npc').value));if(row)worldField('hp').value=row[3];worldHint();};
 worldField('minionNpc').onchange=()=>{const row=worldNames.get(Number(worldField('minionNpc').value));worldField('minionCount').value=row?Math.max(1,Number(worldField('minionCount').value)||10):0;if(row)worldField('minionHp').value=row[3];};
 // 寶物與名次獎勵：沿用贈禮的道具清單，也接受唯一的道具名稱

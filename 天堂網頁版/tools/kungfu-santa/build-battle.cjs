@@ -9,6 +9,8 @@ const FORMS=[
  {gfx:990909,hp:30,title:'終極賽亞老人',say:'變身終極賽亞老人',tone:'gold',sheet:'kungfu-santa-ultimate.webp',art:'assets/interface/kungfu-santa-ultimate.webp?v=1'}
 ];
 for(const f of FORMS)f.side=f.sheet.replace('.webp','-side.webp'); // 側面圖集（puppet.html?form=N&side=1）
+// 攻擊倍率（使用者 2026-12-26）：未變身 1 倍，boss-combat.js 的 strength() 讀取
+FORMS.forEach((f,i)=>f.power=[1.5,2,2.5,3,5][i]);
 for(const f of FORMS.slice(3))f.ki=1; // 會龍拳／龜派氣功／元氣彈
 // 變身影片與原聲（使用者 2026-12-26 提供）：爆衣、賽亞老人1～3 各一段；終極沒有影片，只借用第 4 段的聲音
 FORMS.forEach((f,i)=>{f.roar='santa-morph'+Math.min(4,i+1);if(i<4){f.film='assets/interface/kungfu-santa-morph'+(i+1)+'.mp4?v=1';f.filmMs=[2083,2750,4333,4583][i];}});

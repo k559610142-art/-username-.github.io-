@@ -5,14 +5,16 @@ window.BossCombat=(()=>{
  // 競技場世界 BOSS（使用者 2026-12-26）：必定命中；普通攻擊擴散到目標周圍 3 格，傷害技能範圍至少 8 格
  const world=m=>!!m?.spawn?.arena&&!!m.spawn.boss,SPREAD=3,WIDE=8,WAVE=990904;
  const rage=m=>is(m)&&m.hp>0&&m.hp*10<m.spawn.npc.hp*3;
+ // 變身階段的攻擊倍率（範本 battle[].power；尚未變身＝1）。有變身倍率時不再疊加低血量的 1.2 倍，倍率就是最終值
+ const strength=m=>m?.form&&[].concat(m.spawn?.npc?.battle||[])[m.form-1]?.power||1;
  function scale(m,k,amount){
-  if(m?.spawn?.arena)amount*=m.spawn.arena.power; // 無限大賽每關提高攻擊
+  const form=strength(m);if(m?.spawn?.arena)amount*=m.spawn.arena.power*form; // 無限大賽每關提高攻擊；世界 BOSS 再乘變身階段
   if(!is(m)||amount<=0)return amount;
   const level=m.spawn.npc.level,dragon=dragons.get(m.spawn.npcId);
   const factors=dragon||(level<50?[1.3,1.2,1.1]:level<70?[1.6,1.4,1.2]:level<90?[2,1.6,1.3]:level<110?[2.3,1.8,1.4]:level>=170?[1.8,1.35,1.12]:[2,1.5,1.2]);
   const magic=k?.type===2,ultimate=dragon&&k?.spell?.name?.includes('安息');
   const permille=ultimate?85:Math.round(factors[magic?2:k?1:0]*1000);
-  const raw=amount*permille*(rage(m)?12:10)/10000;
+  const raw=amount*permille*(rage(m)&&form===1?12:10)/10000;
   return Math.floor(dragon?Math.min(raw,ultimate?1200:magic?950:800):raw);
  }
  const effects=new Map();
@@ -92,5 +94,5 @@ window.BossCombat=(()=>{
   const own=k?radii[k.id]||Math.max(...(k.area||[]),0):0;if(!world(m))return own;
   return k?k.type===1||k.type===2&&!special(k)&&k.spell?.damage?.some(Boolean)?Math.max(WIDE,own):own:SPREAD;
  }
- return {is,world,WAVE,rage,scale,radius,active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
+ return {is,world,WAVE,rage,strength,scale,radius,active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
 })();

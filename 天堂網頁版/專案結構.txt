@@ -673,8 +673,9 @@ NPC 穿衣服（2026-11-13）：
 - 圖集 assets/native-monsters/kungfu-santa-battle2.webp（不進 git，需上傳 Storage），舊的 kungfu-santa-battle.webp 圖集不再使用（interface 的同名立繪仍在用）。產生器 tools/kungfu-santa/puppet.html＋puppet.js＋battle-art.webp，battle.html、battle.js 已移除。
 
 【2026-12-26 功夫聖誕老人戰鬥型態（v20261226c）】
-- 世界 BOSS 血量降到門檻（目前 80%）時換成戰鬥型態（赤膊、破爛紅袖），只換外觀與動作，攻擊、招式、血量不變；原本低於 30% 的狂暴照舊。變身後到被擊敗都不會變回來。
+- 世界 BOSS 血量降到門檻（目前 80%）時換成戰鬥型態（赤膊、破爛紅袖），換外觀與動作，血量與防禦不變；攻擊倍率見下一條。變身後到被擊敗都不會變回來。
 - data/kungfu-santa-battle.js（載入在 kungfu-santa.js 後）：外觀編號 990905，寫入範本 islandMonsterTemplates[990901].battle＝{gfx,hp,sheet,art}。其他怪物加上同樣的 battle 欄位也能變身，要有 transform 動作影格。
+- 變身強度（使用者 2026-12-26，v20261226e）：未變身 1 倍、爆衣 1.5、賽亞1 2、賽亞2 2.5、賽亞3 3、終極 5 倍，寫在 build-battle.cjs 的 power（輸出到 battle[].power）。boss-combat.js strength(mob) 依 mob.form 讀取，scale() 套在所有傷害（普攻、技能、範圍、打寵物），再乘 GM 設定的攻擊倍率；變身後不再疊加低於 30% 的 1.2 倍狂暴。只有傷害變強，召喚小怪不變，後台 SQL 不變。
 - arena-battle.js battleForm：每位玩家依後台血量各自判斷，後台 SQL 不變；門檻＋15% 以下先載入圖集與立繪。變身播 1.2 秒 transform 動作（期間不出手）與 cutIn 立繪演出（.boss-cutin，colosseum.css，2.4 秒，不擋操作）；進場時已達門檻直接顯示戰鬥型態，不播演出。
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/kungfu-santa-battle2.webp（圖集，v20261226d 起）、assets/interface/kungfu-santa-battle.webp（使用者提供的立繪去背）。待上傳副本 assets/_upload-kungfu-santa-battle/。
 

@@ -31,3 +31,10 @@ test('功夫聖誕老人戰鬥型態：外觀、變身影格與範本設定一�
  for(let d=0;d<8;d++)for(const c of KI.kinds)assert.equal(!!f['d'+d+'/'+c],!!b.ki,b.title+d+c);}
  const html=read('index.html');assert.ok(html.indexOf('data/kungfu-santa.js')<html.indexOf('data/kungfu-santa-battle.js')&&html.includes('data/santa-ki-effects.js'));assert.ok(/setTarget,damage,playEffect,playKi,/.test(read('data/island-monsters.js')));
 });
+test('功夫聖誕老人變身強度：各階段攻擊倍率，不疊加狂暴，乘上 GM 倍率',()=>{
+ const g={islandMonsterFrames:{},islandMonsterTemplates:{990901:{}},nativeMonsterFiles:new Set(),combatSoundData:{990901:{}}};g.window=g;vm.createContext(g);vm.runInContext(read('data/kungfu-santa-battle.js'),g);vm.runInContext(read('data/boss-combat.js'),g);
+ const B=g.BossCombat,mob=(form,power=1,extra={})=>({form,hp:form===5?1:90,spawn:{boss:true,arena:{power},npc:{level:100,hp:100,battle:g.islandMonsterTemplates[990901].battle},...extra}});
+ for(const k of [null,{type:1},{type:2}]){const base=B.scale(mob(0),k,1000);for(const [i,x] of [1,1.5,2,2.5,3,5].entries()){assert.equal(B.scale(mob(i),k,1000),base*x,'階段 '+i);assert.equal(B.scale(mob(i,2),k,1000),base*x*2);}}
+ const plain=mob(0);plain.hp=1;assert.equal(B.scale(plain,null,1000),2760,'其他世界 BOSS 低血量狂暴照舊');
+ const minion={hp:90,spawn:{arena:{power:1},npc:{level:100,hp:100}}};assert.equal(B.scale(minion,null,1000),1000,'小怪不受影響');
+});
