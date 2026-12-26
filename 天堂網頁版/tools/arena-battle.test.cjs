@@ -117,7 +117,16 @@ test('攻擊真人要開強制攻擊；收到的補血與傷害各套用一次',
  g.phase='rest';g.mail=[];g.CharacterActions.dead=false;g.hp=1;await s.run(400,2);
  g.mail=[[7,1,'hit',20,0]];await s.run();assert.equal(g.hp,1,'休息時間不受攻擊');
 });
-test('復活血量：競技場 1 HP，一般復活仍補滿；MP 都不變',()=>{
+test('世界 BOSS：倒下 10 秒後在場內滿血復活，未滿 10 秒不復活，不離場',async()=>{
+ const s=start(),{g}=s,calls=[],quits=[];g.Colosseum.quit=f=>quits.push(f);g.Colosseum.battle.world=true;
+ g.TmCloud.worldSync=async d=>({n:d.n,rev:5,world:true,power:1,stage:1,phase:'fight',left:900000,seat:0,best:0,mobs:[],players:[{seat:0,name:'A',me:true,damage:0}]});
+ g.CharacterActions.revive=function(...a){calls.push(a);this.dead=false;return true;};
+ await s.run(400,2);g.CharacterActions.dead=true;await s.run(400);await s.run(400,24);
+ assert.equal(g.CharacterActions.dead,true);assert.equal(calls.length,0);await s.run(400,2);
+ assert.equal(g.CharacterActions.dead,false);assert.deepEqual(calls,[[]],'不指定 HP，使用預設補滿');assert.deepEqual(quits,[]);
+});
+
+test('復活血量：可指定 HP，預設補滿；MP 都不變',()=>{
  const src=read('character-actions.js').match(/revive\(at=maxHp\)\{[\s\S]*?return true\}/)[0],g={gameFlowState:'playing',movementAnimating:()=>false,resetCharacterActions(){},characterWeapon:'',stats(){},hp:0,maxHp:300,mp:17};g.window=g;
  vm.createContext(g);vm.runInContext('var api={'+src+'}',g);g.api.revive(1);assert.equal(g.hp,1);assert.equal(g.mp,17);g.hp=0;g.api.revive();assert.equal(g.hp,300);
 });

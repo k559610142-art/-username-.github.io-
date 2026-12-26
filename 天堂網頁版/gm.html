@@ -69,6 +69,19 @@
     </fieldset>
    </form>
   </details>
+  <details id="card-pack-sale" class="gm-drawer" name="gm-tools">
+   <summary>鑽石商店｜卡片抽卡包販售設定</summary>
+   <form id="card-pack-sale-form">
+    <p>卡片抽卡包（990204）｜每包 10 鑽石</p>
+    <p>普通 80%・閃光 10%・鑽石 10%｜已持有卡包不受下架影響。</p>
+    <p id="card-pack-sale-status" role="status">請先讀取後台設定。</p>
+    <button id="card-pack-sale-reload" type="button">重新讀取</button>
+    <fieldset disabled>
+     <label>販售狀態<select name="enabled"><option value="true">上架販售</option><option value="false">暫停販售</option></select></label>
+     <button type="submit">儲存販售設定</button>
+    </fieldset>
+   </form>
+  </details>
   <details id="online-players" class="gm-drawer" name="gm-tools">
    <summary>連線玩家 <span id="online-player-count"></span></summary>
    <div class="gm-drawer-body">
@@ -164,7 +177,7 @@
 <script src="data/db-native-catalog.js?v=arrows1-lastabad-boxes1-darkelf-weapon1-army-boxes-20261129"></script>
 <script src="data/giran-crafting-data.js?v=1-fire-axe2"></script>
 <script src="data/extra-doll-items.js?v=1"></script>
-<script src="data/daily-items.js?v=1-raffle-ticket1"></script>
+<script src="data/daily-items.js?v=1-raffle-ticket1"></script><script src="data/card-pack-data.js?v=2"></script>
 <script src="data/level10-potion-data.js?v=purple-potion80-exp-icon1"></script>
 <script src="data/awakening.js?v=drilldrop1-drill1-4"></script>
 <script src="data/weapon-blessing.js?v=20261130a-soul-title1-scroll-bless1"></script>
@@ -173,5 +186,5 @@
 <script src="data/item-effects.js?v=gm-gear1"></script>
 <script src="data/tdj-systems-data.js?v=gm-gear1"></script>
 <script src="data/world-boss-list.js?v=1"></script>
-<script src="data/gm-admin.js?v=gift-enchant1-world-minutes1-world-boss2-defense1-gear-details1-stone-preview1-gift-id1-funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1-talisman1-santa-power1" defer></script>
+<script src="data/gm-admin.js?v=gift-enchant1-world-minutes1-world-boss2-defense1-gear-details1-stone-preview1-gift-id1-funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1-talisman1-santa-power1-cardpack2" defer></script>
 </html>

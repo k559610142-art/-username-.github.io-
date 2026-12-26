@@ -287,9 +287,34 @@ setInterval(async()=>{
  if(document.hidden||!token||!worldDrawer.open||worldBusy||!worldActive)return;const id=worldRequest;
  try{const r=await rpc('tm_gm_world_boss',{p_action:'read'});if(id===worldRequest&&!worldBusy&&r.revision===worldRevision)showWorldBoss(r,false);}catch{}
 },10000);
+const packSaleDrawer=document.querySelector('#card-pack-sale');
+const packSaleForm=document.querySelector('#card-pack-sale-form');
+const packSaleStatus=document.querySelector('#card-pack-sale-status');
+const packSaleFields=packSaleForm.querySelector('fieldset');
+const packSaleReload=document.querySelector('#card-pack-sale-reload');
+let packSaleRevision=null,packSaleRequest=0;
+function resetPackSale(){packSaleRequest++;packSaleRevision=null;packSaleFields.disabled=true;packSaleReload.disabled=false;packSaleStatus.textContent='請先讀取後台設定。';}
+async function loadPackSale(save=false){
+ if(!token||save&&packSaleRevision===null)return;
+ const n=++packSaleRequest;
+ const data=save?{p_enabled:packSaleForm.elements.enabled.value==='true',p_revision:packSaleRevision}:{};
+ packSaleFields.disabled=packSaleReload.disabled=true;packSaleStatus.textContent=save?'儲存中…':'讀取中…';
+ try{
+  const r=await rpc('tm_gm_card_pack_sale',data);
+  if(n!==packSaleRequest||!token)return;
+  if(r.itemId!==990204||r.price!==10||typeof r.enabled!=='boolean'||!Number.isSafeInteger(r.revision))throw Error('卡包後台回覆格式有誤。');
+  packSaleRevision=r.revision;packSaleForm.elements.enabled.value=String(r.enabled);packSaleFields.disabled=false;
+  packSaleStatus.textContent=(save?'已儲存｜':'目前狀態｜')+(r.enabled?'上架販售':'暫停販售')+'（10 鑽石）';
+ }catch(e){if(n===packSaleRequest){packSaleRevision=null;packSaleStatus.textContent=/TM_PACK_SALE_CONFLICT/.test(e.message)?'其他 GM 已修改設定，請重新讀取。':/PGRST202|tm_gm_card_pack_sale/.test(e.message)?'卡包販售後台尚未部署。':e.message;}}
+ finally{if(n===packSaleRequest)packSaleReload.disabled=false;}
+}
+packSaleReload.onclick=()=>loadPackSale();
+packSaleDrawer.addEventListener('toggle',()=>{if(packSaleDrawer.open)loadPackSale();});
+packSaleForm.addEventListener('submit',e=>{e.preventDefault();loadPackSale(true);});
 function logout() {
  resetFunding();
  resetWorldBoss();
+ resetPackSale();
  token='';
  onlineRequest++;onlineRefresh.disabled=false;
  for(const drawer of panel.querySelectorAll('.gm-drawer[open]'))drawer.open=false;

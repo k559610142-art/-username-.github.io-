@@ -25,6 +25,7 @@ create table if not exists public.tm_monster_cards (
 -- 補上早期版本缺少的欄位，已有卡片保留。
 alter table public.tm_monster_cards add column if not exists claimed_by uuid;
 alter table public.tm_monster_cards add column if not exists listing_id uuid;
+alter table public.tm_monster_cards add column if not exists source text not null default 'drop';
 update public.tm_monster_cards set claimed_by=user_id where claimed_by is null;
 alter table public.tm_monster_cards alter column claimed_by set not null;
 drop index if exists public.tm_monster_cards_user;
@@ -109,7 +110,7 @@ begin
   else
    -- 戰鬥在玩家端計算，以 24 小時入帳數量限制假造掉落。
    select count(*) into used from public.tm_monster_cards c where c.claimed_by=actor
-    and c.created_at>clock_timestamp()-interval '24 hours' and public.tm_monster_card_kind(c.card)=kind;
+    and c.source='drop' and c.created_at>clock_timestamp()-interval '24 hours' and public.tm_monster_card_kind(c.card)=kind;
    if used >= (case kind when 'F' then 10 when 'D' then 5 when 'B' then 10 else 50 end) then limited:=true;
    else insert into public.tm_monster_cards(id,user_id,claimed_by,character_id,card) values(request,actor,actor,p_character_id,p_data->>'card');
    end if;

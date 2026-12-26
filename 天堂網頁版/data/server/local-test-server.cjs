@@ -414,6 +414,7 @@ function createGameServer(options={}){
      if(route==='/api/shop/diamond'){
       const item=DIAMOND_SHOP.find(product=>product.itemId===input.itemId);
       if(!item)fail(400,'商品不存在。');
+      if(item.itemId===990204)fail(403,'卡片抽卡包須登入雲端卡片後台。');
       const balance=int(c.diamonds||0,0);
       if(balance<item.cost)fail(400,'鑽石不足。');
       give(c,{key:'etcitem:'+item.itemId,count:item.count});

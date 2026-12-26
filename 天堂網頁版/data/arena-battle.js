@@ -1,5 +1,5 @@
 // 無限大賽（使用者 2026-12-24）：4 位真人打同一批怪物。後台 tm_arena_sync 是裁判（tools/supabase/tianmo-arena.sql）。
-// 世界 BOSS（game.world）共用同一套同步，改走 tm_world_sync：血量全服共用，沒有關卡，倒下 10 秒後復活。
+// 世界 BOSS（game.world）共用同一套同步，改走 tm_world_sync：血量全服共用，沒有關卡，倒下 10 秒後在場內滿血復活。
 // 每隻怪物由「正被追打的玩家」的瀏覽器操作走位與攻擊，其他人照後台資料顯示；血量、死亡、過關只看後台。
 window.ArenaBattle=(()=>{
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
@@ -251,7 +251,7 @@ window.ArenaBattle=(()=>{
  function revive(){
   if(state?.world){
    if(!CharacterActions.dead){downAt=0;return;}downAt||=performance.now();
-   if(state.phase==='fight'&&performance.now()-downAt>=10000&&CharacterActions.revive(1)){IslandNpcAi.updateRevive();downAt=0;say('你已復活，剩 1 HP，請先補血！');}return;
+   if(state.phase==='fight'&&performance.now()-downAt>=10000&&CharacterActions.revive()){IslandNpcAi.updateRevive();downAt=0;say('你已滿血復活！');}return;
   }
   // 無限大戰倒下後不能復活（使用者 2026-12-25），等全員倒下一起結算；第 1 關開打前例外
   if(state?.phase==='rest'&&!state.stage&&CharacterActions.dead&&CharacterActions.revive(1))IslandNpcAi.updateRevive();}
@@ -288,7 +288,7 @@ window.ArenaBattle=(()=>{
    head[0].append(el('strong','',title));if(state.phase==='fight'&&state.stage%4===0)head[0].append(el('span','','BOSS'));
    head[1].append(...info.split('　').map(text=>el('span',rest!=null&&rest<=60000&&text.startsWith('剩餘 ')?'arena-hurry':'',text)));
   }
-  hudBody.replaceChildren(...head,...life,...rows);if(state.world&&state.players.length>10)hudBody.append(el('p','arena-more','同空間共 '+state.players.length+' 人'));if(state.world){if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','',Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒後復活；按「結算離場」就會離開。'));}else if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','','倒下後無法復活，全員倒下或時間到就一起結算；按「結算離場」可先離開。'));
+  hudBody.replaceChildren(...head,...life,...rows);if(state.world&&state.players.length>10)hudBody.append(el('p','arena-more','同空間共 '+state.players.length+' 人'));if(state.world){if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','',Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒後滿血復活；按「結算離場」就會離開。'));}else if(CharacterActions.dead&&state.phase==='fight')hudBody.append(el('p','','倒下後無法復活，全員倒下或時間到就一起結算；按「結算離場」可先離開。'));
   const closed=shut[state.world?'world':'arena'],name=state.world?'世界 BOSS 戰況':'無限大戰戰況';hud.className='arena-hud'+(closed?' shut':'');
   const down=CharacterActions.dead&&state.phase==='fight',brief=state.world?'BOSS '+(boss?Math.ceil(boss.serverHp/boss.spawn.npc.hp*100)+'%':''):title,
    note=state.world?(down?Math.max(1,Math.ceil(10-(performance.now()-downAt)/1000))+' 秒復活':''):down?'倒下':state.phase==='fight'?'剩 '+alive:'';

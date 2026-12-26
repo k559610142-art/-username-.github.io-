@@ -1,6 +1,44 @@
 -- Cloud shop ledger. Apply after tianmo-phase2.sql and tianmo-beta-assets.sql.
 begin;
 
+-- Server-owned sale switch for the card pack. Keep the requested price fixed
+-- at 10 diamonds; disabling sales must not invalidate existing purchases.
+create table if not exists public.tm_card_pack_sale (
+ item_id integer primary key check(item_id=990204),
+ enabled boolean not null default true,
+ price integer not null default 10 check(price=10),
+ revision bigint not null default 0,
+ updated_at timestamptz not null default now(),
+ updated_by uuid
+);
+insert into public.tm_card_pack_sale(item_id) values(990204) on conflict do nothing;
+alter table public.tm_card_pack_sale enable row level security;
+revoke all on public.tm_card_pack_sale from public,anon,authenticated;
+
+create or replace function public.tm_require_card_pack_sale() returns integer
+language plpgsql security definer set search_path='' as $$
+declare cfg public.tm_card_pack_sale%rowtype;
+begin
+ select * into cfg from public.tm_card_pack_sale where item_id=990204 for share;
+ if cfg.enabled is distinct from true then raise exception 'TM_PACK_NOT_FOR_SALE'; end if;
+ return cfg.price;
+end $$;
+
+create or replace function public.tm_gm_card_pack_sale(p_enabled boolean default null,p_revision bigint default null) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare actor uuid:=public.tm_require_gm(); cfg public.tm_card_pack_sale%rowtype;
+begin
+ select * into strict cfg from public.tm_card_pack_sale where item_id=990204 for update;
+ if p_enabled is not null then
+  if p_revision is distinct from cfg.revision then raise exception 'TM_PACK_SALE_CONFLICT'; end if;
+  update public.tm_card_pack_sale set enabled=p_enabled,revision=revision+1,updated_at=now(),updated_by=actor
+  where item_id=990204 returning * into cfg;
+ end if;
+ return jsonb_build_object('itemId',cfg.item_id,'enabled',cfg.enabled,'price',cfg.price,'revision',cfg.revision,'updatedAt',cfg.updated_at);
+end $$;
+revoke all on function public.tm_require_card_pack_sale(),public.tm_gm_card_pack_sale(boolean,bigint) from public,anon,authenticated;
+grant execute on function public.tm_gm_card_pack_sale(boolean,bigint) to authenticated;
+
 create table if not exists public.tm_diamond_shop_receipts (
  user_id uuid not null,
  character_id text not null,
@@ -23,7 +61,7 @@ create or replace function public.tm_buy_diamond_shop_item(
 declare
  actor uuid := public.tm_economy_actor(p_character_id);
  receipt public.tm_diamond_shop_receipts%rowtype;
- price integer := case p_item_id when 990202 then 300 end;
+ price integer := case p_item_id when 990202 then 300 when 990204 then 10 end;
  remaining integer;
  replayed boolean;
  assets public.tm_beta_account_assets%rowtype;
@@ -38,6 +76,7 @@ begin
  if replayed then
   if receipt.item_id<>p_item_id then raise exception 'TM_REQUEST_MISMATCH'; end if;
  else
+  if p_item_id=990204 then price:=public.tm_require_card_pack_sale(); end if;
   select * into assets from public.tm_beta_account_assets where user_id=actor for update;
   inventory:=assets.snapshot #> array['characters',p_character_id,'inventory'];
   if jsonb_typeof(inventory) is distinct from 'array' then raise exception 'TM_SHOP_SYNC'; end if;

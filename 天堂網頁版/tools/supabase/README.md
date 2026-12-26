@@ -91,6 +91,20 @@ select public.tm_credit_wallet(
 
 此檔會把卡片可提供的 HP 2400／MP 1000 加進登入存檔的合法範圍。之後若重新執行 `tianmo-online-vitals.sql`，必須再執行一次本檔。未補執行時前端會自動停用卡片的 HP／MP。戰鬥仍在瀏覽器計算，假造掉落只能以每日入帳上限限制。
 
+## 卡片抽卡包
+
+依序執行 [tianmo-monster-cards.sql](tianmo-monster-cards.sql)、[tianmo-diamond-shop.sql](tianmo-diamond-shop.sql)、[tianmo-gm-inbox.sql](tianmo-gm-inbox.sql)、[tianmo-gm-items.sql](tianmo-gm-items.sql)，最後執行 [tianmo-card-pack.sql](tianmo-card-pack.sql)。前面幾份即使已套用過，也要用新版重新執行，可重複執行。`tianmo-gm-items.sql` 成功回報 `GM_ITEMS_10189_OK`。道具目錄變更後，用 `node tools/build-gm-items.cjs` 重新產生該檔。
+
+卡包為道具 990204，每包 10 鑽石，從 400 張卡片抽 1 張（普通 80%、閃光 10%、鑽石 10%，同版本內等機率）。抽卡與扣包由 `tm_open_card_pack` 在同一筆交易完成，結果記在 `tm_card_pack_opens`。`economyEnabled: false` 時以 `tm_buy_card_pack_beta` 購買，扣除同步資產中的鑽石。開啟雲端經濟後，改走 `tm_buy_diamond_shop_item`。
+
+販售開關由 GM 後台「鑽石商店｜卡片抽卡包販售設定」管理，`tm_card_pack_sale` 以 990204 為商品索引、售價固定 10 鑽石。兩種購買路徑均由伺服器檢查上架狀態；下架不影響已購卡包開啟或已提交交易重試。原始卡包圖、開包影片放於 `assets/interface/card-pack.webp`、`assets/interface/card-pack-open.mp4`，以 Supabase Storage 同路徑發布。
+
+開包數不得超過該帳號的購買數與 GM 發送數合計，否則回報 `TM_PACK_UNISSUED`，不消耗道具。同一請求 ID 重試只會取得原結果。卡片以 `source='pack'` 入帳，不佔用掉落卡片的每日上限。
+
+未執行本檔時，購買與開包會提示後台尚未部署，不扣鑽石或道具。
+
+部署後可執行整份 [tianmo-card-pack-smoke.sql](tianmo-card-pack-smoke.sql) 進行一次性整合測試；測試帳號、兩種購買、重試、GM 權限及下架測試均在回滾交易內，不改動真實玩家。完成時回報 `TM_CARD_PACK_SMOKE_OK`。
+
 ## GM 贈送強化裝備
 
 重新執行 [tianmo-gm-inbox.sql](tianmo-gm-inbox.sql)，成功回報 `TM_GM_GIFT_ENCHANT_V1`。可重複執行，不影響既有信件。未執行時，GM 後台會擋下 +1 以上的贈送。

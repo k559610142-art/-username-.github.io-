@@ -56,11 +56,17 @@ const DiamondCommerce=(()=>{
    const item=INTERFACE_CATALOG.items.find(i=>i.kind==='etcitem'&&i.id===product.itemId);
    if(!item)continue;
    const card=el('article','dc-product');
+   const isPack=product.itemId===window.CARD_PACK?.id;
+   if(isPack)card.classList.add('dc-card-pack-product');
    const pending=usesCloudWallet()?window.TmCloud.pendingDiamondShopItem():null;
-   const retry=pending===product.itemId;
+   const betaPending=isPack&&!usesCloudWallet()&&window.TmCloud?.pendingCardPackBuy?.();
+   const retry=pending===product.itemId||!!betaPending;
    const buy=button(busy?'處理中…':retry?'確認上次購買':'購買',()=>buyProduct(product,item.name,retry));
-   buy.disabled=busy||(!retry&&(pending!==null||balance()<product.cost));
-   card.append(itemIcon(item),el('h3','',item.name+' × '+product.count),el('span','dc-price','💎 '+product.cost+' 鑽石'),buy);
+   buy.disabled=busy||(isPack&&(!window.CardPack?.available()||(!retry&&!window.CardPack?.canBuy())))||(!retry&&(pending!==null||balance()===null||balance()<product.cost));
+   card.append(itemIcon(item),el('h3','',item.name+' × '+product.count),el('span','dc-price','💎 '+product.cost+' 鑽石'));
+   if(isPack)card.append(el('span','dc-card-pack-info','400 張卡片必得 1 張｜普通 80%・閃光 10%・鑽石 10%'+(!window.CardPack?.available()?'（尚未開放／須登入雲端）':!window.CardPack?.canBuy()?'（後台暫停售賣）':'')));
+   card.append(buy);
+   if(isPack&&window.TmCloud?.pendingCardPackOpen?.())card.append(button('確認上次開包',()=>window.CardPack.open()));
    grid.append(card);
   }
   body.append(grid);
@@ -69,11 +75,16 @@ const DiamondCommerce=(()=>{
   if(busy||window.gameFlowState!=='playing'||(!retry&&!confirm('花費 '+product.cost+' 鑽石購買 '+name+' × '+product.count+'？')))return;
   busy=true;notice='';render();
   try{
-   if(usesCloudWallet()){await TmCloud.buyDiamondShopItem(product.itemId);await loadCloudGacha();}
+   if(product.itemId===window.CARD_PACK?.id){
+    if(!window.CardPack?.available())throw Error('卡片抽卡包需要已開放的雲端卡片後台。');
+    if(!retry&&!window.CardPack?.canBuy())throw Error('卡片抽卡包已暫停售賣。');
+    if(usesCloudWallet()){await TmCloud.buyDiamondShopItem(product.itemId);await loadCloudGacha();}
+    else await TmCloud.buyCardPack();
+   }else if(usesCloudWallet()){await TmCloud.buyDiamondShopItem(product.itemId);await loadCloudGacha();}
    else if(window.LocalServerClient?.online)await LocalServerClient.act('/api/shop/diamond',{itemId:product.itemId});
    else GameEntry.buyDiamondProduct(product.itemId);
    notice='已購買 '+name+' × '+product.count+'。';
-  }catch(error){notice=error.message;}finally{busy=false;render();}
+  }catch(error){notice=error.message;if(product.itemId===window.CARD_PACK?.id)await window.CardPack?.check();}finally{busy=false;render();}
  }
  // 扭蛋機（2026-11-17）：武魂扭蛋機（wuhun-gacha-data.js）與魔法娃娃扭蛋機（doll-gacha-data.js）共用同一套畫面與流程。
  //  有連本機多人伺服器 → 伺服器擲骰扣鑽（/api/gacha/wuhun、/api/gacha/doll）；
@@ -420,7 +431,7 @@ const DiamondCommerce=(()=>{
   try{allowed=await window.TmCloud.myTradeAccess();}catch{allowed='error';}
   if(win&&generation===token){cloudTradeAccess=allowed;render();if(allowed===true)await load();}
  }
- function open(type='mall',itemKey=''){presetKey=itemKey;clearTimeout(marketTimer);if(window.gameFlowState!=='playing')return;mode=Object.hasOwn(names,type)?type:'mall';tab=0;notice='';generation++;if(!win){win=el('section','diamond-commerce');win.setAttribute('role','dialog');win.setAttribute('aria-label',names[mode]);document.querySelector('.game').append(win);}win.setAttribute('aria-label',names[mode]);cloudEconomy=null;market=null;cloudTradeAccess=null;cloudMercPoints=null;render();if(mode==='exchange'&&window.TmCloud?.signedIn)loadTradeAccess(generation);else if(usesCloudWallet())loadCloudGacha();else if(mode==='exchange'&&level()>=30&&window.LocalServerClient?.online){market=null;render();load();}loadMercPoints(generation);win.querySelector('.dc-close').focus();}
+ function open(type='mall',itemKey=''){presetKey=itemKey;clearTimeout(marketTimer);if(window.gameFlowState!=='playing')return;mode=Object.hasOwn(names,type)?type:'mall';tab=0;notice='';generation++;if(!win){win=el('section','diamond-commerce');win.setAttribute('role','dialog');win.setAttribute('aria-label',names[mode]);document.querySelector('.game').append(win);}win.setAttribute('aria-label',names[mode]);cloudEconomy=null;market=null;cloudTradeAccess=null;cloudMercPoints=null;render();if(mode==='exchange'&&window.TmCloud?.signedIn)loadTradeAccess(generation);else if(usesCloudWallet())loadCloudGacha();else if(mode==='exchange'&&level()>=30&&window.LocalServerClient?.online){market=null;render();load();}loadMercPoints(generation);if(mode==='mall'&&window.CardPack){const token=generation;CardPack.check().then(()=>{if(win&&generation===token&&mode==='mall')render();});}win.querySelector('.dc-close').focus();}
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&win){e.preventDefault();close();}});
  window.addEventListener('tianmo-wallet-changed',()=>{
   if(win&&usesCloudWallet()&&!busy)loadCloudGacha();

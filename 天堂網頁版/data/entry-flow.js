@@ -104,6 +104,7 @@ const entryLogout=document.createElement('button');entryLogout.type='button';ent
 function buyDiamondProduct(itemId){
  const product=DIAMOND_SHOP_PRODUCTS.find(item=>item.itemId===itemId);
  if(!product)throw Error('找不到商品。');
+ if(itemId===window.CARD_PACK?.id)throw Error('卡片抽卡包須登入已開放的雲端卡片後台。');
  if(!spendDiamonds(product.cost,()=>OwnedInventory.receive('etcitem',itemId,product.count)))
   throw Error('背包空間不足或無法存檔，未扣鑽石。');
 }

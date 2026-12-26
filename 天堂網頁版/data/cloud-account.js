@@ -1012,7 +1012,7 @@ const TmCloud=(()=>{
    receipt=await rpc('tm_buy_diamond_shop_item',{p_character_id:characterId,p_item_id:itemId,p_request_id:pending.id});
   }catch(error){
    const code=/\bTM_[A-Z_]+\b/.exec(error.message)?.[0];
-   const messages={TM_NO_DIAMONDS:'鑽石不足。',TM_SHOP_BAG_FULL:'背包已滿。',TM_SHOP_SYNC:'請先同步背包。',TM_FORMAT:'商品資料有誤。'};
+   const messages={TM_NO_DIAMONDS:'鑽石不足。',TM_SHOP_BAG_FULL:'背包已滿。',TM_SHOP_SYNC:'請先同步背包。',TM_PACK_NOT_FOR_SALE:'GM 已暫停售賣卡片抽卡包，未扣除鑽石。',TM_FORMAT:'商品資料有誤。'};
    if(messages[code]){localStorage.removeItem(key);throw Error(messages[code]);}
    throw Error('購買結果尚未確認，請重試同一項商品。');
   }
@@ -1023,6 +1023,37 @@ const TmCloud=(()=>{
   }
   return receipt;
  }
+ // Card pack operations are replay-safe, including lost replies after commit.
+ const cardPackEnabled=()=>assetsEnabled&&signedInCharacter()&&!offlineOnly;
+ const packKey=action=>'lineage-cloud-card-pack:'+action+':'+user.id+':'+window.activeCharacterId;
+ function packPending(action){
+  if(!cardPackEnabled())return null;
+  try{return JSON.parse(localStorage.getItem(packKey(action))||'null');}catch{return null;}
+ }
+ const cardPackStatus=()=>cardPackEnabled()?rpc('tm_card_pack_status',{p_character_id:window.activeCharacterId}):Promise.resolve(false);
+ const cardPackSaleStatus=()=>cardPackEnabled()?rpc('tm_card_pack_sale_status',{p_character_id:window.activeCharacterId}):Promise.resolve(false);
+ const pendingCardPackBuy=()=>packPending('buy');
+ const pendingCardPackOpen=()=>packPending('open');
+ async function cardPackRequest(action,uid){
+  if(!cardPackEnabled())throw Error('請登入已同步背包的雲端角色。');
+  const key=packKey(action),pending=packPending(action)||{id:crypto.randomUUID(),...(action==='open'?{uid}:{})};
+  if(action==='open'&&!pending.uid)throw Error('背包中沒有卡片抽卡包。');
+  localStorage.setItem(key,JSON.stringify(pending));
+  try{
+   const result=await applyCloudBagReward(args=>action==='buy'
+    ?rpc('tm_buy_card_pack_beta',{...args,p_request_id:pending.id})
+    :rpc('tm_open_card_pack',{...args,p_request_id:pending.id,p_item_uid:pending.uid}));
+   if(action==='open'&&!window.MonsterCards?.parse(result.cardId))throw Error('TM_PACK_BAD_RESULT');
+   localStorage.removeItem(key);return result;
+  }catch(error){
+   const code=/\bTM_[A-Z_]+\b/.exec(String(error.message))?.[0];
+   const messages={TM_NO_DIAMONDS:'鑽石不足。',TM_SHOP_BAG_FULL:'背包已滿。',TM_PACK_SYNC:'背包尚未同步，請重試。',TM_PACK_NOT_FOR_SALE:'GM 已暫停售賣卡片抽卡包，未扣除鑽石。',TM_PACK_MISSING:'背包中沒有這個卡包。',TM_PACK_UNISSUED:'找不到卡包的購買或 GM 領取記錄，未消耗道具。',TM_FORMAT:'卡包資料有誤。',TM_REQUEST_MISMATCH:'卡包單據與角色不符。'};
+   if(messages[code]||error.code==='PGRST202'){localStorage.removeItem(key);throw Error(messages[code]||'卡片抽卡包後台尚未部署，未扣除鑽石或道具。');}
+   throw Error(action==='buy'?'購買結果尚未確認，請重試同一商品。':'開包結果尚未確認，請在鑽石商店按「確認上次開包」。');
+  }
+ }
+ const buyCardPack=()=>cardPackRequest('buy');
+ const openCardPack=uid=>cardPackRequest('open',uid);
  async function getMercShopPoints(){
   if(!mercenaryEnabled())throw Error('雲端傭兵點數商店尚未開放。');
   return rpc('tm_get_merc_shop_points',{p_character_id:window.activeCharacterId});
@@ -1395,5 +1426,5 @@ const TmCloud=(()=>{
   get mercenaryEnabled(){return mercenaryEnabled();},get signedIn(){return !!user;},get offlineOnly(){return offlineOnly;},
   absorbShopPet,promoteCloudPet,useShopPetXpCard,renameShopPet,shopPetState,pendingShopPetDraw,drawShopPet,offlineHuntEnabled,offlineHunt,exchange,myTradeAccess,tradeRestrictionMessage,getGachaEconomy,pendingGacha,drawGacha,prizeOwned,getGMInbox,getGMInboxSummary,deleteGMInboxMessage,claimGMInboxMessage,getAccountCheckIn,claimAccountCheckIn,
   getMercShopPoints,pendingMercTicket,redeemMercTicket,deliverMercTicketsToBag,getDailyWalletStatus,openDailyWalletChest,
-  monsterCards,collectEquipment,getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
+   monsterCards,get cardPackEnabled(){return cardPackEnabled();},buyCardPack,openCardPack,cardPackStatus,cardPackSaleStatus,pendingCardPackBuy,pendingCardPackOpen,collectEquipment,getMercBoard,getMyMercRegistration,registerMerc,hireMerc,dismissMerc,pendingMercHire,getMercMission,actMercMission,pendingMercMission,buyDiamondShopItem,pendingDiamondShopItem};
 })();window.TmCloud=TmCloud;

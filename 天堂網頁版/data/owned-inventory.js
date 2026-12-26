@@ -432,6 +432,7 @@ window.OwnedInventory=(()=>{
  }
  function useItem(uid){
   if(window.gameFlowState!=='playing'||owner!==window.activeCharacterId)return false;const e=entries.find(i=>i.uid===uid);if(!e){toast('背包中沒有這個物品。');return false}if(CharacterActions.dead){toast('倒地時無法使用物品。');return false}
+  if(e.key===window.CARD_PACK?.key)return window.CardPack?.use(uid)??false;
   if(definition(e)?.drillRate)return openDrill(e);
   if(window.MonsterPetCollars?.xpCards.has(e.key)){toast('請在寵物空間選擇已收回的寵物，按「使用經驗卡」。');window.PetCollection?.open();return false;}
   if(e.key==='etcitem:990203'){toast('請帶至奇岩喚醒師（33459, 32791）進行覺醒。');return false;}

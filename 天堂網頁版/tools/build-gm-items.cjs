@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),c={};c.window=c;vm.createContext(c);
-const names=['interface-catalog','item-use-data','db-native-catalog','giran-crafting-data','extra-doll-items','daily-items','level10-potion-data','awakening','weapon-blessing','oil-parasol-rules','monster-pet-collars'];
+const names=['interface-catalog','item-use-data','db-native-catalog','giran-crafting-data','extra-doll-items','daily-items','card-pack-data','level10-potion-data','awakening','weapon-blessing','oil-parasol-rules','monster-pet-collars'];
 for(const n of names){vm.runInContext(fs.readFileSync('data/'+n+'.js','utf8'),c)}
 const [items,defs]=vm.runInContext('[INTERFACE_CATALOG.items,ITEM_USE_RULES.definitions]',c);
 const keys=new Map();
