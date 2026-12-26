@@ -130,7 +130,7 @@ begin
   if jsonb_typeof(p_settings) is distinct from 'object' then raise exception 'TM_FORMAT'; end if;
   s:='{}';
   for k,low,high in select * from (values('npc',1,99999999),('hp',1,1000000000000),('power',0.1,20),('minionNpc',0,99999999),('minionCount',0,40),
-   ('minionHp',1,1000000000),('minutes',1,60),('daily',1,20),('points',0,10000)) r(field,lo,hi) loop
+   ('minionHp',1,1000000000),('minutes',1,1440),('daily',1,20),('points',0,10000)) r(field,lo,hi) loop
    if jsonb_typeof(p_settings->k) is distinct from 'number' then raise exception 'TM_FORMAT'; end if;
    v:=(p_settings->>k)::numeric;
    if v<low or v>high or k<>'power' and v<>trunc(v) then raise exception 'TM_FORMAT'; end if;

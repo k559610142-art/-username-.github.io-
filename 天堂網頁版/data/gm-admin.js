@@ -269,7 +269,7 @@ async function worldAction(action,fill,settings){
   const r=await rpc('tm_gm_world_boss',data);if(id!==worldRequest)return;
   showWorldBoss(r,fill);worldStatus.textContent={read:'',save:'設定已儲存，下次開放時使用。',open:'已開放世界 BOSS。',close:'已關閉這一場，不發放擊敗獎品。'}[action];
   if(settings&&!r.settings?.prize)worldStatus.textContent='後台還是舊版，寶物與名次獎勵沒有存進去，請重新執行 tianmo-world-boss.sql。';
- }catch(e){if(id===worldRequest)worldStatus.textContent=({TM_WORLD_CONFLICT:'其他 GM 已更新設定，請按「重新讀取」。',TM_WORLD_ACTIVE:'目前已有一場世界 BOSS，請先關閉再開新的一場。',TM_WORLD_IDLE:'目前沒有開放中的世界 BOSS。',TM_WORLD_TIME:'結束時間必須晚於開始時間與現在時間。',TM_FORMAT:'設定內容不正確，請檢查數字範圍。',TM_WORLD_PRIZE:'寶物獎勵不正確：每組最多 5 種，武器防具每種最多 10 件，並請確認道具清單已更新。',TM_WORLD_PRIZE_RANK:'名次範圍重疊，請調整。',TM_GM_REQUIRED:'此帳號沒有 GM 權限。'})[e.message]||(/tm_gm_world_boss/.test(e.message)?'世界 BOSS 資料庫尚未部署。':e.message);}
+ }catch(e){if(id===worldRequest)worldStatus.textContent=e.message==='TM_FORMAT'&&settings?.minutes>60?'尚未儲存：後台可能還是舊版（最多 60 分鐘），請重新執行 tianmo-world-boss.sql。若已執行，請檢查其他欄位的數字範圍。':({TM_WORLD_CONFLICT:'其他 GM 已更新設定，請按「重新讀取」。',TM_WORLD_ACTIVE:'目前已有一場世界 BOSS，請先關閉再開新的一場。',TM_WORLD_IDLE:'目前沒有開放中的世界 BOSS。',TM_WORLD_TIME:'結束時間必須晚於開始時間與現在時間。',TM_FORMAT:'設定內容不正確，請檢查數字範圍。',TM_WORLD_PRIZE:'寶物獎勵不正確：每組最多 5 種，武器防具每種最多 10 件，並請確認道具清單已更新。',TM_WORLD_PRIZE_RANK:'名次範圍重疊，請調整。',TM_GM_REQUIRED:'此帳號沒有 GM 權限。'})[e.message]||(/tm_gm_world_boss/.test(e.message)?'世界 BOSS 資料庫尚未部署。':e.message);}
  finally{if(id===worldRequest){worldBusy=false;worldFields.disabled=worldRevision===null;}}
 }
 worldForm.onsubmit=e=>{

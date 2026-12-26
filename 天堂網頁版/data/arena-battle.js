@@ -255,7 +255,7 @@ window.ArenaBattle=(()=>{
   }
   // 無限大戰倒下後不能復活（使用者 2026-12-25），等全員倒下一起結算；第 1 關開打前例外
   if(state?.phase==='rest'&&!state.stage&&CharacterActions.dead&&CharacterActions.revive(1))IslandNpcAi.updateRevive();}
- const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+ const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,two=n=>String(n).padStart(2,'0');return (h?h+':'+two(m):m)+':'+two(s%60);};
  // 戰況欄可收到畫面左側（抽屜）；收合時把手仍顯示重點：世界 BOSS 為剩餘血量與復活倒數，無限大戰為關卡數與剩餘怪物。兩種場地各自記在這台裝置
  const shut={world:false,arena:false};for(const k of Object.keys(shut))try{shut[k]=localStorage.getItem('tianmo-'+k+'-hud')==='shut';}catch{}
  function toggleDrawer(){if(!state)return;const k=state.world?'world':'arena';shut[k]=!shut[k];try{localStorage.setItem('tianmo-'+k+'-hud',shut[k]?'shut':'open');}catch{}hudKey='';drawHud();}

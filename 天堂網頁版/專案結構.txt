@@ -672,6 +672,10 @@ NPC 穿衣服（2026-11-13）：
 - 影格第 10 欄（索引 9）hd＝[圖集倍率, 是否鏡射]，island-monsters.js 的 draw 讀取：座標乘上倍率讀圖並平滑縮放（戰鬥型態 2.4 倍；要改人物大小就改 build-battle.cjs 的 HD）。沒有這欄的怪物照舊。
 - 圖集 assets/native-monsters/kungfu-santa-battle2.webp（不進 git，需上傳 Storage），舊的 kungfu-santa-battle.webp 圖集不再使用（interface 的同名立繪仍在用）。產生器 tools/kungfu-santa/puppet.html＋puppet.js＋battle-art.webp，battle.html、battle.js 已移除。
 
+【2026-12-26 世界 BOSS 每次可打時間延長（v20261226h）】
+- GM 世界 BOSS「每次可打幾分鐘」上限由 60 改為 1440（24 小時）：gm.html 的 max 與 tianmo-world-boss.sql 的 ('minutes',1,1440) 要一起改。需重新執行 tianmo-world-boss.sql（可重複執行，不影響進行中的場次）；未執行時超過 60 會顯示提示、不會存進去。
+- 改設定只影響下一場。有設定結束時間時，以較早到的為準。arena-battle.js clock：滿一小時顯示 時:分:秒。
+
 【2026-12-26 無限大戰第 6 關起怪物必定命中（v20261226g）】
 - arena-battle.js SURE_AFTER＝5：無限大戰關卡大於 5 時，create 在 spawn.arena.sure 標記，所有小怪與 BOSS 都適用；第 1～5 關照舊擲骰。改起始關卡只改這個數字。
 - boss-combat.js sure(mob)＝世界 BOSS 或 spawn.arena.sure。native-combat-rules.js resolve、island-npc-ai.js 的出手結算（跑開或躲障礙物也會中）、arena-battle.js 的 BOSS 範圍技改看 sure；普攻擴散與 8 格範圍仍只看 world。

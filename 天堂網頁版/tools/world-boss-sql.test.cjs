@@ -28,7 +28,7 @@ test('GM 設定：權限、範圍、版本衝突、開放、排程與關閉',asy
  const s=await start(),{gm,world,db}=s;try{
  assert.equal(s.last.signed_in,true);assert.equal(s.last.anonymous,false);
  await assert.rejects(gm('open',base,0,1),/TM_GM_REQUIRED/);assert.equal((await world(1,'status')).state,'none');await assert.rejects(world(1,'enter'),/TM_WORLD_CLOSED/);
- for(const bad of [{hp:0},{hp:1.5},{hp:null},{power:0},{power:21},{minionCount:41},{minionNpc:0},{minutes:61},{daily:0},{points:-1},{points:10001},{npc:'x'}])await assert.rejects(gm('save',{...base,...bad}),/TM_FORMAT/,JSON.stringify(bad));
+ for(const bad of [{hp:0},{hp:1.5},{hp:null},{power:0},{power:21},{minionCount:41},{minionNpc:0},{minutes:1441},{minutes:0},{minutes:90.5},{daily:0},{points:-1},{points:10001},{npc:'x'}])await assert.rejects(gm('save',{...base,...bad}),/TM_FORMAT/,JSON.stringify(bad));
  await assert.rejects(gm('open',{...base,endsAt:new Date(Date.now()-1e6).toISOString()}),/TM_WORLD_TIME/);
  let r=await gm('save',base);assert.equal(r.state,'none');assert.equal(r.settings.power,1.5);await assert.rejects(gm('save',base,r.revision-1),/TM_WORLD_CONFLICT/);await assert.rejects(gm('close'),/TM_WORLD_IDLE/);
  r=await gm('open',{...base,startsAt:new Date(Date.now()+36e5).toISOString()});assert.equal(r.state,'soon');r=await world(1,'status');assert.ok(r.startsIn>35e5);await assert.rejects(world(1,'enter'),/TM_WORLD_CLOSED/);
@@ -123,5 +123,13 @@ test('名次與參戰獎勵：驗證、寄信、加發點數、只發一次、�
  await as(5);assert.deepEqual(await one('select tm_get_gm_inbox() r'),[]); // 沒打到 BOSS 的人沒有獎勵
  // 一般玩家不能直接呼叫發獎；關閉不發獎；沒設定 prize 的舊場次照常
  assert.equal((await db.query("select has_function_privilege('authenticated','tm_world_award(uuid,jsonb,uuid)','execute') a")).rows[0].a,false);
+ }finally{await db.close();}
+});
+test('每次可打時間可延長到 24 小時，中途離開再進場接續剩餘時間',async()=>{
+ const s=await start(),{gm,world,sync,db}=s;try{
+ await gm('open',{...base,minutes:1440});await world(1,'enter');let r=await sync(1);assert.equal(r.phase,'fight');assert.ok(r.left>1439*6e4&&r.left<=1440*6e4,String(r.left));
+ await db.exec("update tm_world_fighters set until_at=until_at-interval '23 hours';update tm_world_days set until_at=until_at-interval '23 hours'");
+ r=await sync(1);assert.equal(r.phase,'fight');assert.ok(r.left>59*6e4&&r.left<=60*6e4);
+ await world(1,'leave');await world(1,'enter');r=await sync(1);assert.ok(r.left<=60*6e4);assert.equal((await world(1,'status')).daily.used,1);
  }finally{await db.close();}
 });

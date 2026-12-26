@@ -94,3 +94,7 @@ select public.tm_credit_wallet(
 ## GM 贈送強化裝備
 
 重新執行 [tianmo-gm-inbox.sql](tianmo-gm-inbox.sql)，成功回報 `TM_GM_GIFT_ENCHANT_V1`。可重複執行，不影響既有信件。未執行時，GM 後台會擋下 +1 以上的贈送。
+
+## 世界 BOSS 每次可打時間
+
+重新執行 [tianmo-world-boss.sql](tianmo-world-boss.sql)，上限由 60 分鐘改為 1440 分鐘（24 小時）。可重複執行，成功同樣回報 `TM_WORLD_BOSS_V2`。改時間只影響下一場。
