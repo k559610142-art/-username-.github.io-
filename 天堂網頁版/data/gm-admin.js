@@ -398,13 +398,33 @@ function resolveGiftItem(value){
 function giftLabel(key){
  return catalog.get(key)||({'etcitem:990203':'喚醒石',diamonds:'鑽石',raffle_tickets:'鑽石抽獎卷'})[key];
 }
+// 強化值上限：遊戲與後台都是 +15，耶誕鈴鐺 +9；打洞器等可堆疊的消耗品不能強化
+function giftEnchantLimit(key){
+ return !gearCatalog.has(key)||/^armor:3700[1-5]$/.test(key)?0:key==='armor:21230'?9:15;
+}
 if(giftPreview){
  const field=giftForm.elements.namedItem('item');
+ const row=document.querySelector('#gift-enchant'),note=document.querySelector('#gift-enchant-note'),level=row.querySelector('select');
+ let enchantKey='';
  field.oninput=()=>{
   const key=resolveGiftItem(field.value),label=giftLabel(key);
+  if(key!==enchantKey){ // 換一件道具就回到 +0，避免沿用上一件的強化值
+   enchantKey=key;const limit=giftEnchantLimit(key);
+   row.hidden=level.disabled=!limit;
+   level.replaceChildren(...Array.from({length:limit+1},(_,n)=>new Option('+'+n,String(n))));
+   note.textContent=key!=='armor:21230'&&gearCatalog.get(key)?.sourceRules?.safenchant<0?'提醒：這件裝備在遊戲內不能用卷軸強化。':'';
+  }
   giftPreview.textContent=!field.value.trim()?'':typeof label==='string'?label+'（'+key+'）':'查不到唯一道具，請選擇清單中的完整編號。';
  };
  field.oninput();
+}
+// 舊版後台會忽略強化值、直接寄出 +0，所以先確認支援才發放
+async function requireGiftEnchant(){
+ try{await rpc('tm_gm_gift_enchant_limit',{});}
+ catch(error){
+  if(/tm_gm_gift_enchant_limit|PGRST202/.test(error.message))throw Error('尚未發放：後台還不支援強化值，請先在 Supabase 執行 tianmo-gm-inbox.sql。');
+  throw error;
+ }
 }
 const giftId=document.querySelector('#gift-character-id');
 const giftTarget=document.querySelector('#target');
@@ -516,6 +536,9 @@ for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=a
   if(typeof giftLabel(payload.item)!=='string'){
    statusLine.textContent='請選擇遊戲道具，或輸入完整道具編號，例如 etcitem:40011。';return;
   }
+  const enchant=Number(payload.enchant||0);
+  if(!Number.isInteger(enchant)||enchant<0||enchant>giftEnchantLimit(payload.item)){statusLine.textContent='強化值超過這件道具的上限。';return;}
+  if(enchant)payload.enchant=String(enchant);else delete payload.enchant;
  }
  if (action==='gift'&&payload.scope==='one') {
   if(giftCheck.disabled)return;
@@ -535,12 +558,13 @@ for (const form of document.querySelectorAll('form[data-kind]')) form.onsubmit=a
  if(action==='gift'){
   if(!['one','all'].includes(payload.scope))return;
   const recipient=payload.scope==='all'?'【全體玩家】':describeTarget(selected);
-  const item=giftLabel(payload.item);
+  const item=(payload.enchant?'+'+payload.enchant+' ':'')+giftLabel(payload.item);
   if(!confirm('確定發放給 '+recipient+'？\n'+item+'（'+payload.item+'） × '+payload.quantity+'\n原因　'+payload.reason))return;
  }
  button.disabled=true;
  retries.set(form,{signature,id});
  try {
+  if(action==='gift'&&payload.enchant)await requireGiftEnchant();
   const result=await rpc('tm_gm_action',{p_request_id:id,p_kind:action,p_payload:payload});
   if(broadcastStatus&&result?.recorded!==true)throw Error('後端未確認公告已寫入。');
   retries.delete(form);

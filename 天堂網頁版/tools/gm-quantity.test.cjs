@@ -43,6 +43,17 @@ const sql=name=>fs.readFileSync(__dirname+'/supabase/tianmo-gm-'+name+'.sql','ut
  await db.exec("update tm_beta_account_assets set snapshot=jsonb_set(snapshot,'{characters,a,inventory}','[]'),revision=6");
  assert.equal((await claim(gear,6)).inventory.length,3);
  assert.ok((await claim(gear,7)).alreadyClaimed);
+ await db.exec(sql('inbox')); // 重跑一次不影響既有信件
+ const plus=async(item,quantity,enchant)=>{const id=crypto.randomUUID();await scalar("select tm_gm_action($1,'gift',$2)",[id,JSON.stringify({scope:'all',reason:'test',item,quantity,enchant})]);return id;};
+ for(const [item,e] of [['weapon:1','16'],['weapon:1','-1'],['weapon:1','1.5'],['weapon:1','x'],['etcitem:39287','1'],['armor:37001','1'],['diamonds','1'],['armor:21230','10']])await assert.rejects(plus(item,'1',e),/TM_FORMAT/,item+e);
+ assert.equal(await scalar('select tm_gm_gift_enchant_limit()'),15);
+ await db.exec("update tm_beta_account_assets set snapshot=jsonb_set(snapshot,'{characters,a,inventory}','[]'),revision=20");
+ const sword=await plus('weapon:1','2','9'),bell=await plus('armor:21230','1','9'),zero=await plus('armor:20001','1','0');
+ assert.equal((await scalar('select tm_get_gm_inbox()')).find(m=>m.id===sword).enchant,9);
+ let got=(await claim(sword,20)).inventory;assert.deepEqual(got.map(e=>[e.key,e.enchant,e.count]),[['weapon:1',9,1],['weapon:1',9,1]]);assert.notEqual(got[0].uid,got[1].uid);
+ assert.equal((await claim(bell,21)).inventory.at(-1).enchant,9);
+ assert.ok(!('enchant' in (await claim(zero,22)).inventory.at(-1)));
+ await db.exec("update tm_beta_account_assets set snapshot=jsonb_set(snapshot,'{characters,a,inventory}','[]'),revision=7");
  const stone=await send('990203','4');
  assert.equal((await claim(stone,7)).inventory.find(e=>e.key==='etcitem:990203').count,4);
  assert.ok((await claim(stone,7)).alreadyClaimed);

@@ -95,6 +95,7 @@
   <output id="target" aria-live="polite"></output>
   <label>禮物<input name="item" list="gift-types" required placeholder="輸入遊戲道具編號"></label>
   <output id="gift-item-preview" aria-live="polite"></output>
+  <label id="gift-enchant" hidden>強化值<select name="enchant" disabled></select><small id="gift-enchant-note"></small></label>
   <datalist id="gift-types"><option value="diamonds">鑽石</option><option value="raffle_tickets">鑽石抽獎卷</option></datalist>
   <label>數量<input type="text" inputmode="numeric" pattern="[0-9]*[1-9][0-9]*" name="quantity" value="1" title="請輸入正整數，超過背包或餘額容量可分次領取" required></label>
   <label>發放原因<input name="reason" maxlength="250" required></label><button>發放</button>
@@ -172,5 +173,5 @@
 <script src="data/item-effects.js?v=gm-gear1"></script>
 <script src="data/tdj-systems-data.js?v=gm-gear1"></script>
 <script src="data/world-boss-list.js?v=1"></script>
-<script src="data/gm-admin.js?v=world-boss2-defense1-gear-details1-stone-preview1-gift-id1-funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1-talisman1-santa-power1" defer></script>
+<script src="data/gm-admin.js?v=gift-enchant1-world-boss2-defense1-gear-details1-stone-preview1-gift-id1-funds1-character-vitals1-character-safety1-gm-delivery1-online-safety1-broadcast-status1-mail-claim1-account-check-in2-online-players1-equipment-labels1-drawers1-diamond-mail1-quantity2-allitems1-talisman1-santa-power1" defer></script>
 </html>

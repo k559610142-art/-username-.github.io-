@@ -90,3 +90,7 @@ select public.tm_credit_wallet(
 在 `tianmo-online-vitals.sql` 與帳號共用收藏 SQL 之後執行 [tianmo-monster-cards.sql](tianmo-monster-cards.sql)，可重複執行。接著重新執行 [tianmo-exchange.sql](tianmo-exchange.sql)，才能用鑽石寄賣卡片。每張卡一筆紀錄，賣出時轉移持有人，卡片移除道具以帳號計數，玩家不能直接讀寫資料表。
 
 此檔會把卡片可提供的 HP 2400／MP 1000 加進登入存檔的合法範圍。之後若重新執行 `tianmo-online-vitals.sql`，必須再執行一次本檔。未補執行時前端會自動停用卡片的 HP／MP。戰鬥仍在瀏覽器計算，假造掉落只能以每日入帳上限限制。
+
+## GM 贈送強化裝備
+
+重新執行 [tianmo-gm-inbox.sql](tianmo-gm-inbox.sql)，成功回報 `TM_GM_GIFT_ENCHANT_V1`。可重複執行，不影響既有信件。未執行時，GM 後台會擋下 +1 以上的贈送。

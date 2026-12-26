@@ -672,6 +672,12 @@ NPC 穿衣服（2026-11-13）：
 - 影格第 10 欄（索引 9）hd＝[圖集倍率, 是否鏡射]，island-monsters.js 的 draw 讀取：座標乘上倍率讀圖並平滑縮放（戰鬥型態 2.4 倍；要改人物大小就改 build-battle.cjs 的 HD）。沒有這欄的怪物照舊。
 - 圖集 assets/native-monsters/kungfu-santa-battle2.webp（不進 git，需上傳 Storage），舊的 kungfu-santa-battle.webp 圖集不再使用（interface 的同名立繪仍在用）。產生器 tools/kungfu-santa/puppet.html＋puppet.js＋battle-art.webp，battle.html、battle.js 已移除。
 
+【2026-12-26 GM 贈送裝備可設定強化值（v20261226f）】
+- gm.html「贈送禮物」：道具是武器或防具時顯示 #gift-enchant 下拉選單（+0～+15，耶誕鈴鐺 +9；打洞器 armor:37001～37005 等可堆疊道具不顯示）。換道具會回到 +0。上限在 gm-admin.js giftEnchantLimit；遊戲內不能強化的裝備仍可設定，只顯示提醒。
+- 後台：重新執行 tools/supabase/tianmo-gm-inbox.sql（可重複執行，成功回報 TM_GM_GIFT_ENCHANT_V1）。tm_gm_warehouse_deliveries.enchant 記錄強化值，tm_gm_action 檢查範圍，tm_claim_gm_inbox_message 領取時寫入裝備的 enchant。
+- 發送強化裝備前先呼叫 tm_gm_gift_enchant_limit 確認後台支援；沒有這個函式就不發放，避免舊版後台默默寄出 +0。+0 的贈送不帶 enchant，舊後台也能用。
+- 玩家信件（gm-inbox.js）名稱前顯示 +N。世界 BOSS 獎勵與簽到不受影響，仍是 +0。測試：tools/gm-quantity.test.cjs、tools/gm-gift-id.test.cjs。
+
 【2026-12-26 功夫聖誕老人戰鬥型態（v20261226c）】
 - 世界 BOSS 血量降到門檻（目前 80%）時換成戰鬥型態（赤膊、破爛紅袖），換外觀與動作，血量與防禦不變；攻擊倍率見下一條。變身後到被擊敗都不會變回來。
 - data/kungfu-santa-battle.js（載入在 kungfu-santa.js 後）：外觀編號 990905，寫入範本 islandMonsterTemplates[990901].battle＝{gfx,hp,sheet,art}。其他怪物加上同樣的 battle 欄位也能變身，要有 transform 動作影格。

@@ -5,7 +5,8 @@ alter table public.tm_gm_warehouse_deliveries
  alter column quantity type numeric,
  add column if not exists claimed_amount numeric not null default 0,
  add column if not exists claim_by_mail boolean not null default false,
- add column if not exists claimed_character_id text;
+ add column if not exists claimed_character_id text,
+ add column if not exists enchant smallint not null default 0 check(enchant between 0 and 15);
 alter table public.tm_gm_warehouse_deliveries alter column claim_by_mail set default true;
 
 create index if not exists tm_gm_warehouse_deliveries_user_idx
@@ -73,6 +74,7 @@ declare
  selection record;
  item_key text;
  amount numeric;
+ refinement smallint := 0;
  processed integer := 0;
  pending integer := 0;
  action_result jsonb;
@@ -105,14 +107,19 @@ begin
   if item_key is null
    or (item_key<>'diamonds' and public.tm_gm_item_stackable(item_key) is null)
    then raise exception 'TM_FORMAT'; end if;
+  -- Refinement: weapons and armor only, same +15 cap as the game and the online account check.
+  if coalesce(p_payload->>'enchant','0') !~ '^([0-9]|1[0-5])$' then raise exception 'TM_FORMAT'; end if;
+  refinement:=coalesce(p_payload->>'enchant','0')::smallint;
+  if refinement>0 and (item_key !~ '^(weapon|armor):' or public.tm_gm_item_stackable(item_key) is distinct from false
+   or item_key='armor:21230' and refinement>9) then raise exception 'TM_FORMAT'; end if;
   for selection in
    select r.user_id,c.id as character_id from public.tm_player_rosters r
    cross join lateral (select slot->>'id' as id from jsonb_array_elements(r.characters) with ordinality s(slot,n)
     where slot->>'id' is not null and (target_character is null or slot->>'id'=target_character) order by n limit 1) c
    where target_user is null or r.user_id=target_user order by r.user_id
   loop
-   insert into public.tm_gm_warehouse_deliveries(request_id,user_id,item_key,quantity,delivered,claim_by_mail)
-    values(p_request_id,selection.user_id,item_key,amount,false,true);
+   insert into public.tm_gm_warehouse_deliveries(request_id,user_id,item_key,quantity,delivered,claim_by_mail,enchant)
+    values(p_request_id,selection.user_id,item_key,amount,false,true,refinement);
    pending:=pending+1;
    processed:=processed+1;
   end loop;
@@ -136,7 +143,7 @@ language sql stable security definer set search_path=''
 as $$
  select coalesce(jsonb_agg(to_jsonb(m) order by m.claimable desc,m."sentAt" desc,m.id desc),'[]'::jsonb)
  from (
-  select d.request_id as id,d.item_key as "itemKey",(case when d.delivered then d.quantity else d.quantity-d.claimed_amount end)::text as quantity,d.delivered,
+  select d.request_id as id,d.item_key as "itemKey",d.enchant,(case when d.delivered then d.quantity else d.quantity-d.claimed_amount end)::text as quantity,d.delivered,
          d.claim_by_mail and not d.delivered as claimable,
          d.claimed_character_id is not null as claimed,
          a.created_at as "sentAt",a.payload->>'reason' as reason
@@ -224,7 +231,8 @@ begin
   slots_needed:=least(remaining,200-jsonb_array_length(bag))::integer;
   if slots_needed>0 then
    bag:=bag||(select jsonb_agg(jsonb_build_object('uid',gen_random_uuid(),'key',delivery.item_key,
-    'count',1,'slot',null)) from generate_series(1,slots_needed));
+    'count',1,'slot',null)||case when delivery.enchant>0 then jsonb_build_object('enchant',delivery.enchant) else '{}'::jsonb end)
+    from generate_series(1,slots_needed));
    taken:=slots_needed;
   end if;
  end if;
@@ -237,6 +245,16 @@ begin
 end;
 $$;
 
+-- The GM page calls this before sending a refined gift. An older backend would silently send +0.
+create or replace function public.tm_gm_gift_enchant_limit()
+returns integer language plpgsql security definer set search_path='' as $$
+begin
+ perform public.tm_require_gm();
+ return 15;
+end; $$;
+revoke all on function public.tm_gm_gift_enchant_limit() from public,anon,authenticated;
+grant execute on function public.tm_gm_gift_enchant_limit() to authenticated;
+
 revoke all on function public.tm_get_gm_inbox() from public,anon,authenticated;
 grant execute on function public.tm_get_gm_inbox() to authenticated;
 revoke all on function public.tm_delete_gm_inbox_message(uuid) from public,anon,authenticated;
@@ -245,3 +263,4 @@ revoke all on function public.tm_claim_gm_inbox_message(text,uuid,bigint) from p
 grant execute on function public.tm_claim_gm_inbox_message(text,uuid,bigint) to authenticated;
 notify pgrst,'reload schema';
 commit;
+select 'TM_GM_GIFT_ENCHANT_V1' as feature;
