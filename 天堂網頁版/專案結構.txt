@@ -672,6 +672,11 @@ NPC 穿衣服（2026-11-13）：
 - 影格第 10 欄（索引 9）hd＝[圖集倍率, 是否鏡射]，island-monsters.js 的 draw 讀取：座標乘上倍率讀圖並平滑縮放（戰鬥型態 2.4 倍；要改人物大小就改 build-battle.cjs 的 HD）。沒有這欄的怪物照舊。
 - 圖集 assets/native-monsters/kungfu-santa-battle2.webp（不進 git，需上傳 Storage），舊的 kungfu-santa-battle.webp 圖集不再使用（interface 的同名立繪仍在用）。產生器 tools/kungfu-santa/puppet.html＋puppet.js＋battle-art.webp，battle.html、battle.js 已移除。
 
+【2026-12-26 無限大戰第 6 關起怪物必定命中（v20261226g）】
+- arena-battle.js SURE_AFTER＝5：無限大戰關卡大於 5 時，create 在 spawn.arena.sure 標記，所有小怪與 BOSS 都適用；第 1～5 關照舊擲骰。改起始關卡只改這個數字。
+- boss-combat.js sure(mob)＝世界 BOSS 或 spawn.arena.sure。native-combat-rules.js resolve、island-npc-ai.js 的出手結算（跑開或躲障礙物也會中）、arena-battle.js 的 BOSS 範圍技改看 sure；普攻擴散與 8 格範圍仍只看 world。
+- 必中同樣至少造成防禦前 10% 的傷害。攻擊力、血量、後台 SQL 不變；絕對屏障等玩家技能照舊有效。
+
 【2026-12-26 GM 贈送裝備可設定強化值（v20261226f）】
 - gm.html「贈送禮物」：道具是武器或防具時顯示 #gift-enchant 下拉選單（+0～+15，耶誕鈴鐺 +9；打洞器 armor:37001～37005 等可堆疊道具不顯示）。換道具會回到 +0。上限在 gm-admin.js giftEnchantLimit；遊戲內不能強化的裝備仍可設定，只顯示提醒。
 - 後台：重新執行 tools/supabase/tianmo-gm-inbox.sql（可重複執行，成功回報 TM_GM_GIFT_ENCHANT_V1）。tm_gm_warehouse_deliveries.enchant 記錄強化值，tm_gm_action 檢查範圍，tm_claim_gm_inbox_message 領取時寫入裝備的 enchant。

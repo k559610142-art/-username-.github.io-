@@ -211,7 +211,7 @@ const IslandNpcAi = (() => {
       if (now >= hit.at) {
         mob.windup = null;
         // 世界 BOSS 出手後，跑開或躲到障礙物後面也會被打中
-        if (window.BossCombat?.world?.(mob) || clear && gap <= hit.range) strike(mob, hit.skill, now);
+        if (window.BossCombat?.sure?.(mob) || clear && gap <= hit.range) strike(mob, hit.skill, now);
       }
       return true;
     }

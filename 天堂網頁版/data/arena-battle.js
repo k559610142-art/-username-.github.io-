@@ -23,10 +23,11 @@ window.ArenaBattle=(()=>{
   hits.set(no,Math.min(20000000,(hits.get(no)||0)+Math.max(1,Math.floor(amount))));mob.hp=Math.max(1,mob.serverHp-pendingHp(no));return true;
  }
  function mark(mob,id,ms){if(Number.isFinite(ms)&&marks.length<40)marks.push([mob.spawn.arena.no,Number(id),Math.round(Math.max(1,Math.min(60000,ms)))]);}
+ const SURE_AFTER=5; // 無限大戰打完第 5 關後（第 6 關起）怪物必定命中（使用者 2026-12-26）
  function create(row){
   const [no,npcId,hp,max,x,y,dir]=row,base=islandMonsterTemplates[npcId];if(!base||!islandMonsterFrames[base.gfx])return null;
   const power=state.world?Number(state.power)||1:1+.15*Math.max(0,state.stage-1)/4,boss=!!state.world&&no===1;
-  const spawn={spawnId:960000000+no,npcId,mapId:4,zone:state.world?'世界 BOSS':'無限大賽',...(boss?{boss:true}:{}),count:1,group:0,point:[x,y],random:[0,0],bounds:[33491,32721,33519,32748],heading:dir,respawn:[0,0],movement:60,arena:{no,power},npc:{...base,hp:max,regeneration:base.regeneration&&{...base.regeneration,hp:0},aggressive:true}};
+  const spawn={spawnId:960000000+no,npcId,mapId:4,zone:state.world?'世界 BOSS':'無限大賽',...(boss?{boss:true}:{}),count:1,group:0,point:[x,y],random:[0,0],bounds:[33491,32721,33519,32748],heading:dir,respawn:[0,0],movement:60,arena:{no,power,sure:!state.world&&state.stage>SURE_AFTER},npc:{...base,hp:max,regeneration:base.regeneration&&{...base.regeneration,hp:0},aggressive:true}};
   const mob=IslandMonsters.addArena(spawn,x,y);mob.serverHp=hp;mob.homeX=33504;mob.homeY=32738;mobs.set(no,mob);return mob;
  }
  // 變身型態（範本的 battle，可多階段、依 hp 由高到低排，例如功夫聖誕老人）：血量剩 hp% 以下換外觀。每個人都看後台血量判斷，不需另外同步；變身後不會變回來
@@ -159,7 +160,7 @@ window.ArenaBattle=(()=>{
    IslandMonsters.playEffect(skill?skill.gfx||skill.spell?.gfx:BossCombat.WAVE,cx,cy,t,{heading:skill?mob.heading:0});
    // BOSS 範圍技：站在範圍內的每位玩家各自承受傷害；世界 BOSS 的普通攻擊也會擴散，而且障礙物擋不住
    const radius=window.BossCombat?.is(mob)&&!(skill&&BossCombat.special(skill))?BossCombat.radius(skill,mob):0;
-   if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&(world||IslandCombat.clearShot(mob.x,mob.y,worldX,worldY)))IslandNpcAi.strike(mob,skill,t,true);
+   if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&(BossCombat.sure?.(mob)||IslandCombat.clearShot(mob.x,mob.y,worldX,worldY)))IslandNpcAi.strike(mob,skill,t,true);
   },duration*(skill?.hit||.45));
  }
  function receive(r){

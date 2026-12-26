@@ -4,6 +4,8 @@ window.BossCombat=(()=>{
  const is=m=>!!m?.spawn&&!m.spawn.ally&&!m.spawn.bot&&!m.spawn.minion&&(m.spawn.boss||/BOSS/i.test(m.spawn.npc?.name||''));
  // 競技場世界 BOSS（使用者 2026-12-26）：必定命中；普通攻擊擴散到目標周圍 3 格，傷害技能範圍至少 8 格
  const world=m=>!!m?.spawn?.arena&&!!m.spawn.boss,SPREAD=3,WIDE=8,WAVE=990904;
+ // 必定命中：世界 BOSS，以及無限大戰第 6 關起的所有怪物（arena-battle.js create 設定 spawn.arena.sure）
+ const sure=m=>world(m)||!!m?.spawn?.arena?.sure;
  const rage=m=>is(m)&&m.hp>0&&m.hp*10<m.spawn.npc.hp*3;
  // 變身階段的攻擊倍率（範本 battle[].power；尚未變身＝1）。有變身倍率時不再疊加低血量的 1.2 倍，倍率就是最終值
  const strength=m=>m?.form&&[].concat(m.spawn?.npc?.battle||[])[m.form-1]?.power||1;
@@ -94,5 +96,5 @@ window.BossCombat=(()=>{
   const own=k?radii[k.id]||Math.max(...(k.area||[]),0):0;if(!world(m))return own;
   return k?k.type===1||k.type===2&&!special(k)&&k.spell?.damage?.some(Boolean)?Math.max(WIDE,own):own:SPREAD;
  }
- return {is,world,WAVE,rage,strength,scale,radius,active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
+ return {is,world,sure,WAVE,rage,strength,scale,radius,active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
 })();

@@ -85,6 +85,7 @@ test('無限大戰站著也能離開：先確認，取消不離場；世界 BOSS
 test('無限大戰整場限時 30 分鐘，攻擊每關提高且沒有上限',async()=>{
  const power=async stage=>{const s=start();s.g.stage=stage;await s.run();return s.g.ArenaBattle.mobs[0].spawn.arena.power;};
  let last=0;for(const n of [1,2,3,4,5,40,200]){const p=await power(n);assert.ok(p>last,'第 '+n+' 關');last=p;}
+ for(const n of [1,5,6,8,40]){const s=start();s.g.stage=n;await s.run();assert.equal(s.g.ArenaBattle.mobs[0].spawn.arena.sure,n>5,'必中 第 '+n+' 關');}
  assert.equal(await power(1),1);assert.equal(await power(5),1.15);assert.ok(last>6);
  const sql=fs.readFileSync(path.join(root,'tools/supabase/tianmo-arena.sql'),'utf8');
  assert.ok(!/interval '[58] minutes' end/.test(sql));assert.ok(/elsif standing=0 then/.test(sql));assert.ok(sql.includes("ends_at:=stamp+interval '30 minutes'"));assert.ok(sql.includes('power(1.3,least((p_stage-1)/4.0,80))'));
@@ -143,12 +144,13 @@ test('世界 BOSS：普通攻擊與技能必定命中、有最低傷害，普攻
  assert.equal(N.physical(npc,wall,Math.random,null).hit,false);assert.equal(N.magical(npc,spell,wall).damage,0);
  const world={spawn:{npc,boss:true,arena:{power:1}}},minion={spawn:{npc,arena:{power:1}}},wild={spawn:{npc,boss:true}};
  assert.ok(B.world(world)&&!B.world(minion)&&!B.world(wild));
+ const late={spawn:{npc,arena:{power:1,sure:true}}};assert.ok(B.sure(world)&&B.sure(late)&&!B.sure(minion)&&!B.sure(wild)&&!B.world(late));assert.equal(B.radius(null,late),0,'無限大戰普攻不擴散');
  assert.deepEqual([null,palm,spell,{type:2,id:11,spell:{damage:[0,0,0]}},{type:5}].map(k=>B.radius(k,world)),[3,8,8,0,0]);
  assert.deepEqual([null,palm,spell].map(k=>B.radius(k,wild)),[0,0,3]);
 });
 test('世界 BOSS 普通攻擊擴散：旁人 3 格內受傷、外面不受傷，障礙物擋不住；小怪普攻不擴散',async()=>{
  const s=start(),{g}=s,hits=[],fx=[];g.setTimeout=(f,ms)=>ms?f():setTimeout(f);g.IslandNpcAi.strike=(m,k,t,quiet)=>hits.push([k,quiet]);g.IslandMonsters.playEffect=id=>fx.push(id);g.IslandCombat.clearShot=()=>false;
- g.sure=true;vm.runInContext("window.BossCombat={WAVE:990904,is:()=>true,world:()=>sure,special:()=>false,radius:k=>k?8:3}",g);
+ g.sure=true;vm.runInContext("window.BossCombat={WAVE:990904,is:()=>true,world:()=>sure,sure:()=>sure,special:()=>false,radius:k=>k?8:3}",g);
  await s.run();let id=1000001;const act=async(x,y)=>{g.row=[101,7,1000,1000,33505,32730,4,1,[id++,'attack',null,x,y],null];await s.run();};
  await act(33503,32738);assert.deepEqual(hits,[[null,true]]);assert.deepEqual(fx,[990904]);
  await act(33504,32738);assert.equal(hits.length,1);g.sure=false;await act(33500,32738);assert.equal(hits.length,1);
