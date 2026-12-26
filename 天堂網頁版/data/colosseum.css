@@ -59,10 +59,14 @@
 .arena-info{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:#99dffc;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-height:520px){.arena-hud{top:max(136px,var(--arena-top,0px))}.arena-hud .arena-stage strong{font-size:20px}.arena-stage span{font-size:11px}.arena-info{margin-bottom:3px}}
 /* 世界 BOSS 變身演出：立繪從右側衝入，不擋操作 */
-.boss-cutin{position:absolute;inset:0;z-index:9;overflow:hidden;pointer-events:none;background:linear-gradient(90deg,#0000 30%,#7a0b0b99 75%,#c43a12aa);animation:boss-cutin 2.4s ease-out both}
-.boss-cutin img{position:absolute;right:2%;bottom:0;height:88%;max-width:70%;object-fit:contain;object-position:right bottom;filter:drop-shadow(0 0 18px #ff7a1fcc);animation:boss-cutin-art 2.4s cubic-bezier(.15,.9,.3,1) both}
-.boss-cutin p{position:absolute;left:6%;top:36%;margin:0;color:#fff3d0;font-weight:900;line-height:1.15;text-shadow:0 0 12px #e2400f,0 3px 0 #4a0805,0 0 3px #000;animation:boss-cutin-text 2.4s cubic-bezier(.15,.9,.3,1) both}
+.boss-cutin{position:absolute;inset:0;z-index:9;overflow:hidden;pointer-events:none;background:linear-gradient(90deg,#0000 30%,#7a0b0b99 75%,#c43a12aa);animation:boss-cutin 2.4s ease-out 1.3s both}
+.boss-cutin img{position:absolute;right:2%;bottom:0;height:88%;max-width:70%;object-fit:contain;object-position:right bottom;filter:drop-shadow(0 0 18px #ff7a1fcc);animation:boss-cutin-art 2.4s cubic-bezier(.15,.9,.3,1) 1.3s both}
+.boss-cutin p{position:absolute;left:6%;top:36%;margin:0;color:#fff3d0;font-weight:900;line-height:1.15;text-shadow:0 0 12px #e2400f,0 3px 0 #4a0805,0 0 3px #000;animation:boss-cutin-text 2.4s cubic-bezier(.15,.9,.3,1) 1.3s both}
 .boss-cutin b,.boss-cutin span{display:block}.boss-cutin b{font-size:clamp(16px,3vw,30px)}.boss-cutin span{font-size:clamp(34px,7vw,76px);color:#ffd34d}
+.boss-cutin.gold{background:linear-gradient(90deg,#0000 25%,#a86a0088 70%,#ffc21a99)}.boss-cutin.gold img{filter:drop-shadow(0 0 18px #ffd83acc);-webkit-mask-image:linear-gradient(#0000,#000 14%);mask-image:linear-gradient(#0000,#000 14%)}
+.boss-cutin.gold p{text-shadow:0 0 14px #ffb300,0 3px 0 #5a3000,0 0 3px #000}.boss-cutin.gold span{color:#ffe95c}
+.boss-cutin.film{background:none;animation:boss-cutin var(--film,3s) linear both}.boss-cutin.film video{position:absolute;right:0;top:0;height:100%;width:auto;max-width:46%;aspect-ratio:9/16;object-fit:cover;-webkit-mask-image:linear-gradient(90deg,#0000,#000 16%);mask-image:linear-gradient(90deg,#0000,#000 16%)}
+.boss-cutin.film p{animation-delay:0s;animation-duration:var(--film,3s);top:auto;bottom:24%}.boss-cutin.film span{font-size:clamp(26px,5vw,56px)}
 @keyframes boss-cutin{0%,100%{opacity:0}10%,82%{opacity:1}}
 @keyframes boss-cutin-art{0%{transform:translateX(70%) scale(1.15)}16%{transform:none}100%{transform:translateX(-2%) scale(1.04)}}
 @keyframes boss-cutin-text{0%{transform:translateX(-60%)}18%,100%{transform:none}}

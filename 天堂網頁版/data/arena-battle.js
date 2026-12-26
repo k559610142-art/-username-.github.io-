@@ -29,20 +29,30 @@ window.ArenaBattle=(()=>{
   const spawn={spawnId:960000000+no,npcId,mapId:4,zone:state.world?'世界 BOSS':'無限大賽',...(boss?{boss:true}:{}),count:1,group:0,point:[x,y],random:[0,0],bounds:[33491,32721,33519,32748],heading:dir,respawn:[0,0],movement:60,arena:{no,power},npc:{...base,hp:max,regeneration:base.regeneration&&{...base.regeneration,hp:0},aggressive:true}};
   const mob=IslandMonsters.addArena(spawn,x,y);mob.serverHp=hp;mob.homeX=33504;mob.homeY=32738;mobs.set(no,mob);return mob;
  }
- // 變身型態（範本的 battle，例如功夫聖誕老人）：血量低於 battle.hp% 換外觀。每個人都看後台血量判斷，不需另外同步；變身後不會變回來
+ // 變身型態（範本的 battle，可多階段、依 hp 由高到低排，例如功夫聖誕老人）：血量剩 hp% 以下換外觀。每個人都看後台血量判斷，不需另外同步；變身後不會變回來
  function battleForm(mob,fresh){
-  const form=mob.spawn.npc.battle,rate=form?mob.serverHp/mob.spawn.npc.hp*100:100;if(!form||mob.form||!islandMonsterFrames[form.gfx])return;
-  if(rate<form.hp+15&&!mob.formArt){mob.formArt=new Image();mob.formArt.src=form.art;}
-  if(rate<form.hp+15&&performance.now()>=(mob.formAt||0)){mob.formAt=performance.now()+30000;IslandMonsters.preload([form.sheet]);}
-  if(!(rate<form.hp))return;
-  mob.form=true;mob.spawn.npc.gfx=form.gfx;mob.art=null;mob.artAt=0;if(fresh)return; // 進場時已經是戰鬥型態：不播演出
-  const now=movementTime(),end=now+1200;mob.windup=null;mob.action={clip:'transform',start:now,end};mob.ready=Math.max(mob.ready||0,end);
-  CombatSound.monsterAttack(mob,null,1200);say(mob.spawn.npc.name.replace(/\[BOSS\]\s*/,'')+'血量低於 '+form.hp+'%，進入戰鬥型態！');cutIn(mob,form);
+  const npc=mob.spawn.npc,forms=[].concat(npc.battle||[]).filter(f=>islandMonsterFrames[f.gfx]),rate=mob.serverHp/npc.hp*100;let to=mob.form||0;
+  if(to>=forms.length)return;
+  forms.forEach((f,i)=>{
+   if(i<to||rate>=f.hp+15)return;const art=(mob.formArt??={})[f.gfx]??={at:0};
+   if(!art.img){art.img=new Image();art.img.src=f.art;if(f.roar)CombatSound.preload(f.roar);if(f.film)fetch(f.film).then(r=>r.ok?r.blob():Promise.reject(r.status)).then(b=>{art.film=URL.createObjectURL(b);}).catch(()=>{});} // 影片整支先下載成 blob，變身當下才不會等
+   for(const file of [f.sheet,f.side])if(file)IslandMonsters.warm(file,i===to,f.gfx); // 全部先下載，只有下一階段先解碼
+   if(performance.now()>=art.at){art.at=performance.now()+30000;if(f.ki)window.SantaKi?.preload();}
+  });
+  forms.forEach((f,i)=>{if(rate<=f.hp)to=Math.max(to,i+1);}); // 一次扣很多血時直接跳到最後符合的階段
+  if(to===(mob.form||0))return;
+  const form=forms[to-1];mob.form=to;npc.gfx=form.gfx;mob.art=null;mob.artAt=0;IslandMonsters.releaseArt(forms.slice(0,to-1).flatMap(f=>[f.sheet,f.side]).filter(Boolean));if(fresh)return; // 進場時已經變身：不播演出
+  const now=movementTime(),swap=now+420,end=swap+1200,name=npc.name.replace(/\[BOSS\]\s*/,'');mob.windup=null;IslandMonsters.cancelKi(mob);mob.morph={from:mob.lastDrawn,start:now,swap,end,gold:form.tone==='gold'};const film=mob.formArt[form.gfx].film,done=film?Math.max(end,now+form.filmMs):end;mob.action={clip:'transform',start:swap,end:done};mob.ready=Math.max(mob.ready||0,done);mob.frontUntil=film?done:end+900; // 影片演完才繼續出招；這段時間保持正面，不可一演完就瞬間轉成側面（像紙片翻面）
+  form.roar?CombatSound.roar(form.roar):CombatSound.monsterAttack(mob,null,1200);say(name+'血量剩 '+form.hp+'%，'+(form.say||form.title||'進入戰鬥型態')+'！');cutIn(name,form,mob.formArt[form.gfx].img,film);
  }
- function cutIn(mob,form){
+ function cutIn(name,form,img,film){
   document.querySelector('.boss-cutin')?.remove();
-  const box=el('div','boss-cutin'),text=el('p');box.setAttribute('aria-hidden','true');text.append(el('b','',mob.spawn.npc.name.replace(/\[BOSS\]\s*/,'')),el('span','','戰鬥型態'));
-  mob.formArt.alt='';box.append(mob.formArt,text);document.querySelector('.game').append(box);setTimeout(()=>box.remove(),2400);
+  const box=el('div','boss-cutin'+(form.tone?' '+form.tone:'')),text=el('p');box.setAttribute('aria-hidden','true');text.append(el('b','',name),el('span','',form.title||'戰鬥型態'));
+  if(film){ // 使用者的變身影片：靠右直式播放，不擋場中的 BOSS；聲音走戰鬥音效（可關、可調音量）
+   const v=el('video');v.muted=v.playsInline=true;v.setAttribute('muted','');v.setAttribute('playsinline','');v.src=film;box.classList.add('film');box.append(v,text);document.querySelector('.game').append(box);
+   box.style.setProperty('--film',form.filmMs+350+'ms');v.play()?.catch?.(()=>{});setTimeout(()=>{box.remove();v.removeAttribute('src');},form.filmMs+400);return;
+  }
+  img.alt='';box.append(img,text);document.querySelector('.game').append(box);setTimeout(()=>box.remove(),3700); // 立繪晚 1.3 秒出現（colosseum.css），先讓玩家看完場上變身
  }
  // 世界 BOSS 的招式特效圖先下載好，否則每招第一次施放看不到；每 30 秒碰一次，避免久沒用被清出記憶體
  function keepArt(mob){
@@ -138,8 +148,9 @@ window.ArenaBattle=(()=>{
  const steps=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
  function play(mob,act,now){
   const [id,clip,order,tx,ty]=act;if(mob.playedAct===id)return;const first=mob.playedAct===undefined;mob.playedAct=id;if(first&&!mob.seenAct)return;
-  const skill=mob.spawn.npc.skills.find(k=>k.order===order)||null,duration=(clip==='cast'?mob.spawn.npc.cast:0)||mob.spawn.npc.attack||1000;
-  mob.action={clip:['attack','cast','special'].includes(clip)?clip:'attack',start:now,end:now+duration};CombatSound.monsterAttack(mob,skill,duration);
+  const skill=mob.spawn.npc.skills.find(k=>k.order===order)||null,duration=skill?.ms||(clip==='cast'?mob.spawn.npc.cast:0)||mob.spawn.npc.attack||1000;
+  mob.action={clip:['attack','cast','special'].includes(clip)||clip===skill?.clip?clip:'attack',start:now,end:now+duration};CombatSound.monsterAttack(mob,skill,duration);
+  if(skill?.ki&&Number.isFinite(tx)&&Number.isFinite(ty))IslandMonsters.playKi(skill.ki,mob,tx,ty,now,duration);
   const world=!!window.BossCombat?.world?.(mob);
   if(!skill&&!(world&&mob.action.clip==='attack')||!Number.isFinite(tx)||!Number.isFinite(ty))return;
   const token=game;
@@ -149,7 +160,7 @@ window.ArenaBattle=(()=>{
    // BOSS 範圍技：站在範圍內的每位玩家各自承受傷害；世界 BOSS 的普通攻擊也會擴散，而且障礙物擋不住
    const radius=window.BossCombat?.is(mob)&&!(skill&&BossCombat.special(skill))?BossCombat.radius(skill,mob):0;
    if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&(world||IslandCombat.clearShot(mob.x,mob.y,worldX,worldY)))IslandNpcAi.strike(mob,skill,t,true);
-  },duration*.45);
+  },duration*(skill?.hit||.45));
  }
  function receive(r){
   const before=state,t=movementTime(),seen=new Set();state=r;got=performance.now();lastOk=got;lostNote=false;

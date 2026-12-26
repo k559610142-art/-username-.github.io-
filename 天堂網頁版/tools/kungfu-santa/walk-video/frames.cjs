@@ -1,0 +1,8 @@
+// node frames.cjs 影片 輸出資料夾 起 迄 張數 前綴：逐格輸出 PNG
+const {spawn}=require('child_process'),fs=require('fs');const [,,V,OUT,...G]=process.argv,dir=__dirname,prof=dir+'/profsh'+Date.now(),port=9300+Math.floor(Math.random()*60);
+const p=spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--allow-file-access-from-files','--mute-audio','--remote-debugging-port='+port,'--user-data-dir='+prof,'--no-first-run','file:///'+dir.replace(/\\/g,'/')+'/sheet.html'],{stdio:'ignore'});const w=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{let t;for(let i=0;i<60&&!t;i++){await w(300);try{t=(await(await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x=>x.type==='page')}catch{}}
+const s=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>s.onopen=r);let id=0;const m={};s.onmessage=e=>{const d=JSON.parse(e.data);if(d.id)m[d.id]?.(d.result||d)};const ev=x=>new Promise(r=>{m[++id]=r;s.send(JSON.stringify({id,method:'Runtime.evaluate',params:{awaitPromise:true,returnByValue:true,expression:x}}))}).then(r=>r.result?.value);
+await w(1500);await ev(`(async()=>{const b=await (await fetch(${JSON.stringify(V)})).blob();v.src=URL.createObjectURL(b);await new Promise(r=>v.onloadeddata=r);c.width=v.videoWidth;c.height=v.videoHeight;return 1})()`);
+for(const g of G){const [pre,a,z,n]=g.split(',');for(let i=0;i<+n;i++){const at=+a+(z-a)*i/n;const u=await ev(`(async()=>{await new Promise(r=>{v.onseeked=r;v.currentTime=${at}});c.getContext('2d').drawImage(v,0,0);return c.toDataURL('image/png')})()`);fs.writeFileSync(`${OUT}/${pre}-${String(i).padStart(2,'0')}.png`,Buffer.from(u.split(',')[1],'base64'));}}
+p.kill();await w(600);try{fs.rmSync(prof,{recursive:true,force:true})}catch{}process.exit()})();

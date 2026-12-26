@@ -154,14 +154,16 @@ test('世界 BOSS 普通攻擊擴散：旁人 3 格內受傷、外面不受傷�
  await act(33504,32738);assert.equal(hits.length,1);g.sure=false;await act(33500,32738);assert.equal(hits.length,1);
 });
 
-test('世界 BOSS 變身：低於 50% 換戰鬥型態並播一次演出，不會變回；進場時已低於 50% 不播演出',async()=>{
- const make=hp=>{const s=start(),{g}=s,cut=[];g.IslandMonsters.preload=()=>{};g.Image=function(){};g.NPC_EFFECT_DATA={};g.islandMonsterFrames[9]={};g.document.querySelector=()=>({append(x){cut.push(x);}});g.document.querySelector=q=>q==='.boss-cutin'?null:{append(x){if(x.isCut)cut.push(x);}};
-  const ce=g.document.createElement;g.document.createElement=t=>{const n=ce(t);Object.defineProperty(n,'isCut',{get(){return this.className==='boss-cutin';}});return n;};
-  g.islandMonsterTemplates[7].battle={gfx:9,hp:50,sheet:'b.webp',art:'b'};g.Colosseum.battle.world=true;g.row[0]=1;g.row[2]=hp;
+test('世界 BOSS 變身：血量剩 80% 換戰鬥型態並播一次演出，不會變回；進場時已達門檻不播演出',async()=>{
+ const make=hp=>{const s=start(),{g}=s,cut=[];g.warmed=[];g.IslandMonsters.preload=()=>{};g.IslandMonsters.warm=(file,decode)=>g.warmed.push(file+(decode?'!':''));g.IslandMonsters.cancelKi=()=>{};g.IslandMonsters.releaseArt=files=>{g.released=files;};g.Image=function(){};g.NPC_EFFECT_DATA={};g.islandMonsterFrames[9]={};g.islandMonsterFrames[10]={};g.document.querySelector=()=>({append(x){cut.push(x);}});g.document.querySelector=q=>q==='.boss-cutin'?null:{append(x){if(x.isCut)cut.push(x);}};
+  const ce=g.document.createElement;g.document.createElement=t=>{const n=ce(t);Object.defineProperty(n,'isCut',{get(){return /^boss-cutin/.test(this.className);}});return n;};
+  g.islandMonsterTemplates[7].battle=[{gfx:9,hp:80,sheet:'b.webp',art:'b'},{gfx:10,hp:70,sheet:'c.webp',art:'c',title:'二段',tone:'gold'}];g.Colosseum.battle.world=true;g.row[0]=1;g.row[2]=hp;
   g.TmCloud.worldSync=async d=>structuredClone({n:d.n,rev:5,world:true,power:1,stage:1,phase:'fight',left:9000,seat:0,best:0,mobs:[g.row],players:[{seat:0,name:'A',me:true,damage:0}]});return {s,g,cut};};
- const a=make(600);await a.s.run();const mob=a.g.ArenaBattle.mobs[0];assert.equal(mob.spawn.npc.gfx,1);
- a.g.row[2]=500;await a.s.run();assert.equal(mob.spawn.npc.gfx,1,'剛好 50% 還不變');
- a.g.row[2]=499;await a.s.run();assert.equal(mob.spawn.npc.gfx,9);assert.equal(mob.action.clip,'transform');assert.equal(a.cut.length,1);
- a.g.row[2]=900;await a.s.run(400,3);assert.equal(mob.spawn.npc.gfx,9);assert.equal(a.cut.length,1);assert.equal(a.g.islandMonsterTemplates[7].gfx,1,'不能改到共用範本');
- const b=make(300);await b.s.run(400,2);assert.equal(b.g.ArenaBattle.mobs[0].spawn.npc.gfx,9);assert.equal(b.cut.length,0);
+ const a=make(1000);await a.s.run();const mob=a.g.ArenaBattle.mobs[0];assert.equal(mob.spawn.npc.gfx,1);
+ a.g.row[2]=801;await a.s.run();assert.equal(mob.spawn.npc.gfx,1,'高於 80% 還不變');assert.deepEqual([...new Set(a.g.warmed)],['b.webp!','c.webp'],'只有下一階段先解碼');
+ a.g.row[2]=800;await a.s.run();assert.equal(mob.spawn.npc.gfx,9);assert.equal(mob.action.clip,'transform');assert.equal(mob.action.start,mob.morph.swap,'舊造型蓄氣後才換');assert.equal(mob.action.end-mob.morph.start,1620);assert.equal(a.cut.length,1);
+ a.g.row[2]=900;await a.s.run(400,3);assert.equal(mob.spawn.npc.gfx,9);assert.equal(a.cut.length,1);
+ a.g.row[2]=700;await a.s.run(400,3);assert.equal(mob.spawn.npc.gfx,10,'第二階段');assert.equal(a.cut.length,2);assert.equal(a.cut[1].className,'boss-cutin gold');assert.deepEqual([...a.g.released],['b.webp'],'釋放上一階段的圖');assert.equal(a.g.islandMonsterTemplates[7].gfx,1,'不能改到共用範本');
+ const b=make(300);await b.s.run(400,2);assert.equal(b.g.ArenaBattle.mobs[0].spawn.npc.gfx,10);assert.equal(b.cut.length,0);
+ const c=make(1000);await c.s.run();c.g.row[2]=600;await c.s.run();assert.equal(c.g.ArenaBattle.mobs[0].spawn.npc.gfx,10,'一次扣很多血直接到最後符合的階段');assert.equal(c.cut.length,1);
 });

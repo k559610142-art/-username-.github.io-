@@ -17,10 +17,15 @@
  combatSoundData[ID]=combatSoundData[4034];
  const skill=(order,extra)=>({order,type:2,chance:25,hp:0,companionHp:0,triggerRange:-14,limit:0,changeTarget:0,range:0,area:[0,0],leverage:10,id:0,gfx:0,action:0,summon:[0,0,0],poly:0,reuse:0,...extra});
  const spell=(name,gfx,extra)=>({name,mp:5,reuse:0,duration:0,damage:[300,10,10],range:0,target:'none',action:19,gfx,gfx2:0,...extra});
+ const ki=(order,kind,name,extra,damage)=>skill(order,{id:990910+order,clip:kind,ki:kind,forms:[990908,990909],hit:{kame:.58,dragon:.62,spirit:.78}[kind],area:[8,8],...extra,spell:spell('功夫聖誕老人-'+name,0,{damage,range:12,target:'attack'})});
  islandMonsterTemplates[ID]={name:'[BOSS] 功夫聖誕老人',kind:'L1Monster',gfx:ID,level:100,hp:500000,mp:6000,ac:-80,str:40,con:40,dex:40,wis:40,int:40,mr:80,exp:6401,
   ranged:2,walk:640,attack:1000,cast:1400,poison:0,paralysis:0,aggressive:true,agroSosc:true,agroCoi:true,family:'',familyAggro:0,damageReduction:0,
   regeneration:{hp:3000,hpMs:3000,mp:350,mpMs:5000},
   skills:[
+   // 賽亞老人3（990908）與終極賽亞老人（990909）才會的三招（使用者 2026-12-26）。ms＝動作時間、hit＝命中時點，和 santa-ki-effects.js 的 HIT 一致
+   ki(4,'spirit','元氣彈',{chance:25,reuse:24000,ms:3000,area:[10,10]},[450,10,10]),
+   ki(5,'kame','龜派氣功',{chance:35,reuse:12000,ms:2400},[400,10,10]),
+   ki(6,'dragon','龍拳',{chance:40,reuse:9000,ms:2200},[380,10,10]),
    // 禮物雨：血量 70% 以下，自身周圍 6 格
    skill(0,{id:990903,clip:'special',hp:70,chance:30,reuse:12000,triggerRange:-6,area:[6,6],spell:spell('功夫聖誕老人-禮物雨',FX.gifts,{damage:[350,10,10]})}),
    // 陰陽旋風：自身周圍 4 格

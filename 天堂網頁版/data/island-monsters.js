@@ -40,6 +40,7 @@ const IslandMonsters = (() => {
   function trimSheets(now){
     if(now<nextTrim)return;
     nextTrim=now+10000;
+    releaseArt([...bitmaps].filter(([,art])=>now-art.used>60000).map(([file])=>file));
     let bytes=0;
     const cold=[];
     for(const [key,img] of sheets){
@@ -52,6 +53,35 @@ const IslandMonsters = (() => {
       if(bytes<=96*1024*1024&&sheets.size<=192)break;
       sheets.delete(key);bytes-=size;
     }
+  }
+  // 功夫聖誕老人各階段的大圖集：在背景解碼成點陣圖，變身當下才不會卡住畫面。
+  // 再切成單格小圖，每次只送一格給顯示卡。只留目前與下一階段（一張圖集約 90 MB），失敗時退回一般圖片。
+  const bitmaps=new Map();
+  async function cutArt(art,file,gfx,blob){
+    const sheet=await createImageBitmap(blob),cuts=new Map();
+    try{
+      for(const f of Object.values(islandMonsterFrames[gfx]).flat()){
+        const key=f[6]+','+f[7],k=f[9]?.[0]||1;if(f[0]!==file||cuts.has(key))continue;
+        const x=Math.max(0,Math.floor(f[6]*k)-1),y=Math.max(0,Math.floor(f[7]*k)-1),w=Math.min(sheet.width-x,Math.ceil(f[3]*k)+3),h=Math.min(sheet.height-y,Math.ceil(f[4]*k)+3);
+        cuts.set(key,{x,y,image:await createImageBitmap(sheet,x,y,w,h)});
+      }
+    }finally{sheet.close();}
+    if(bitmaps.get(file)!==art){for(const cut of cuts.values())cut.image.close();return;}
+    art.cuts=cuts;schedule();
+  }
+  function warm(file,decode,gfx){
+    let art=bitmaps.get(file);
+    if(!art){
+      art={used:0};bitmaps.set(file,art);
+      art.blob=typeof createImageBitmap==='function'?fetch('assets/native-monsters/'+file).then(r=>{if(!r.ok)throw Error(r.status);return r.blob();}):Promise.reject();
+      art.blob.catch(()=>{art.failed=true;});
+    }
+    art.used=performance.now();
+    if(decode&&!art.job)art.job=art.blob.then(blob=>cutArt(art,file,gfx,blob)).catch(()=>{art.failed=true;});
+    return art;
+  }
+  function releaseArt(files){ // 等變身動作與殘影播完再釋放
+    if(files.length)setTimeout(()=>{for(const file of files){const art=bitmaps.get(file);if(!art||mobs.some(mob=>mob.lastDrawn?.file===file))continue;bitmaps.delete(file);for(const cut of art.cuts?.values()||[])cut.image.close();}},4000);
   }
   function loadSheet(file){
     if(sheets.has(file))return touch(sheets.get(file));
@@ -323,7 +353,8 @@ const IslandMonsters = (() => {
     }
   }
   function spriteFrame(mob,now,phase){
-    const clips=islandMonsterFrames[mob.spawn.npc.gfx], prefix='d'+mob.heading+'/';
+    const clips=islandMonsterFrames[mob.spawn.npc.gfx];let prefix='d'+mob.heading+'/';
+    if(mob.frontUntil>now&&mob.hp&&!mob.step&&!(mob.action&&now<mob.action.end))prefix=mob.heading>0&&mob.heading<5?'d1/':'d5/'; // 變身演完前維持正面
     if(mob.death&&!mob.hp){
       const frames=clips[prefix+'death']||clips['d0/death'];
       if(frames){let elapsed=Math.max(0,now-mob.death.start),index=0;while(index<frames.length-1&&elapsed>=frames[index][5])elapsed-=frames[index++][5];return [now>=mob.death.end?(frames.findLast(f=>f[3]>1&&f[4]>1)||frames[index]):frames[index],[0,0]];}
@@ -337,7 +368,10 @@ const IslandMonsters = (() => {
     const frames=clips[prefix+(mob.step?'walk':action?.clip||'idle')]||
       (action&&clips[prefix+'attack'])||clips[prefix+'idle']||clips['d0/idle'];
     const total=frames.reduce((sum,frame)=>sum+frame[5],0);
-    let time=mob.step?Math.min(.999,phase)*total:action?
+    // 功夫聖誕老人的走路是 16 格（左右各一步）：走兩格地圖播完一輪，不會小碎步
+    const film=mob.step&&frames.length===16&&frames[0][0].startsWith('kungfu-santa-');
+    if(film&&mob.strideStep!==mob.step){mob.strideStep=mob.step;mob.stride=mob.stride?0:1;}
+    let time=film?(mob.stride+Math.min(.999,phase))*total/2:mob.step?Math.min(.999,phase)*total:action?
       Math.max(0,Math.min(.999,(now-action.start)/(action.end-action.start)))*total:(now+mob.phase)%total,index=0;
     while(index<frames.length-1&&time>=frames[index][5])time-=frames[index++][5];
     // 人物 PNG 內含位移，必須沿用真人的影格與位移抵消，否則每格會滑回原點。
@@ -352,7 +386,7 @@ const IslandMonsters = (() => {
       const correction=characterWalkCorrection({clip,frame},data,heading);
       return [selected,[-correction.x,-correction.y]];
     }
-    const correction=mob.step?MonsterActions.walkOffset(frames,directions[mob.heading],index):[0,0];
+    const correction=mob.step&&!film?MonsterActions.walkOffset(frames,directions[mob.heading],index):[0,0];
     return [frames[index],correction];
   }
   // 2026-11-19 手機 lag：原本每格畫面都把整張地圖的怪（說話之島約 1700 隻）掃一遍；改成每 0.25 秒挑出畫面範圍內（含外圍）的怪，
@@ -417,11 +451,14 @@ const IslandMonsters = (() => {
     }
     for(const [mob,x,y,phase] of visible.sort((a,b)=>a[2]-b[2])){
       if(mob.spawn.peer){drawPeer(mob,x,y,scale,now);continue;}
-      let [[file,fx,fy,sw,sh,,sx,sy],[cx,cy]]=spriteFrame(mob,now,phase);
-      let sheet=loadSheet(file);
-      if(!sheet.complete||!sheet.naturalWidth||!decodedSheets.has(sheet)){if(!mob.lastDrawn)continue;({file,sheet,fx,fy,sw,sh,sx,sy,cx,cy}=mob.lastDrawn);}
-      else mob.lastDrawn={file,sheet,fx,fy,sw,sh,sx,sy,cx,cy};
-      const density=mob.spawn.petPreview?MythicPets.density(file):1;
+      let [[file,fx,fy,sw,sh,,sx,sy,,hd],[cx,cy]]=spriteFrame(mob,now,phase); // hd＝[圖集倍率, 是否左右鏡射]（功夫聖誕老人戰鬥型態）
+      // 變身前段先留住舊造型蓄氣，強光中再換成新造型
+      const morph=mob.morph&&now<mob.morph.end&&mob.hp?mob.morph:null;
+      const art=hd?warm(file,true,mob.spawn.npc.gfx):null;
+      let cut=art?.cuts?.get(sx+','+sy),sheet=art&&!art.failed?cut?.image:loadSheet(file);
+      if(!sheet||morph?.from&&now<morph.swap||!cut&&(!sheet.complete||!sheet.naturalWidth||!decodedSheets.has(sheet))){if(!mob.lastDrawn)continue;({file,sheet,cut,fx,fy,sw,sh,sx,sy,cx,cy,hd}=mob.lastDrawn);}
+      else mob.lastDrawn={file,sheet,cut,fx,fy,sw,sh,sx,sy,cx,cy,hd};
+      const density=hd?hd[0]:mob.spawn.petPreview?MythicPets.density(file):1;
       const spriteScale=scale*(mob.spawn.shadow?window.OilParasolAppearance.renderScale:mob.fp?.look?.renderScale??1);
       const flight=mob.hp&&mob.spawn.petPreview&&islandMonsterFrames[mob.spawn.npc.gfx]['d'+mob.heading+'/fly'];
       let lift=0;
@@ -456,10 +493,13 @@ const IslandMonsters = (() => {
       }
       if(density>1){ // 商城寵物 2 倍圖集：平滑縮放才不會出現鋸齒
         pen.imageSmoothingEnabled=true;pen.imageSmoothingQuality='high';
-        pen.drawImage(sheet,sx*density,sy*density,sw*density,sh*density,left+strikeX,top+strikeY,width,height);
+        if(hd?.[1]){pen.save();pen.translate(2*left+width,0);pen.scale(-1,1);}
+        pen.drawImage(sheet,sx*density-(cut?.x||0),sy*density-(cut?.y||0),sw*density,sh*density,left+strikeX,top+strikeY,width,height);
+        if(hd?.[1])pen.restore();
         pen.imageSmoothingEnabled=false;
       }else pen.drawImage(sheet,sx,sy,sw,sh,left+strikeX,top+strikeY,width,height); // 紅名只有名字紅色，身體不染色（使用者 2026-11-14）
       if(mob.spawn.shadow)pen.restore();
+      if(morph)window.SantaKi?.morph(pen,morph,now,x,y,width,height);
       if(mob.spawn.petPreview&&mob.action?.clip==='cast'&&now<mob.action.end){
         const [tx,ty]=project(mob.action.target.x,mob.action.target.y);
         MythicPets.paintCast(pen,mob.action,now,x,y-lift,tx*view.zoom+view.ox,ty*view.zoom+view.oy,spriteScale);
@@ -530,12 +570,14 @@ const IslandMonsters = (() => {
       pen.fill();
       pen.restore();
     }
+    drawKi(view,now,scale);
     for(let i=effects.length-1;i>=0;i--){
       const effect=effects[i];
-      if(effect.failed||effect.owner&&effect.owner!==window.activeCharacterId||(effect.weaponMagic||effect.parasol)&&effect.map!==(window.activeMapId||0)){effects.splice(i,1);continue;}
+      if(effect.failed||effect.owner&&effect.owner!==window.activeCharacterId||(effect.weaponMagic||effect.parasol||effect.ki)&&effect.map!==(window.activeMapId||0)){effects.splice(i,1);continue;}
       if(effect.waiting)continue;
       const elapsed=now-effect.start;
       if(elapsed>=effect.duration){effects.splice(i,1);continue;}
+      if(effect.ki)continue;
       const followed=effect.follow==='player'?visualWorldPosition(now):effect.follow;
       if(followed?.fp?.hidden){effects.splice(i,1);continue;}
       const phase=followed?.step?Math.max(0,Math.min(1,(now-followed.step.start)/(followed.step.end-followed.step.start))):0;
@@ -592,6 +634,19 @@ const IslandMonsters = (() => {
     const duration=window.OilParasolEffects?.duration(kind);
     if(!duration||!window.activeCharacterId)return;
     effects.push({parasol:kind,x,y,follow,toward,start:now,duration,owner:window.activeCharacterId,map:window.activeMapId||0});
+  }
+  // 功夫聖誕老人的龍拳／龜派氣功／元氣彈（santa-ki-effects.js）：從 BOSS 畫到目標，畫在人物上層
+  function cancelKi(mob){for(let i=effects.length;i--;)if(effects[i].ki&&effects[i].mob===mob)effects.splice(i,1);} // 招式被變身中斷
+  function playKi(kind,mob,tx,ty,now,cast){
+    if(!window.SantaKi?.kinds.includes(kind)||!window.activeCharacterId)return;
+    effects.push({ki:kind,mob,x:mob.x,y:mob.y,to:[tx,ty],heading:mob.heading,cast,start:now,duration:SantaKi.duration(cast),owner:window.activeCharacterId,map:window.activeMapId||0});
+  }
+  function drawKi(view,now,scale){
+    for(const effect of effects)if(effect.ki&&now>=effect.start&&now<effect.start+effect.duration&&effect.map===(window.activeMapId||0)){
+      const at=(x,y)=>{const [px,py]=project(x,y);return [px*view.zoom+view.ox,py*view.zoom+view.oy];};
+      const [x,y]=at(effect.x,effect.y);if(!effect.view||effect.view[0]!==x||effect.view[1]!==y){effect.view=[x,y];effect.route=null;} // 鏡頭移動時重算路線
+      SantaKi.draw(pen,effect,now-effect.start,x,y,...at(...effect.to),scale);
+    }
   }
   function playWeaponMagic(x,y,now,{follow,element}={}){
     effects.push({weaponMagic:true,color:weaponMagicColors[element]||'#d6a3ff',x,y,follow,start:now,
@@ -740,10 +795,10 @@ const IslandMonsters = (() => {
   function addQuestSpawns(list){ensurePopulation();for(const spawn of list)if(!mobs.some(m=>m.spawn===spawn))seedSpawn(spawn);}
   function removeQuestSpawns(keep){ensurePopulation();for(let i=mobs.length-1;i>=0;i--)if(mobs[i].spawn.quest&&!keep(mobs[i].spawn)){if(selected===mobs[i])selected=null;mobs.splice(i,1);}}
   return {summonMinions,addArena:(spawn,x,y)=>{ensurePopulation();const mob=addMob(spawn,spawn.bounds,x,y,Math.random);occupancyTick=-1;return mob;},killArena:mob=>{markDead(mob,movementTime(),Infinity);redrawSoon();},visibleInViewport,dreamIslandLevelRange,dreamIslandHpAtLevel,setSupport,get support(){if(support&&!supportOk(support))support=null;return support;},get all(){ensurePopulation();return mobs.filter(m=>!m.spawn.decoration);},addQuestSpawns,removeQuestSpawns,get residentPositions(){ensurePopulation();return mobs.filter(m=>m.spawn.resident).map(m=>({id:m.spawn.npcId,spawnId:m.spawn.spawnId,x:m.x,y:m.y,point:[...m.spawn.point],sourcePoint:[...(m.spawn.sourcePoint||m.spawn.point)],random:[...m.spawn.random]}))},get audit(){return {mapId:populationMap,spawned:mobs.length,sourceRows:islandMonsterSpawns.length,fullCounts:true}},occupied:(x,y)=>{ensurePopulation();const tick=Math.floor(movementTime()/50);if(tick!==occupancyTick){occupancyTick=tick;occupancy.clear();for(const m of mobs)if(m.hp&&!m.spawn.decoration){occupancy.add(m.x+","+m.y);if(m.step)occupancy.add(m.step.x+","+m.step.y)}}return occupancy.has(x+","+y)},around:(x,y,r)=>{ensurePopulation();return mobs.filter(m=>m.hp&&!m.spawn.decoration&&!m.spawn.resident&&!m.spawn.ally&&!m.spawn.bot&&(m.spawn.mapId||0)===(window.activeMapId||0)&&Math.max(Math.abs(m.x-x),Math.abs(m.y-y))<=r)},addAlly:(mob)=>{ensurePopulation();if(!mobs.includes(mob))mobs.push(mob);return mob;},removeAlly:(mob)=>{for(const list of [mobs,...populations.values(),...incomingBots.values()]){const i=list.indexOf(mob);if(i>=0)list.splice(i,1);}if(selected===mob)selected=null;},hasMob:(mob)=>mobs.includes(mob),
-    preload(files){for(const f of files)loadSheet(f);},
+    preload(files){for(const f of files)loadSheet(f);},warm,releaseArt,
     botHit(mob,amount,options={}){if(options.attacker)amount=window.ClassBuffs?.allyOut?.(options.attacker,amount)??amount;if(!mob?.hp||mob.spawn.decoration||mob.spawn.resident||mob.spawn.ally||mob.spawn.bot)return false;if(mob.spawn.arena){if(!window.ArenaBattle?.hit(mob,amount))return false;CombatSound.monsterHit(mob);return true;}if(options.party&&amount>=mob.hp&&!PlayerProgression.award(mob))return false;mob.hp=Math.max(0,mob.hp-amount);CombatSound.monsterHit(mob);if(mob.hp&&options.attacker)IslandNpcAi.provokeBot(mob,options.attacker);
      if(!mob.hp)markDead(mob);return true;},
-    transferBot,get botList(){ensurePopulation();const result=new Set();for(const list of [mobs,...populations.values(),...incomingBots.values()])for(const mob of list)if(mob.spawn.bot&&!mob.spawn.peer)result.add(mob);return [...result];},updateBackground,draw,selectAt,nearest,setTarget,damage,playEffect,playParasol,playWeaponMagic,serviceNearby:(id,range)=>mobs.some(m=>(m.spawn.mapId||0)===(window.activeMapId||0)&&m.spawn.resident&&m.spawn.npcId===id&&Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))<=range),get target(){return selected;}};
+    transferBot,get botList(){ensurePopulation();const result=new Set();for(const list of [mobs,...populations.values(),...incomingBots.values()])for(const mob of list)if(mob.spawn.bot&&!mob.spawn.peer)result.add(mob);return [...result];},updateBackground,draw,selectAt,nearest,setTarget,damage,playEffect,playKi,cancelKi,playParasol,playWeaponMagic,serviceNearby:(id,range)=>mobs.some(m=>(m.spawn.mapId||0)===(window.activeMapId||0)&&m.spawn.resident&&m.spawn.npcId===id&&Math.max(Math.abs(m.x-worldX),Math.abs(m.y-worldY))<=range),get target(){return selected;}};
 })();
 const drawIslandScene=draw;
 draw=function(now=movementTime()){

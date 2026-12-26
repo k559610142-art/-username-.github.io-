@@ -31,7 +31,7 @@ const CombatSound = (() => {
     buffers.set(id, entry);
     fetch('assets/combat-sound/' + id + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
       .then(data => new Promise((ok, fail) => c.decodeAudioData(data, ok, fail)))
-      .then(buffer => { entry.buffer = buffer; if (performance.now() - entry.wanted < 250) start(entry, entry.volume); })
+      .then(buffer => { entry.buffer = buffer; if (performance.now() - entry.wanted < (entry.late || 250)) start(entry, entry.volume); })
       .catch(() => { entry.failed = true; });
     return entry;
   }
@@ -46,7 +46,7 @@ const CombatSound = (() => {
       sources.add(source); source.start();
     } catch {}
   }
-  function play(id, volume) {
+  function play(id, volume, late) { // late：還沒下載完時，最多等幾毫秒仍要播
     if (!enabled || document.hidden || window.gameFlowState !== 'playing' || playing.size >= 10) return;
     const now = performance.now();
     if (now - (recent.get(id) ?? -Infinity) < 60) return;
@@ -55,7 +55,7 @@ const CombatSound = (() => {
     if (c) {
       const entry = buffers.get(id) || load(id, c);
       if (entry.buffer) start(entry, volume);
-      else if (!entry.failed) { entry.wanted = now; entry.volume = volume; }
+      else if (!entry.failed) { entry.wanted = now; entry.volume = volume; entry.late = late; }
       return;
     }
     let clip = clips.get(id);
@@ -131,6 +131,9 @@ const CombatSound = (() => {
       try { localStorage.setItem(volumeKey, String(level)); } catch {}
     },
     preview() { play(701, .55); }, // 放開滑桿時試聽
+    // 變身大吼：血量接近門檻時先下載，變身當下才不會慢半拍
+    preload(id) { const c = enabled && audio(); if (c && !buffers.has(id)) load(id, c); },
+    roar(id) { play(id, .85, 1500); },
     playerAttack(action) {
       schedule(playerEvents(1) || [[.35,[701]]],action.started,action.duration,.45,
         () => characterActionState===action);

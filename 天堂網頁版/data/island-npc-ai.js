@@ -67,6 +67,7 @@ const IslandNpcAi = (() => {
   function pickSkill(mob, gap, now, basicRange, ally=false) {
     const boss=window.BossCombat?.is(mob);
     return mob.spawn.npc.skills.find(skill => {
+      if(skill.forms&&!skill.forms.includes(mob.spawn.npc.gfx))return false; // 只有指定變身階段才會的招式
       if(ally&&skill.type!==1&&skill.type!==3&&!(skill.type===2&&skill.spell?.damage?.some(Boolean)))return false;
       if (!(boss && BossCombat.special(skill)) && (skill.type !== 1 && (skill.type !== 2 || !skill.spell) || !supportedSpell(skill))) return false;
       if (gap > castRange(mob,skill,basicRange) || skill.triggerRange > 0 && gap > skill.triggerRange ||
@@ -166,7 +167,7 @@ const IslandNpcAi = (() => {
     const npc=mob.spawn.npc;
     const rage=window.BossCombat?.rage(mob);
     if(rage&&!mob.enraged){mob.enraged=true;window.toast?.(npc.name+" 進入狂暴！");}
-    const duration = (skill?.type === 2 ? npc.cast || swing(npc) : swing(npc))*(rage&&skill ? .8 : 1);
+    const duration = (skill?.ms || (skill?.type === 2 ? npc.cast || swing(npc) : swing(npc)))*(rage&&skill&&!skill.ki ? .8 : 1);
     if (skill) {
       const use = mob.skillUse.get(skill.order);
       mob.skillUse.set(skill.order, {count: (use?.count || 0) + 1, ready: now + Math.max(skill.reuse, skill.spell?.reuse || 0)});
@@ -174,6 +175,7 @@ const IslandNpcAi = (() => {
     }
     mob.action = {clip: skill?.clip || (skill?.type === 2 ? 'cast' : skill?.action === 30 ? 'special' : 'attack'), start: now, end: now + duration, order: skill?.order};
     CombatSound.monsterAttack(mob,skill,duration);
+    if(skill?.ki)IslandMonsters.playKi(skill.ki,mob,worldX,worldY,now,duration);
     return duration;
   }
   function update(mob, now, mobs, steps, stepToward) {
@@ -220,7 +222,7 @@ const IslandNpcAi = (() => {
       const heading = steps.findIndex(([x, y]) => x === dx && y === dy);
       if (heading >= 0) mob.heading = heading;
       const duration=beginAttack(mob,skill,now);
-      mob.windup = {skill, range: skill ? castRange(mob,skill,basicRange) : basicRange, at: now + duration * .45};
+      mob.windup = {skill, range: skill ? castRange(mob,skill,basicRange) : basicRange, at: now + duration * (skill?.hit || .45)};
       mob.ready = now + duration * (window.ClassBuffs?.slowed(mob) ? 1.33 : 1);
     } else if (!window.ClassBuffs?.rooted(mob)) {
       stepToward(mob, worldX, worldY, now);

@@ -655,12 +655,28 @@ NPC 穿衣服（2026-11-13）：
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。
 - 測試：tools/christmas-event.test.cjs。
 
+【2026-12-26 戰鬥型態改用原圖拆件（v20261226d）】
+- 多段變身：battle 改為陣列，依血量由高到低。剩 80% 爆衣變身（990905）、70% 賽亞老人1（990906）、60% 賽亞老人2（990907）、50% 賽亞老人3（990908）、30% 終極賽亞老人（990909）；只換外觀與動作，能力不變。欄位 {gfx,hp,title,say,tone,sheet,art}：title＝演出大字，say＝系統訊息，tone:'gold'＝金色演出。
+- battleForm 記錄 mob.form＝目前第幾階段（只進不退），一次扣很多血會直接到最後符合的階段、只播一次演出；每階段在門檻＋15% 以下先下載圖。
+- 變身大吼：battle 欄位 roar＝assets/combat-sound 的檔名；combat-sound.js 新增 preload(id)（接近門檻先下載）與 roar(id)（沒下載完最多等 1.5 秒），跟著「戰鬥音效」的開關與音量。聲音與畫面剪自使用者的變身影片（santa-morph1～4.wav、interface/kungfu-santa-morph1～4.mp4，對應爆衣、賽亞老人1～3；終極沒有影片，用第 4 段聲音＋立繪）。battle 欄位 film／filmMs：接近門檻先 fetch 成 blob，變身時 cutIn 靠右播放（靜音，聲音走 roar），BOSS 等影片演完才出招；影片沒下載完就退回立繪。
+- 第五階段是全身圖：key-full.py 去背、parts-ultimate.json 部位範圍、puppet-ultimate.js 組裝。待機與走路維持原圖抱胸（cross:1），出招與倒地改用賽亞老人3 的手臂染成紅毛皮。
+- 手臂規則（使用者 2026-12-26）：待機、走路、倒地雙手垂放且手掌放鬆，只有 attack／cast／special 出拳的影格才用原圖往前揮的拳頭。puppet.js 的姿勢欄位 punch:1＝揮拳手、open:1＝手掌放鬆、upR／foR＝右上臂／右前臂；垂放的右臂由 hangingArms() 用原圖左臂鏡射。
+- 走路（使用者 2026-12-26 回報像殭屍）：正面走路直接取自使用者的走路影片（賽亞1～4 各一段，逐格去背成 tools/kungfu-santa/walk-artN.webp，puppet.js 的 film；爆衣階段用賽亞1 改白鬍子），側面走路是 puppet-side.js 的 SA.walk，手腳交叉擺動。都是 16 格＝左右各一步，走兩格地圖播完一輪（island-monsters.js 的 mob.stride）。去背流程在 tools/kungfu-santa/walk-video/。
+- 正面身體（使用者 2026-12-26 回報手跟肩膀不協調）：爆衣～賽亞3 的正面待機、變身、旋風不再用拼接手臂，改用使用者變身影片逐格去背的完整身體（tools/kungfu-santa/pose-artN.webp，puppet.js 的 shot；待機用走路影片的站立格加呼吸 breath）。變身動作長度＝影片長度 filmMs（arena-battle.js 的 done），影片演完才出招。終極沒有變身影片，變身仍是原圖拆件。普攻、出掌、倒地、三招氣功八個方向一律用側面圖集，santa-ki-effects.js 的 hand() 只有側身手位。
+- 側面立體感（使用者 2026-12-26 回報像紙片）：側面站姿改前後腳站開的架式（R0），鬥氣用正面同一層寬度，drawSide 的 volume() 補背側暗部與前緣亮光；變身演完前保持正面（arena-battle.js 的 mob.frontUntil，island-monsters.js spriteFrame 改用 d1／d5 待機），不會一演完就翻成側面。
+- 變身連貫（使用者 2026-12-26）：battleForm 先留舊造型蓄氣 0.42 秒（mob.morph），強光中換新造型，再播 1.2 秒 transform；立繪演出 .boss-cutin 延後 1.3 秒，才不會蓋住變身中的 BOSS；光效是 SantaKi.morph，進行中的絕技用 IslandMonsters.cancelKi 收掉。圖集由 IslandMonsters.warm(file,decode,gfx) 下載，下一階段先在背景解碼並切成單格小圖，變身時不會卡住；releaseArt 釋放用過的階段。測試：tools/arena-battle.test.cjs。
+- 加新階段：綠幕圖先跑 tools/kungfu-santa/key-aura.py 去背（輪廓不同時另寫部位範圍 json），puppet.html?form=N 輸出圖集，再到 build-battle.cjs 的 FORMS 加一列並執行。圖集 kungfu-santa-battle2、saiyan1～3、ultimate 與立繪 interface/kungfu-santa-saiyan1～3、ultimate，以及變身影片 interface/kungfu-santa-morph1～4.mp4 與聲音 combat-sound/santa-morph1～4.wav 、側面圖集 kungfu-santa-battle2-side、saiyan1-side～saiyan3-side、ultimate-side 與 skill-effects/kungfu-santa-ki-dragon.webp 都要上傳 Storage，待上傳副本 assets/_upload-kungfu-santa-battle2/。
+- 使用者反映 3D 造型和原圖落差太大，改為把原圖拆成頭、拳頭、破袖、左臂、軀幹、腰褲做動作，小腿與靴子用圖中布料補畫。每階段另有側面圖集（battle 欄位 side，使用者的側身照；爆衣階段沿用賽亞老人1 改白鬍子、無鬥氣）：heading 1、5 用正面，其餘用側面，heading 1～4 由遊戲鏡射；special 與 transform 沒有側面，一律用正面。
+- 絕技（只有 990908、990909 會用，技能欄位 forms 限定外觀編號）：kungfu-santa.js 的 ki()，order 4 元氣彈（機率 25、冷卻 24 秒、動作 3 秒、範圍 10、傷害 450＋10d10）、5 龜派氣功（35、12 秒、2.4 秒、範圍 8、400＋10d10）、6 龍拳（40、9 秒、2.2 秒、範圍 8、380＋10d10）。欄位 ki＝特效種類、clip＝動作、ms＝動作長度、hit＝命中時間點（佔動作比例，同 SantaKi.HIT）。
+- data/santa-ki-effects.js（window.SantaKi，載在 kungfu-santa.js 後）：用 canvas 畫光球、光束、金龍、元氣彈與爆炸；金龍圖 assets/skill-effects/kungfu-santa-ki-dragon.webp。IslandMonsters.playKi(kind,mob,tx,ty,now,ms) 播放，自己的 BOSS 由 island-npc-ai.js beginAttack 呼叫，其他玩家由 arena-battle.js play() 呼叫。手的位置 hand() 要跟著動作圖集一起改。
+- 影格第 10 欄（索引 9）hd＝[圖集倍率, 是否鏡射]，island-monsters.js 的 draw 讀取：座標乘上倍率讀圖並平滑縮放（戰鬥型態 2.4 倍；要改人物大小就改 build-battle.cjs 的 HD）。沒有這欄的怪物照舊。
+- 圖集 assets/native-monsters/kungfu-santa-battle2.webp（不進 git，需上傳 Storage），舊的 kungfu-santa-battle.webp 圖集不再使用（interface 的同名立繪仍在用）。產生器 tools/kungfu-santa/puppet.html＋puppet.js＋battle-art.webp，battle.html、battle.js 已移除。
+
 【2026-12-26 功夫聖誕老人戰鬥型態（v20261226c）】
-- 世界 BOSS 血量低於 50% 時換成戰鬥型態（赤膊、破爛紅袖），只換外觀與動作，攻擊、招式、血量不變；原本低於 30% 的狂暴照舊。變身後到被擊敗都不會變回來。
+- 世界 BOSS 血量降到門檻（目前 80%）時換成戰鬥型態（赤膊、破爛紅袖），只換外觀與動作，攻擊、招式、血量不變；原本低於 30% 的狂暴照舊。變身後到被擊敗都不會變回來。
 - data/kungfu-santa-battle.js（載入在 kungfu-santa.js 後）：外觀編號 990905，寫入範本 islandMonsterTemplates[990901].battle＝{gfx,hp,sheet,art}。其他怪物加上同樣的 battle 欄位也能變身，要有 transform 動作影格。
-- arena-battle.js battleForm：每位玩家依後台血量各自判斷，後台 SQL 不變；低於 65% 先載入圖集與立繪。變身播 1.2 秒 transform 動作（期間不出手）與 cutIn 立繪演出（.boss-cutin，colosseum.css，2.4 秒，不擋操作）；進場時已低於 50% 直接顯示戰鬥型態，不播演出。
-- 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/kungfu-santa-battle.webp（8 方向圖集）、assets/interface/kungfu-santa-battle.webp（使用者提供的立繪去背）。待上傳副本 assets/_upload-kungfu-santa-battle/。
-- 產生器：tools/kungfu-santa/battle.html＋battle.js（造型）＋santa.js（骨架、姿勢），做法見 README.txt。
+- arena-battle.js battleForm：每位玩家依後台血量各自判斷，後台 SQL 不變；門檻＋15% 以下先載入圖集與立繪。變身播 1.2 秒 transform 動作（期間不出手）與 cutIn 立繪演出（.boss-cutin，colosseum.css，2.4 秒，不擋操作）；進場時已達門檻直接顯示戰鬥型態，不播演出。
+- 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/kungfu-santa-battle2.webp（圖集，v20261226d 起）、assets/interface/kungfu-santa-battle.webp（使用者提供的立繪去背）。待上傳副本 assets/_upload-kungfu-santa-battle/。
 
 【2026-12-26 世界 BOSS 必定命中與範圍攻擊（v20261226b）】
 - 只套用在競技場世界 BOSS 本體（boss-combat.js 的 BossCombat.world(mob)：spawn.arena 且 spawn.boss）；召喚小怪、無限大戰、野外 BOSS 不變。
