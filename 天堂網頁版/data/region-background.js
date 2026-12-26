@@ -15,7 +15,7 @@ const RegionBackground=(()=>{
    const item=queue.shift();if(item.started)continue;item.started=true;inFlight++;
    const finish=()=>{inFlight--;pump();touch();};
    item.image.onload=()=>{
-    const decoded=()=>{item.ready=true;item.bytes=item.image.naturalWidth*item.image.naturalHeight*4;item.resolve(item);finish();};
+    const decoded=async()=>{if(window.RegionMapRepair?.targets(item.file)){try{item.image=await window.RegionMapRepair.repair(item.file,item.image);}catch(error){console.warn('地圖 475 圖層修復資料讀取失敗：',error);}}item.ready=true;item.bytes=(item.image.naturalWidth||item.image.width)*(item.image.naturalHeight||item.image.height)*4;item.resolve(item);finish();};
     if(item.image.decode)item.image.decode().then(decoded,decoded);else decoded();
    };
    // 2026-11-19 使用者傳送時出現「無法讀取分區地圖圖片」：檔案其實在，是那次下載剛好失敗（網路瞬斷、網站部署中），
@@ -112,7 +112,7 @@ const RegionBackground=(()=>{
  function paintCover(target,v,ids,bounds){
   if(!current||!ids.length)return;
   let clipped=false;
-  for(const group of ids){if(hidden.has(group))continue;for(const piece of current.groups[group]||[]){
+  for(const group of ids){if(hidden.has(group)||window.RegionMapRepair?.brokenGroup(current.id,group))continue;for(const piece of current.groups[group]||[]){
    if(!intersects(piece,v,bounds))continue;const item=image(current.id+'/'+piece.file,true);if(!item.ready)continue;
    if(!clipped){target.save();target.beginPath();target.rect(bounds.left,bounds.top,bounds.width,bounds.height);target.clip();clipped=true;}
    target.drawImage(item.image,piece.sx||0,piece.sy||0,piece.w,piece.h,piece.x*v.zoom+v.ox,piece.y*v.zoom+v.oy,piece.w*v.zoom,piece.h*v.zoom);

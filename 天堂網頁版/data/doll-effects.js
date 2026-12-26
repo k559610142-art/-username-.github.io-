@@ -11,7 +11,7 @@ window.DollEffects=(()=>{
  const BUFF={通暢氣脈術:{dex:5},體魄強健術:{str:5},祝福魔法武器:{melee:2},魔法武器:{melee:2},狂暴術:{melee:5,ac:10},大地防護:{ac:-6},鋼鐵防護:{ac:-10},魔法屏障:{},生命之泉:{hpRegen:[16,10]},靈魂昇華:{}};
  // 機率法術的傷害（娃娃版，固定範圍）；緩速術／岩牢／毒咒給較小的傷害代替控制效果
  const SPELL={'火焰衝擊':[15,25],'列炎術':[20,35],'爆擊火焰衝擊':[30,50],'地獄火':[40,60],'極道落雷':[30,50],'魔法箭矢':[10,20],'毒咒':[8,14],'緩速術':[5,10],'岩牢':[8,14],'地龍震裂術':[40,60],'火龍流星雨':[40,60],'水龍高壓水柱':[40,60],'風龍爆裂颶風':[40,60],'寂滅劍訣':[1,500]};
- const SPELL_EFFECT={'地龍震裂術':1812,'火龍流星雨':762,'寂滅劍訣':20232};
+ const SPELL_EFFECT={'地龍震裂術':1812,'火龍流星雨':762,'水龍高壓水柱':990930,'寂滅劍訣':20232};
  const cache=new Map();
  function parse(d){
   if(!d)return null;if(cache.has(d.id))return cache.get(d.id);
@@ -45,6 +45,9 @@ window.DollEffects=(()=>{
  function active(){if(window.gameFlowState!=='playing')return null;const id=window.TdjSystems?.dolls?.active;if(!id||typeof gameCatalogData==='undefined')return null;const real=(typeof DOLL_ID_ALIASES!=='undefined'&&DOLL_ID_ALIASES[id])||id;return parse(gameCatalogData.dolls.find(d=>String(d.id)===String(real)));}
  const bonuses=()=>active()?.bonus||null;
  const oilShieldBonus=()=>job==='油傘女'?(active()?.oilShieldBonus||0):0;
+ // 召喚後先載入技能圖片，避免第一次施放時圖還沒到、動畫已經播完
+ const loaded=new Set();
+ function preload(a){for(const p of a.procs){const frames=NPC_EFFECT_DATA?.[SPELL_EFFECT[p.name]]?.directions['d0/idle'];for(const [file]of frames||[]){const src=file?.replace('../','assets/');if(!src||loaded.has(src))continue;loaded.add(src);new Image().src=src;}}}
  function onHit(mob){
   const a=active();if(!a?.procs.length)return 0;
   let extra=0;
@@ -64,7 +67,7 @@ window.DollEffects=(()=>{
  function chanceReduction(){const g=active()?.guard;return g&&Math.random()<g.p?g.n:0;}
  // 每秒檢查：恢復與天幣
  const last=new Map();let dollId=null;
- setInterval(()=>{const a=active(),id=window.activeCharacterId+'/'+window.TdjSystems?.dolls?.active;if(!a){dollId=null;return;}if(id!==dollId){dollId=id;last.clear();}const now=Date.now();
+ setInterval(()=>{const a=active(),id=window.activeCharacterId+'/'+window.TdjSystems?.dolls?.active;if(!a){dollId=null;return;}if(id!==dollId){dollId=id;last.clear();preload(a);}const now=Date.now();
   a.regen.forEach((r,i)=>{const k='r'+i;if(!last.has(k)){last.set(k,now);return;}if(now-last.get(k)<r.sec*1000)return;last.set(k,now);if(window.CharacterActions?.dead)return;
    if(r.hp){if(typeof hp!=='undefined'&&hp<maxHp){hp=Math.min(maxHp,hp+r.n);window.stats?.();}}else if(typeof mp!=='undefined'&&mp<maxMp){mp=Math.min(maxMp,mp+r.n);window.stats?.();}});
   if(a.gold){if(!last.has('g'))last.set('g',now);else if(now-last.get('g')>=a.gold.sec*1000){last.set('g',now);if(window.OwnedInventory?.reward(0,[{key:'etcitem:40308',count:a.gold.n}])&&typeof toast==='function')toast('魔法娃娃帶來 '+a.gold.n.toLocaleString()+' 天幣');}}
