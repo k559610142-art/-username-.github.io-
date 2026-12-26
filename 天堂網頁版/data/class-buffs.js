@@ -81,7 +81,9 @@ const ClassBuffs=(()=>{
  function rangedHitBonus(){return sum('bowHit');}
  function damageBonus(ranged){return ranged?sum('bow'):sum('dmg')+(!on(114)&&window.PartyJobs?.aura(114)?5:0);}
  // The core treats these as one weapon-buff group, including the wind variants.
- const elfBuffGroups=[[148,149,156,163,166],[151,168]];
+ const elfBuffGroups=[[148,149,156,163,166],[151,168]],elfSpeedGroup=[150,155],awakenGroup=[185,190,195];
+ // 同組只能留一個；輔助視窗的自動施法也用這份名單，避免輪流重放
+ const exclusiveWith=id=>([...elfBuffGroups,elfSpeedGroup,awakenGroup].find(ids=>ids.includes(id))||[]).filter(other=>other!==id);
  function clearExclusiveElfBuffs(id,buffMap){
   const group=elfBuffGroups.find(ids=>ids.includes(id));
   if(group)for(const other of group)buffMap.delete(other);
@@ -399,8 +401,8 @@ const ClassBuffs=(()=>{
   if(SELF[id]){
    const e=SELF[id];
    clearExclusiveElfBuffs(id,buffs);
-   if([185,190,195].includes(id))for(const other of [185,190,195])buffs.delete(other);
-   if([150,155].includes(id))for(const other of [150,155])buffs.delete(other);
+   if(awakenGroup.includes(id))for(const other of awakenGroup)buffs.delete(other);
+   if(elfSpeedGroup.includes(id))for(const other of elfSpeedGroup)buffs.delete(other);
    if(!e.speed||speed(e.speed,Date.now()+dur))buffs.set(id,t+dur);
    if(e.barrier&&window.playerItemState&&!playerItemState.absoluteBarrier){playerItemState.absoluteBarrier=true;barrierSet=true;}
    if(e.gigantic||e.spirit)vitals();
@@ -474,7 +476,7 @@ const ClassBuffs=(()=>{
   IslandMonsters.playEffect(skill.gfx,ally.x,ally.y,t);
   let map=allyBuffs.get(ally);if(!map)allyBuffs.set(ally,map=new Map());
   clearExclusiveElfBuffs(id,map);
-  if([150,155].includes(id))for(const other of [150,155])map.delete(other);
+  if(elfSpeedGroup.includes(id))for(const other of elfSpeedGroup)map.delete(other);
   map.set(id,t+dur);window.toast?.('對 '+(ally.fp?.name||ally.spawn.npc.name)+' 施放「'+skill.name+'」');
   return true;
  }
@@ -575,5 +577,5 @@ const ClassBuffs=(()=>{
   if(owner!==window.activeCharacterId||CharacterActions.dead)return [];
   return cubes.filter(c=>illusionCubes.has(c.id)&&c.mapId===(window.activeMapId||0)&&t<c.until);
  }
- return {partyRemaining,receiveParty,dispelBoss(){for(const id of buffs.keys())if(SELF[id]&&!PASSIVE[id])buffs.delete(id);clearHaste();},visibleIllusionCubes,targetDebuffActive,supportTarget,allyHasted,allyOut,allyIn,allyBuffs:mob=>{const map=mob&&allyBuffs.get(mob);return map?[...map].filter(([,u])=>u>now()).map(([id])=>id):[];},handles,attackArea,parasolAutoReady,parasolAreaTargets,isPassive:id=>!!PASSIVE[id],implemented:id=>handles(id),cast,grant,afterCast,invisible:()=>invisible,reveal:()=>{invisible=false;},hpr,maxWeight,statusResistances,targetNpc,consumeErase,vision,canUsePotions,focusTarget,clearTarget:mob=>{debuffs.delete(mob);if(focused===mob)focused=null;},resistances,rangedHitBonus,meleeHitBonus,damageBonus,reduction,oilShieldStatus,restoreParasolShield,rechargeOilShield,absorbOilParasolDamage,ac,dodge,oilDodgeBonus,mpr,mr,sp,stats,maxHp:maxHpBonus,maxMp:maxMpBonus,onHit,onHurt,blocksNegative,clearHaste,silenced,rooted,slowed,mark,active:id=>on(id),selfBuff:id=>!!SELF[id]&&!PASSIVE[id]&&!UTIL[id]&&(sk(id)?.duration||0)>0};
+ return {exclusiveWith,partyRemaining,receiveParty,dispelBoss(){for(const id of buffs.keys())if(SELF[id]&&!PASSIVE[id])buffs.delete(id);clearHaste();},visibleIllusionCubes,targetDebuffActive,supportTarget,allyHasted,allyOut,allyIn,allyBuffs:mob=>{const map=mob&&allyBuffs.get(mob);return map?[...map].filter(([,u])=>u>now()).map(([id])=>id):[];},handles,attackArea,parasolAutoReady,parasolAreaTargets,isPassive:id=>!!PASSIVE[id],implemented:id=>handles(id),cast,grant,afterCast,invisible:()=>invisible,reveal:()=>{invisible=false;},hpr,maxWeight,statusResistances,targetNpc,consumeErase,vision,canUsePotions,focusTarget,clearTarget:mob=>{debuffs.delete(mob);if(focused===mob)focused=null;},resistances,rangedHitBonus,meleeHitBonus,damageBonus,reduction,oilShieldStatus,restoreParasolShield,rechargeOilShield,absorbOilParasolDamage,ac,dodge,oilDodgeBonus,mpr,mr,sp,stats,maxHp:maxHpBonus,maxMp:maxMpBonus,onHit,onHurt,blocksNegative,clearHaste,silenced,rooted,slowed,mark,active:id=>on(id),selfBuff:id=>!!SELF[id]&&!PASSIVE[id]&&!UTIL[id]&&(sk(id)?.duration||0)>0};
 })();window.ClassBuffs=ClassBuffs;

@@ -37,6 +37,8 @@ const AssistSystem=(()=>{
   if(['auto','normal','blessed'].includes(v.tpScrollType))s.tpScrollType=v.tpScrollType;s.noMobTp=v.noMobTp===true;s.noMobSec=int(v.noMobSec,3,60,10);for(const k of Object.keys(s.potions))s.potions[k]=v.potions?.[k]===true;
   s.attackOn=v.attackOn===true;s.attackSkill=Number.isInteger(v.attackSkill)&&playerSkillData.skills[v.attackSkill]?v.attackSkill:null;s.attackMp=int(v.attackMp,0,99,30);
   s.buffs=Array.isArray(v.buffs)?[...new Set(v.buffs.filter(id=>Number.isInteger(id)&&playerSkillData.skills[id]))]:[];
+  // 會互相取代的輔助技能同組只留最後勾選的，否則會輪流重放、一直耗魔（使用者 2026-12-26）
+  s.buffs=s.buffs.filter((id,i)=>!s.buffs.slice(i+1).some(other=>ClassBuffs.exclusiveWith(id).includes(other)));
   for(const k of ['retaliateRed','escape','healFallback','cureOn','morph','openOn','aoeOn','mindOn','summonOn','ringOn','expAuto','barrierScroll'])s[k]=v[k]===true;
   if(ARROW_KEYS.includes(v.arrowBuyKey))s.arrowBuyKey=v.arrowBuyKey;
   if(CURES.some(([method])=>method===v.cureMethod))s.cureMethod=v.cureMethod;
@@ -542,6 +544,12 @@ const AssistSystem=(()=>{
  }
  setInterval(place,500);new ResizeObserver(place).observe(game);
 
+ function pickBuff(id,on){
+  const rest=state.buffs.filter(x=>x!==id),dropped=on?rest.filter(x=>ClassBuffs.exclusiveWith(id).includes(x)):[];
+  if(!save({buffs:on?[...rest,id]:rest}))return false;
+  if(dropped.length){const name=x=>playerSkillData.skills[x].name;window.toast?.('「'+name(id)+'」不能和「'+dropped.map(name).join('、')+'」同時使用，已改為只自動施放「'+name(id)+'」。');render();}
+  return true;
+ }
  function switcher(on,fn,label){const s=el('button','qy-switch');s.type='button';s.setAttribute('role','switch');s.setAttribute('aria-label',label);s.setAttribute('aria-checked',String(!!on));s.onclick=()=>{const want=s.getAttribute('aria-checked')!=='true';if(fn(want)!==false)s.setAttribute('aria-checked',String(want));};return s;}
  function slider(value,min,max,fn,unit,label){const box=el('span','assist-mob'),r=el('input'),v=el('span','val',value+unit);r.type='range';r.min=String(min);r.max=String(max);r.value=String(value);r.setAttribute('aria-label',label);r.oninput=()=>{v.textContent=r.value+unit;};r.onchange=()=>{if(fn(Number(r.value))===false){r.value=String(value);v.textContent=value+unit;}else value=Number(r.value);};box.append(r,v);return box;}
  function row(icon,label,note,...c){const r=el('div','qy-set-row'),t=el('div','txt',label);if(note)t.append(el('small','',note));r.append(typeof icon==='string'?el('span','ico',icon):icon,t,...c);return r;}
@@ -707,7 +715,7 @@ const AssistSystem=(()=>{
    row('💧','魔力 '+state.aoeMp+'% 以上',null,slider(state.aoeMp,0,99,v=>save({aoeMp:v})&&void render(),'%','範圍技能魔力門檻'),switcher(state.aoeOn,on=>save({aoeOn:on}),'自動範圍技能')),hpRow('aoeHp','範圍技能')));
   p.append(head('攻擊技能'),group(row(sico(state.attackSkill,4),'攻擊技能',dragonHpSkill(state.attackSkill)?'打怪時消耗生命施放':'打怪時魔力 '+state.attackMp+'% 以上施放',atk),row('💧','魔力門檻',null,slider(state.attackMp,0,99,v=>save({attackMp:v})&&void render(),'%','攻擊技能魔力門檻'),switcher(state.attackOn,on=>save({attackOn:on}),'自動攻擊技能')),hpRow('attackHp','攻擊技能')));
   const buffIds=ids.filter(id=>ClassBuffs.selfBuff(id));
-  if(buffIds.length){const g=el('div','qy-set-group assist-buffs');for(const id of buffIds)g.append(row(sico(id,''),sk(id).name,null,switcher(state.buffs.includes(id),on=>save({buffs:on?[...state.buffs,id]:state.buffs.filter(x=>x!==id)}),sk(id).name)));p.append(head('輔助魔法'),g,el('p','assist-note',job==='油傘女'?'裝備傘類武器並開啟 AUTO 後，效果消失時自動補放。':'效果沒了就補；沒開 AUTO 也會。'));}
+  if(buffIds.length){const g=el('div','qy-set-group assist-buffs');for(const id of buffIds)g.append(row(sico(id,''),sk(id).name,null,switcher(state.buffs.includes(id),on=>pickBuff(id,on),sk(id).name)));p.append(head('輔助魔法'),g,el('p','assist-note',job==='油傘女'?'裝備傘類武器並開啟 AUTO 後，效果消失時自動補放。':'效果沒了就補；沒開 AUTO 也會。'));}
   else p.append(head('輔助魔法'),el('p','assist-note','還沒有學會可以自動施放的輔助魔法。'));
   if(job==='油傘女'){
    const passives=ids.filter(id=>oilSkill(id)&&ClassBuffs.isPassive(id));

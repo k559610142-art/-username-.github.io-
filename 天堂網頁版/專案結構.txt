@@ -672,6 +672,11 @@ NPC 穿衣服（2026-11-13）：
 - 影格第 10 欄（索引 9）hd＝[圖集倍率, 是否鏡射]，island-monsters.js 的 draw 讀取：座標乘上倍率讀圖並平滑縮放（戰鬥型態 2.4 倍；要改人物大小就改 build-battle.cjs 的 HD）。沒有這欄的怪物照舊。
 - 圖集 assets/native-monsters/kungfu-santa-battle2.webp（不進 git，需上傳 Storage），舊的 kungfu-santa-battle.webp 圖集不再使用（interface 的同名立繪仍在用）。產生器 tools/kungfu-santa/puppet.html＋puppet.js＋battle-art.webp，battle.html、battle.js 已移除。
 
+【2026-12-26 自動施法不再輪流重放互斥技能（v20261226k）】
+- 互斥名單集中在 class-buffs.js：elfBuffGroups（火焰武器／風之神射／暴風之眼／烈炎武器／暴風神射；大地防護／鋼鐵防護）、elfSpeedGroup（風之疾走／舞躍之火）、awakenGroup（三種覺醒）。ClassBuffs.exclusiveWith(id) 回傳同組其他技能；以後新增互斥組要一起放進去。施放規則與效果沒有改變。
+- assist-system.js：pickBuff 勾選新的會取消同組舊的並提示；validate 讀取舊設定或方案時，同組只留最後勾選的。原本會每 3 秒互相蓋掉重放、一直耗魔。
+- 使用者決定（2026-12-26）：祝福魔法武器與擬似魔法武器維持可以疊加，不做互斥。測試 tools/assist-exclusive-buffs.test.cjs。
+
 【2026-12-26 進擊娃娃：林德拜爾技能特效（v20261226j）】
 - doll-effects.js SPELL_EFFECT「風龍爆裂颶風」對應特效 990931，資料在 data/lindvior-wind-effect.js（載入在 falion-ice-effect.js 後），24 格、每格 336×264、60 毫秒，共 1.44 秒。機率 8%、傷害 40～60 不變。
 - 圖集 assets/skill-effects/lindvior-wind-burst-v1.webp 不進 git，需上傳 Storage 的 tianmo-assets 同一路徑。待上傳副本在 assets/_upload-lindvior-wind/skill-effects/。
