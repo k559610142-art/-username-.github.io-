@@ -16,23 +16,25 @@ test('卡包編號、商城售價與 400 張卡片獎池',()=>{
  assert.equal(item.name,'卡片抽卡包');assert.equal(context.ITEM_USE_RULES.definitions[pack.key].stackable,true);
  assert.match(read('tools/supabase/tianmo-gm-items.sql'),/\[990201,990205\)/);
 });
-test('後台 F/D 白名單與遊戲卡冊相符，1,000 個籤位中 800 個空籤轉普通卡',()=>{
+test('後台 F/D 白名單與遊戲卡冊相符，1,000 籤的階級分配與標示一致',()=>{
  for(const f of ['F','D']){
   const line=cardSql.split(/\r?\n/).find(l=>l.includes("p_card like '%"+f+"'"));
   const numbers=line.match(/any\(array\[([^\]]+)\]\)/)[1].split(',').map(Number);
   assert.deepEqual(numbers,Array.from(defs.filter(d=>finish.of(d)===f),d=>d.no));
  }
- const counts=new Map();
- for(let ticket=0;ticket<pack.ticketCount;ticket++){
-  const i=ticket<800?Math.floor(ticket/4):ticket<900?200+(ticket-800):300+(ticket-900);
-  counts.set(pool[i],(counts.get(pool[i])||0)+1);
+ // 由 SQL 取出加權條件，逐張核對階級籤數與畫面標示
+ const m=sql.match(/~ '\[FD\]\$' then (\d+) when \(c::integer-1\)%100<(\d+) then (\d+)\s+when \(c::integer-1\)%100<(\d+) then (\d+) else (\d+) end weight/).slice(1).map(Number);
+ const weight=id=>/[FD]$/.test(id)?m[0]:(id-1)%100<m[1]?m[2]:(id-1)%100<m[3]?m[4]:m[5];
+ const sums={};let total=0;
+ for(const id of pool){
+  const group=/[FD]$/.exec(id)?.[0]||defs.find(d=>d.no===Number(id)).tier,w=weight(id);
+  assert.equal(w,pack.tickets[group],id);sums[group]=(sums[group]||0)+w;total+=w;
  }
- assert.equal(counts.size,400);
- for(const [id,count] of counts)assert.equal(count,id.endsWith('F')||id.endsWith('D')?1:4);
- assert.equal(pack.ticketCount,1000);
- assert.deepEqual(pack.rates,{normal:80,flash:10,diamond:10});
- assert.match(sql,/ticket<800 then 1\+ticket\/4/);
- assert.match(sql,/ticket<900 then 201\+\(ticket-800\) else 301\+\(ticket-900\)/);
+ assert.equal(total,1000);assert.equal(pack.ticketCount,1000);
+ assert.deepEqual(sums,{N:560,R:180,E:36,B:24,F:100,D:100});
+ assert.deepEqual(pack.rates,{normal:56,rare:18,hero:3.6,boss:2.4,flash:10,diamond:10});
+ for(const f of ['data/diamond-commerce.js','gm.html'])assert.ok(read(f).includes('普通 56%・稀有 18%・英雄 3.6%・BOSS 2.4%・閃光 10%・鑽石 10%'),f);
+ assert.match(sql,/selected:=pool\[1\+random_bits%1000\]/);
  assert.match(sql,/random_bits<268435000/);
  assert.equal(268435000%1000,0);
 });

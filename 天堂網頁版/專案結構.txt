@@ -802,8 +802,8 @@ NPC 穿衣服（2026-11-13）：
 - data/card-pack-data.js（CARD_PACK）：道具 990204、10 鑽石、不可交易。index.html 載入在 daily-items.js 後。
 - data/card-pack.js（CardPack）、card-pack.css：開包動畫與結果，載入在 monster-cards.js 後。owned-inventory.js 雙擊時呼叫 CardPack.use。
 - 商店：diamond-shop-data.js 上架，diamond-commerce.js 處理購買、重試與「確認上次開包」。雲端呼叫在 cloud-account.js 的 buyCardPack／openCardPack。
-- 後台：tools/supabase/tianmo-card-pack.sql，安裝順序見 tools/supabase/README.md。400 張抽 1 張（普通 80%、閃光 10%、鑽石 10%，同版本內等機率），以 source='pack' 寫入 tm_monster_cards，不佔掉落的每日上限。
-- 圖示與開包影片尚未提供，CARD_PACK.media 為 null 時使用替代畫面。
+- 後台：tools/supabase/tianmo-card-pack.sql，安裝順序見 tools/supabase/README.md。400 張抽 1 張（普通 56%、稀有 18%、英雄 3.6%、BOSS 2.4%、閃光 10%、鑽石 10%，同類別內等機率；v20261227c，籤數在 tm_card_pack_tickets 與 CARD_PACK.tickets，兩邊要一致），以 source='pack' 寫入 tm_monster_cards，不佔掉落的每日上限。
+- 圖示與開包影片：CARD_PACK.media（assets/interface/card-pack.webp、card-pack-open.mp4），影片無法播放時使用替代畫面。
 
 奇岩競技場（2026-12-25，v20261225c）：
 - data/colosseum.js（載入在 native-npc-dialogs.js 後）、data/colosseum.css：場地在 Map 4 的 33491～33519, 32721～32748，四周封閉、非安全區。

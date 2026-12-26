@@ -64,7 +64,7 @@ const DiamondCommerce=(()=>{
    const buy=button(busy?'處理中…':retry?'確認上次購買':'購買',()=>buyProduct(product,item.name,retry));
    buy.disabled=busy||(isPack&&(!window.CardPack?.available()||(!retry&&!window.CardPack?.canBuy())))||(!retry&&(pending!==null||balance()===null||balance()<product.cost));
    card.append(itemIcon(item),el('h3','',item.name+' × '+product.count),el('span','dc-price','💎 '+product.cost+' 鑽石'));
-   if(isPack)card.append(el('span','dc-card-pack-info','400 張卡片必得 1 張｜普通 80%・閃光 10%・鑽石 10%'+(!window.CardPack?.available()?'（尚未開放／須登入雲端）':!window.CardPack?.canBuy()?'（後台暫停售賣）':'')));
+   if(isPack)card.append(el('span','dc-card-pack-info','400 張卡片必得 1 張｜普通 56%・稀有 18%・英雄 3.6%・BOSS 2.4%・閃光 10%・鑽石 10%'+(!window.CardPack?.available()?'（尚未開放／須登入雲端）':!window.CardPack?.canBuy()?'（後台暫停售賣）':'')));
    card.append(buy);
    if(isPack&&window.TmCloud?.pendingCardPackOpen?.())card.append(button('確認上次開包',()=>window.CardPack.open()));
    grid.append(card);

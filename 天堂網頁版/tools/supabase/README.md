@@ -95,11 +95,13 @@ select public.tm_credit_wallet(
 
 依序執行 [tianmo-monster-cards.sql](tianmo-monster-cards.sql)、[tianmo-diamond-shop.sql](tianmo-diamond-shop.sql)、[tianmo-gm-inbox.sql](tianmo-gm-inbox.sql)、[tianmo-gm-items.sql](tianmo-gm-items.sql)，最後執行 [tianmo-card-pack.sql](tianmo-card-pack.sql)。前面幾份即使已套用過，也要用新版重新執行，可重複執行。`tianmo-gm-items.sql` 成功回報 `GM_ITEMS_10189_OK`。道具目錄變更後，用 `node tools/build-gm-items.cjs` 重新產生該檔。
 
-卡包為道具 990204，每包 10 鑽石，從 400 張卡片抽 1 張（普通 80%、閃光 10%、鑽石 10%，同版本內等機率）。抽卡與扣包由 `tm_open_card_pack` 在同一筆交易完成，結果記在 `tm_card_pack_opens`。`economyEnabled: false` 時以 `tm_buy_card_pack_beta` 購買，扣除同步資產中的鑽石。開啟雲端經濟後，改走 `tm_buy_diamond_shop_item`。
+卡包為道具 990204，每包 10 鑽石，從 400 張卡片抽 1 張（普通 56%、稀有 18%、英雄 3.6%、BOSS 2.4%、閃光 10%、鑽石 10%，同類別內等機率）。抽卡與扣包由 `tm_open_card_pack` 在同一筆交易完成，結果記在 `tm_card_pack_opens`。`economyEnabled: false` 時以 `tm_buy_card_pack_beta` 購買，扣除同步資產中的鑽石。開啟雲端經濟後，改走 `tm_buy_diamond_shop_item`。
 
 販售開關由 GM 後台「鑽石商店｜卡片抽卡包販售設定」管理，`tm_card_pack_sale` 以 990204 為商品索引、售價固定 10 鑽石。兩種購買路徑均由伺服器檢查上架狀態；下架不影響已購卡包開啟或已提交交易重試。原始卡包圖、開包影片放於 `assets/interface/card-pack.webp`、`assets/interface/card-pack-open.mp4`，以 Supabase Storage 同路徑發布。
 
 開包數不得超過該帳號的購買數與 GM 發送數合計，否則回報 `TM_PACK_UNISSUED`，不消耗道具。同一請求 ID 重試只會取得原結果。卡片以 `source='pack'` 入帳，不佔用掉落卡片的每日上限。
+
+機率由 `tm_card_pack_tickets` 的 1,000 籤決定：普通 80 張各 7 籤、稀有 60 張各 3 籤，其餘 260 張（英雄 36、BOSS 24、閃光 100、鑽石 100）各 1 籤。改機率時，要同步修改 `data/card-pack-data.js` 及商店、GM 後台的標示，再重新執行本檔，成功回報 `TM_CARD_PACK_ODDS_V2`。
 
 未執行本檔時，購買與開包會提示後台尚未部署，不扣鑽石或道具。
 
