@@ -51,7 +51,7 @@
    if(!p){
     const box=sprite(),body=sprite(),name=sprite();
     box.append(body,name);name.style.cssText='position:absolute;white-space:nowrap;transform:translate(-50%,-100%);color:#95f6ff;font:bold 13px sans-serif;text-shadow:1px 1px 2px black,-1px -1px 2px black';
-    if(session?.faint){name.style.font='10px sans-serif';name.style.opacity='.55';} // 世界 BOSS 一場 20 人，名字縮小變淡才看得到 BOSS
+    if(session?.faint)name.style.display='none'; // 世界 BOSS 一場 20 人，不顯示其他玩家名字（使用者 2026-12-27）
     name.textContent='[真人] '+r.name;
     p={box,body,name,pets:[]};peers.set(r.id,p);
    }
@@ -97,6 +97,8 @@
   for(const p of peers.values()){
    const [x,y,moving]=point(p,t,v),l=p.look,dir=headings.includes(l.dir)?l.dir:'S';
    p.box.style.transform='translate('+x+'px,'+y+'px)';
+   // 世界 BOSS：位置每格照跟，人物動作圖每秒最多換 20 次，降低卡頓
+   if(session.faint){if(t-p.drawn<50){for(const m of p.pets)drawPet(m,t,v,s);continue;}p.drawn=t;}
    const action=moving?'walk':['attack','skill','death'].includes(p.action)?p.action:'idle';
    const elapsed=action==='idle'||moving?t:t-p.since;
    const st=p.body.style;

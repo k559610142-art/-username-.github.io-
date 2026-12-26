@@ -1,7 +1,7 @@
 // 2026-11-21 傷害顯示：打中怪物／假玩家、玩家被打時，在頭上飄出傷害數字（往上飄、淡出）。
 // 怪物受傷：白字；魔法暴擊：金色放大；武器爆擊／雙擊：紅字放大；玩家受傷：紅字。
 // 掛勾：island-monsters.js damage()（含假玩家）、character-actions.js damage()；畫在 island-monsters.js draw() 最後（怪物圖層之上）。
-// 設定 → 系統 → 畫面「傷害數字」可關閉（localStorage damageNumbers＝'off'）。
+// 設定 → 系統 → 畫面「傷害數字」可關閉（localStorage damageNumbers＝'off'）。競技場世界 BOSS 內一律不顯示（人多降低卡頓）。
 const DamageNumbers=(()=>{
  const LIFE=900,RISE=30,MAX=80,KEY='damageNumbers';
  const list=[];
@@ -9,7 +9,7 @@ const DamageNumbers=(()=>{
  function setOn(v){on=!!v;try{localStorage.setItem(KEY,on?'on':'off')}catch{}if(!on)list.length=0}
  // target：怪物物件或 'player'；kind：'hit'｜'crit'｜'weaponStrike'｜'player'
  function add(target,amount,kind='hit'){
-  if(!on||window.gameFlowState!=='playing'||!(amount>0))return;
+  if(!on||window.ArenaBattle?.state?.world||window.gameFlowState!=='playing'||!(amount>0))return;
   const now=movementTime(),same=list.filter(n=>n.target===target&&now-n.start<250).length; // 同時多段傷害往上錯開
   list.push({target,amount:Math.floor(amount),kind,start:now,dx:(Math.random()-.5)*16,lift:same*14});
   if(list.length>MAX)list.splice(0,list.length-MAX);

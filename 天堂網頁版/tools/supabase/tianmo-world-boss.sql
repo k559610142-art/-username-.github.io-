@@ -296,7 +296,7 @@ begin
     update public.tm_world_fighters f set mail_no=f.mail_no+1,mail=case when jsonb_array_length(f.mail)>=60 then f.mail-0 else f.mail end
       ||jsonb_build_array(jsonb_build_array(f.mail_no+1,me.seat,entry->>1,(entry->>2)::integer,coalesce((entry->>3)::integer,0)))
      where f.room=g.room and f.seat=(entry->>0)::integer and f.seat<>me.seat and not f.down and f.seen>stamp-interval '4 seconds'
-      and greatest(abs(f.x-(p_data#>>'{p,x}')::integer),abs(f.y-(p_data#>>'{p,y}')::integer))<=20;
+      and (entry->>1='heal' or greatest(abs(f.x-(p_data#>>'{p,x}')::integer),abs(f.y-(p_data#>>'{p,y}')::integer))<=20); -- 同空間自動組隊：補血不限距離
    end if;
   end loop;
  end if;
@@ -355,4 +355,4 @@ revoke all on function public.tm_world_items(jsonb),public.tm_world_prize(jsonb)
 grant execute on function public.tm_gm_world_boss(text,integer,jsonb),public.tm_world_boss(text,text),public.tm_world_sync(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
-select 'TM_WORLD_BOSS_V2' as feature,has_function_privilege('authenticated','public.tm_world_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_world_sync(text,jsonb)','execute') anonymous;
+select 'TM_WORLD_BOSS_V3' as feature,has_function_privilege('authenticated','public.tm_world_sync(text,jsonb)','execute') signed_in,has_function_privilege('anon','public.tm_world_sync(text,jsonb)','execute') anonymous;

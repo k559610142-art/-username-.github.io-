@@ -111,4 +111,8 @@ select public.tm_credit_wallet(
 
 ## 世界 BOSS 每次可打時間
 
-重新執行 [tianmo-world-boss.sql](tianmo-world-boss.sql)，上限由 60 分鐘改為 1440 分鐘（24 小時）。可重複執行，成功同樣回報 `TM_WORLD_BOSS_V2`。改時間只影響下一場。
+重新執行 [tianmo-world-boss.sql](tianmo-world-boss.sql)，上限由 60 分鐘改為 1440 分鐘（24 小時）。可重複執行，成功回報 `TM_WORLD_BOSS_V3`。改時間只影響下一場。
+
+## 世界 BOSS 自動組隊補血
+
+重新執行 [tianmo-world-boss.sql](tianmo-world-boss.sql)，成功回報 `TM_WORLD_BOSS_V3`，可重複執行。同空間的玩家互相補血不再限制距離，攻擊仍限 20 格。未執行時，距離超過 20 格的隊友補不到。

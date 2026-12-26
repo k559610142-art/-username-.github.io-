@@ -31,6 +31,8 @@ test('同圖真人、移動、變身、寵物、聊天去重、換圖與離線�
  events['player-chat']({detail:'/密 B test'});now+=1500;await loop();assert.equal(sent.at(-1).say,undefined);
  c.activeMapId=70;rows=[];await loop();assert.equal(layer.children.length,0);assert.equal(sent.at(-2),null);
  c.TmCloud.offlineOnly=true;await loop();assert.equal(sent.at(-1),null);
- // 世界 BOSS 場內名字縮小變淡；無限大戰照舊
- c.TmCloud.offlineOnly=false;for(const faint of [true,false]){c.NearbyPlayers.arena([peer],faint);const n=layer.children[0].children[1].style;assert.equal(n.opacity,faint?'.55':undefined);assert.equal(n.font==='10px sans-serif',faint);c.NearbyPlayers.arena([]);assert.equal(layer.children.length,0);}
+ // 世界 BOSS 場內不顯示名字；無限大戰照舊
+ c.TmCloud.offlineOnly=false;for(const faint of [true,false]){c.NearbyPlayers.arena([peer],faint);const n=layer.children[0].children[1].style;assert.equal(n.display==='none',faint);c.NearbyPlayers.arena([]);assert.equal(layer.children.length,0);}
+ // 世界 BOSS：動作圖每 50ms 最多換一次，人物位置仍每格更新
+ c.NearbyPlayers.arena([peer],true);{const b=layer.children[0],st=b.children[0].style;paint(now+1000);st.backgroundImage='x';b.style.transform='x';paint(now+1020);assert.equal(st.backgroundImage,'x');assert.notEqual(b.style.transform,'x');paint(now+1060);assert.notEqual(st.backgroundImage,'x');}
 });

@@ -53,6 +53,8 @@ test('單人進場、20 人一個空間、全服共用血量、只發一次獎�
  for(const bad of [-5,99999999])await sync(2,{h:[[1,bad]]});assert.equal((await sync(2)).players.find(p=>p.me).damage,0);
  // 玩家互動：同空間可補血與攻擊，另一空間收不到，不影響傷害排行
  {const a=(await sync(1)).seat,b=(await sync(2)).seat;await sync(1,{q:[[b,'heal',80,49],[b,'hit',30,0],[a,'heal',5,0]]});r=await sync(2);assert.deepEqual(r.mail,[[1,a,'heal',80,49],[2,a,'hit',30,0]]);assert.deepEqual((await sync(2,{k:2})).mail,[]);assert.deepEqual((await sync(11)).mail,[]);assert.equal((await sync(1)).players.find(p=>p.me).damage,200);}
+ // 自動組隊：補血不限距離，攻擊仍限 20 格
+ {const a=(await sync(1)).seat,far={p:{x:33519,y:32748}},b=(await sync(2,far)).seat;await sync(1,{p:{x:33491,y:32721},q:[[b,'heal',70,164],[b,'hit',30,0]]});r=await sync(2,{...far,k:2});assert.deepEqual(r.mail,[[3,a,'heal',70,164]]);await sync(2,{k:3});await sync(1);}
  // 小怪各空間分開，傷害不計入排行；30 秒後換編號補滿
  r=await sync(3,{h:[[2,50]]});assert.equal(r.alive.length,3);assert.equal(r.players.find(p=>p.me).damage,0);assert.equal((await sync(11)).alive.length,4);
  await db.exec("update tm_world_mobs set died_at=now()-interval '31 seconds' where hp=0");r=await sync(3);assert.deepEqual(r.alive.sort((a,b)=>a-b),[1,3,4,5]);

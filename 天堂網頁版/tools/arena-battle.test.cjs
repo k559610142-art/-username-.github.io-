@@ -106,6 +106,18 @@ test('對真人補血：送到後台、斷線同序號重送；群補只補 10 �
  g.mate.x=33503;g.mate.down=true;await s.run();assert.equal(m.hp,0);assert.equal(A.healNear({id:49,gfx:1},120),0);assert.equal(A.healPeer(m,30,{id:1}),false,'倒下不能補');
  g.mate.down=false;g.phase='rest';await s.run();assert.equal(A.canHeal(m),true);g.mail=undefined;await s.run();assert.equal(A.canHeal(m),false,'舊版 SQL 停用');
 });
+test('世界 BOSS 自動組隊：群補不限距離與視線，倒下與滿血不補；無限大戰維持 10 格',async()=>{
+ const s=duel(),{g}=s,A=g.ArenaBattle,fx=[];g.IslandMonsters.playEffect=(...a)=>fx.push(a);g.IslandCombat.clearShot=()=>false;g.Colosseum.battle.world=true;
+ const mates=Array.from({length:19},(_,i)=>({...g.mate,seat:i+1,id:'m:'+(i+1),x:33491,y:32721}));mates[17].down=true;mates[18].hp=200;
+ g.TmCloud.worldSync=async d=>{s.sentLog.push(structuredClone(d));return structuredClone({n:d.n,rev:5,world:true,power:1,stage:1,phase:'fight',left:900000,seat:0,best:0,mail:g.mail,mobs:[],players:[{seat:0,name:'A',me:true,damage:0},...mates]});};
+ g.worldX=33519;g.worldY=32748;await s.run();assert.equal(A.healNear({id:49,gfx:1},120),17);assert.equal(fx.length,0,'隊友身上不播特效');
+ await s.run();const q=s.sentLog.at(-1).q;assert.equal(q.length,17);assert.deepEqual(q[0],[1,'heal',120,49]);assert.equal(A.healNear({id:164,gfx:1},50),17);
+ g.hp=10;g.mail=[[1,1,'heal',5,49],[2,2,'heal',5,49]];await s.run();assert.equal(g.hp,20,'每筆補血都套用');assert.equal(fx.length,1,'特效每秒一次');
+});
+test('傷害數字：世界 BOSS 不顯示，其他地方照常',()=>{
+ const g={localStorage:{getItem:()=>null},gameFlowState:'playing',movementTime:()=>1,ArenaBattle:{state:{world:true}}};g.window=g;vm.createContext(g);vm.runInContext(read('damage-numbers.js'),g);
+ g.DamageNumbers.add('player',5);assert.equal(g.DamageNumbers.count,0);g.ArenaBattle.state={};g.DamageNumbers.add('player',5);assert.equal(g.DamageNumbers.count,1);
+});
 test('攻擊真人要開強制攻擊；收到的補血與傷害各套用一次',async()=>{
  const s=duel(),{g}=s,A=g.ArenaBattle;await s.run();const m=A.peers[0];assert.equal(A.hitPeer(m,10),false);g.ForceAttack.on=true;assert.equal(A.hitPeer(m,10),true);assert.equal(A.hitPeer(m,25,4),true);
  await s.run();assert.deepEqual(s.sentLog.at(-1).q,[[1,'hit',10,0],[1,'magic',25,4]]);
