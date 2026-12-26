@@ -672,12 +672,17 @@ NPC 穿衣服（2026-11-13）：
 - 影格第 10 欄（索引 9）hd＝[圖集倍率, 是否鏡射]，island-monsters.js 的 draw 讀取：座標乘上倍率讀圖並平滑縮放（戰鬥型態 2.4 倍；要改人物大小就改 build-battle.cjs 的 HD）。沒有這欄的怪物照舊。
 - 圖集 assets/native-monsters/kungfu-santa-battle2.webp（不進 git，需上傳 Storage），舊的 kungfu-santa-battle.webp 圖集不再使用（interface 的同名立繪仍在用）。產生器 tools/kungfu-santa/puppet.html＋puppet.js＋battle-art.webp，battle.html、battle.js 已移除。
 
+【2026-12-26 進擊娃娃：林德拜爾技能特效（v20261226j）】
+- doll-effects.js SPELL_EFFECT「風龍爆裂颶風」對應特效 990931，資料在 data/lindvior-wind-effect.js（載入在 falion-ice-effect.js 後），24 格、每格 336×264、60 毫秒，共 1.44 秒。機率 8%、傷害 40～60 不變。
+- 圖集 assets/skill-effects/lindvior-wind-burst-v1.webp 不進 git，需上傳 Storage 的 tianmo-assets 同一路徑。待上傳副本在 assets/_upload-lindvior-wind/skill-effects/。
+- 重做圖集：python tools/lindvior-doll/build.py（使用者素材 ring.webp、burst.webp；正圓狀態先旋轉，每格 11 度，再壓扁成地面角度）。四隻進擊龍娃娃的技能現在都有特效。
+
 【2026-12-26 進擊娃娃：法利昂技能特效（v20261226i）】
 - 原本 doll-effects.js SPELL_EFFECT 沒有「水龍高壓水柱」，只算傷害不播畫面；現在對應特效 990930（990901～990920 已被聖誕內容使用）。機率 8%、傷害 40～60 不變。
 - data/falion-ice-effect.js（載入在 npc-effect-data.js 後）：圖集 assets/skill-effects/falion-ice-burst-v1.webp，24 格、每格 336×264、60 毫秒，共 1.44 秒，中心對準被打的怪物。
 - 圖集不進 git，需上傳 Storage 的 tianmo-assets，路徑 assets/skill-effects/falion-ice-burst-v1.webp。待上傳副本在 assets/_upload-falion-ice/skill-effects/。
 - 重做圖集：python tools/falion-doll/build.py（使用者素材 ring.webp、burst.webp，黑底轉透明）；改圖後檔名換 v2 避免舊快取。
-- doll-effects.js preload：換娃娃時先載入該娃娃所有技能圖片。「風龍爆裂颶風」（進擊林德拜爾）仍沒有特效。測試 tools/falion-ice-effect.test.cjs。
+- doll-effects.js preload：換娃娃時先載入該娃娃所有技能圖片。測試 tools/doll-skill-effects.test.cjs。
 
 【2026-12-26 世界 BOSS 每次可打時間延長（v20261226h）】
 - GM 世界 BOSS「每次可打幾分鐘」上限由 60 改為 1440（24 小時）：gm.html 的 max 與 tianmo-world-boss.sql 的 ('minutes',1,1440) 要一起改。需重新執行 tianmo-world-boss.sql（可重複執行，不影響進行中的場次）；未執行時超過 60 會顯示提示、不會存進去。
