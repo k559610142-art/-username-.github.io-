@@ -81,6 +81,8 @@ const IslandNpcAi = (() => {
 
   function strike(mob, skill, now, quiet = false) { // quiet：特效已由 arena-battle.js 播過，只算傷害
     const npc = mob.spawn.npc;
+    const world=window.BossCombat?.world?.(mob);
+    if(world&&!skill&&!quiet)IslandMonsters.playEffect(BossCombat.WAVE,worldX,worldY,now,{heading:0});
     if (skill && !quiet) {
       const self=window.BossCombat?.is(mob)&&skill.spell?.target==='none';
       IslandMonsters.playEffect(skill.gfx || skill.spell?.gfx, self?mob.x:worldX, self?mob.y:worldY, now, {heading:mob.heading});
@@ -206,7 +208,8 @@ const IslandNpcAi = (() => {
       const hit = mob.windup;
       if (now >= hit.at) {
         mob.windup = null;
-        if (clear && gap <= hit.range) strike(mob, hit.skill, now);
+        // 世界 BOSS 出手後，跑開或躲到障礙物後面也會被打中
+        if (window.BossCombat?.world?.(mob) || clear && gap <= hit.range) strike(mob, hit.skill, now);
       }
       return true;
     }

@@ -8,6 +8,8 @@ window.ArenaBattle=(()=>{
  let game=null,state=null,got=0,seq=0,flight=false,next=0,lastOk=0,sent=null,hits=new Map(),marks=[],moved=new Map(),actId=Date.now()%900000,hud=null,hudBody=null,drawer=null,hudKey='',result=null,lostNote=false,downAt=0,joinedAt=0,leaving=false,exitBtn=null,asking=null;
  let letters=[],mailNo=0,reflecting=false,shield=null,shieldAt=0; // 玩家互動：待送出的補血／攻擊、已收到的最大編號
  const peers=new Map(); // 座位 → 其他真人的選取用目標（畫面由 nearby-players.js 畫）
+ // 世界 BOSS 普通攻擊的擴散震波：借用震裂術的圖，加快成 0.7 秒
+ if(typeof NPC_EFFECT_DATA!=='undefined'&&NPC_EFFECT_DATA[1812]&&window.BossCombat?.WAVE)NPC_EFFECT_DATA[BossCombat.WAVE]={attribute:0,parts:[],directions:{'d0/idle':NPC_EFFECT_DATA[1812].directions['d0/idle'].map(f=>[...f.slice(0,5),45,...f.slice(6)])}};
  const current=()=>window.Colosseum?.battle||null;
  function clearMobs(){for(const m of mobs.values())IslandMonsters.removeAlly(m);mobs.clear();}
  function reset(){
@@ -27,10 +29,25 @@ window.ArenaBattle=(()=>{
   const spawn={spawnId:960000000+no,npcId,mapId:4,zone:state.world?'世界 BOSS':'無限大賽',...(boss?{boss:true}:{}),count:1,group:0,point:[x,y],random:[0,0],bounds:[33491,32721,33519,32748],heading:dir,respawn:[0,0],movement:60,arena:{no,power},npc:{...base,hp:max,regeneration:base.regeneration&&{...base.regeneration,hp:0},aggressive:true}};
   const mob=IslandMonsters.addArena(spawn,x,y);mob.serverHp=hp;mob.homeX=33504;mob.homeY=32738;mobs.set(no,mob);return mob;
  }
+ // 變身型態（範本的 battle，例如功夫聖誕老人）：血量低於 battle.hp% 換外觀。每個人都看後台血量判斷，不需另外同步；變身後不會變回來
+ function battleForm(mob,fresh){
+  const form=mob.spawn.npc.battle,rate=form?mob.serverHp/mob.spawn.npc.hp*100:100;if(!form||mob.form||!islandMonsterFrames[form.gfx])return;
+  if(rate<form.hp+15&&!mob.formArt){mob.formArt=new Image();mob.formArt.src=form.art;}
+  if(rate<form.hp+15&&performance.now()>=(mob.formAt||0)){mob.formAt=performance.now()+30000;IslandMonsters.preload([form.sheet]);}
+  if(!(rate<form.hp))return;
+  mob.form=true;mob.spawn.npc.gfx=form.gfx;mob.art=null;mob.artAt=0;if(fresh)return; // 進場時已經是戰鬥型態：不播演出
+  const now=movementTime(),end=now+1200;mob.windup=null;mob.action={clip:'transform',start:now,end};mob.ready=Math.max(mob.ready||0,end);
+  CombatSound.monsterAttack(mob,null,1200);say(mob.spawn.npc.name.replace(/\[BOSS\]\s*/,'')+'血量低於 '+form.hp+'%，進入戰鬥型態！');cutIn(mob,form);
+ }
+ function cutIn(mob,form){
+  document.querySelector('.boss-cutin')?.remove();
+  const box=el('div','boss-cutin'),text=el('p');box.setAttribute('aria-hidden','true');text.append(el('b','',mob.spawn.npc.name.replace(/\[BOSS\]\s*/,'')),el('span','','戰鬥型態'));
+  mob.formArt.alt='';box.append(mob.formArt,text);document.querySelector('.game').append(box);setTimeout(()=>box.remove(),2400);
+ }
  // 世界 BOSS 的招式特效圖先下載好，否則每招第一次施放看不到；每 30 秒碰一次，避免久沒用被清出記憶體
  function keepArt(mob){
   const now=performance.now();if(!mob.spawn.boss||now<(mob.artAt||0))return;mob.artAt=now+30000;
-  mob.art??=[...new Set((mob.spawn.npc.skills||[]).flatMap(k=>Object.values(NPC_EFFECT_DATA[k.gfx||k.spell?.gfx]?.directions||{}).flat().map(f=>f[0])).filter(Boolean))];
+  mob.art??=[...new Set([...(mob.spawn.npc.skills||[]).map(k=>k.gfx||k.spell?.gfx),window.BossCombat?.WAVE].filter(Boolean).flatMap(gfx=>Object.values(NPC_EFFECT_DATA[gfx]?.directions||{}).flat().map(f=>f[0])).filter(Boolean))];
   IslandMonsters.preload(mob.art);
  }
  // 無限大戰掉落表（使用者 2026-12-25）：[道具,機率,最少,最多]。站著的玩家各抽各的；每 4 關的第 4 關是 BOSS。世界 BOSS 不掉
@@ -123,14 +140,15 @@ window.ArenaBattle=(()=>{
   const [id,clip,order,tx,ty]=act;if(mob.playedAct===id)return;const first=mob.playedAct===undefined;mob.playedAct=id;if(first&&!mob.seenAct)return;
   const skill=mob.spawn.npc.skills.find(k=>k.order===order)||null,duration=(clip==='cast'?mob.spawn.npc.cast:0)||mob.spawn.npc.attack||1000;
   mob.action={clip:['attack','cast','special'].includes(clip)?clip:'attack',start:now,end:now+duration};CombatSound.monsterAttack(mob,skill,duration);
-  if(!skill||!Number.isFinite(tx)||!Number.isFinite(ty))return;
+  const world=!!window.BossCombat?.world?.(mob);
+  if(!skill&&!(world&&mob.action.clip==='attack')||!Number.isFinite(tx)||!Number.isFinite(ty))return;
   const token=game;
   setTimeout(()=>{
-   if(token!==game||!mob.hp)return;const self=skill.spell?.target==='none',cx=self?mob.x:tx,cy=self?mob.y:ty,t=movementTime();
-   IslandMonsters.playEffect(skill.gfx||skill.spell?.gfx,cx,cy,t,{heading:mob.heading});
-   // BOSS 範圍技：站在範圍內的每位玩家各自承受傷害
-   const radius=window.BossCombat?.is(mob)&&!BossCombat.special(skill)?BossCombat.radius(skill):0;
-   if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&IslandCombat.clearShot(mob.x,mob.y,worldX,worldY))IslandNpcAi.strike(mob,skill,t,true);
+   if(token!==game||!mob.hp)return;const self=skill?.spell?.target==='none',cx=self?mob.x:tx,cy=self?mob.y:ty,t=movementTime();
+   IslandMonsters.playEffect(skill?skill.gfx||skill.spell?.gfx:BossCombat.WAVE,cx,cy,t,{heading:skill?mob.heading:0});
+   // BOSS 範圍技：站在範圍內的每位玩家各自承受傷害；世界 BOSS 的普通攻擊也會擴散，而且障礙物擋不住
+   const radius=window.BossCombat?.is(mob)&&!(skill&&BossCombat.special(skill))?BossCombat.radius(skill,mob):0;
+   if(radius&&!CharacterActions.dead&&Math.max(Math.abs(worldX-cx),Math.abs(worldY-cy))<=radius&&(world||IslandCombat.clearShot(mob.x,mob.y,worldX,worldY)))IslandNpcAi.strike(mob,skill,t,true);
   },duration*.45);
  }
  function receive(r){
@@ -143,9 +161,9 @@ window.ArenaBattle=(()=>{
    if(!mob.hp)continue;
    keepArt(mob);
    if(hp<mob.serverHp){const mine=mob.acked||0,others=mob.serverHp-hp-mine;if(others>0){window.DamageNumbers?.add(mob,others,'hit');}}
-   mob.acked=0;mob.serverHp=hp;mob.spawn.npc.hp=max;
+   mob.acked=0;mob.serverHp=hp;mob.spawn.npc.hp=max;const fresh=!mob.met;mob.met=true;
    if(hp<=0){die(mob,r.stage===before?.stage);continue;}
-   mob.hp=Math.max(1,hp-pendingHp(no));
+   mob.hp=Math.max(1,hp-pendingHp(no));battleForm(mob,fresh);
    const own=owner===r.seat;
    if(own!==mob.own){mob.own=own;mob.windup=null;mob.allyTarget=null;if(own){mob.sentKey=null;mob.alert=true;mob.ready=Math.max(mob.ready||0,t+300);}}
    if(!own){mob.net=[x,y,dir];if(act)play(mob,act,t);}

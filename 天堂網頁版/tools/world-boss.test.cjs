@@ -22,3 +22,9 @@ test('功夫聖誕老人：範本、影格、特效與選單一致',()=>{
  assert.deepEqual([...n.skills].map(k=>Math.max(...k.area)),[6,4,3,0],'禮物雨 6 格、陰陽旋風 4 格、降龍掌 3 格、連環掌單體');
  const html=read('index.html');assert.ok(html.indexOf('data/npc-effect-data.js')<html.indexOf('data/kungfu-santa.js')&&html.indexOf('data/combat-sound-data.js')<html.indexOf('data/kungfu-santa.js'));
 });
+test('功夫聖誕老人戰鬥型態：外觀、變身影格與範本設定一致',()=>{
+ const g={islandMonsterFrames:{},islandMonsterTemplates:{990901:{}},nativeMonsterFiles:new Set(),combatSoundData:{990901:{1:[]}}};vm.createContext(g);vm.runInContext(read('data/kungfu-santa-battle.js'),g);
+ const b=g.islandMonsterTemplates[990901].battle,f=g.islandMonsterFrames[b.gfx];assert.equal(b.hp,50);assert.ok(g.nativeMonsterFiles.has(b.sheet)&&g.combatSoundData[b.gfx]);
+ for(let d=0;d<8;d++)for(const c of ['idle','walk','attack','cast','special','death','transform']){const l=f['d'+d+'/'+c];assert.ok(l?.length>=7,d+c);for(const r of l)assert.ok(r[0]===b.sheet&&r.length===9&&r[6]+r[3]<=4096&&r[5]>0);}
+ const html=read('index.html');assert.ok(html.indexOf('data/kungfu-santa.js')<html.indexOf('data/kungfu-santa-battle.js'));
+});

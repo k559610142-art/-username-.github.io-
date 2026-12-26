@@ -25,6 +25,7 @@
    skill(0,{id:990903,clip:'special',hp:70,chance:30,reuse:12000,triggerRange:-6,area:[6,6],spell:spell('功夫聖誕老人-禮物雨',FX.gifts,{damage:[350,10,10]})}),
    // 陰陽旋風：自身周圍 4 格
    skill(1,{id:990902,clip:'special',triggerRange:-4,reuse:5000,area:[4,4],spell:spell('功夫聖誕老人-陰陽旋風',FX.ring)}),
+   // 當世界 BOSS 時，傷害招式的範圍一律至少 8 格、必定命中（boss-combat.js 的 world／WIDE），下面的 area 只用在其他場合
    // 降龍掌：8 格內鎖定一人，該人周圍 3 格一起受傷（使用者 2026-12-25 由單體改為範圍）
    skill(2,{id:990901,area:[3,3],spell:spell('功夫聖誕老人-降龍掌',FX.dragon,{range:8,target:'attack',action:18})}),
    // 連環掌：近身重擊

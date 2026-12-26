@@ -655,6 +655,20 @@ NPC 穿衣服（2026-11-13）：
 - 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/christmas-elf-118.webp（6 格待機）、assets/interface/christmas-elf.webp（對話圖）。待上傳副本 assets/_upload-christmas-elf/。
 - 測試：tools/christmas-event.test.cjs。
 
+【2026-12-26 功夫聖誕老人戰鬥型態（v20261226c）】
+- 世界 BOSS 血量低於 50% 時換成戰鬥型態（赤膊、破爛紅袖），只換外觀與動作，攻擊、招式、血量不變；原本低於 30% 的狂暴照舊。變身後到被擊敗都不會變回來。
+- data/kungfu-santa-battle.js（載入在 kungfu-santa.js 後）：外觀編號 990905，寫入範本 islandMonsterTemplates[990901].battle＝{gfx,hp,sheet,art}。其他怪物加上同樣的 battle 欄位也能變身，要有 transform 動作影格。
+- arena-battle.js battleForm：每位玩家依後台血量各自判斷，後台 SQL 不變；低於 65% 先載入圖集與立繪。變身播 1.2 秒 transform 動作（期間不出手）與 cutIn 立繪演出（.boss-cutin，colosseum.css，2.4 秒，不擋操作）；進場時已低於 50% 直接顯示戰鬥型態，不播演出。
+- 圖片（不進 git，需上傳 Storage 的 tianmo-assets）：assets/native-monsters/kungfu-santa-battle.webp（8 方向圖集）、assets/interface/kungfu-santa-battle.webp（使用者提供的立繪去背）。待上傳副本 assets/_upload-kungfu-santa-battle/。
+- 產生器：tools/kungfu-santa/battle.html＋battle.js（造型）＋santa.js（骨架、姿勢），做法見 README.txt。
+
+【2026-12-26 世界 BOSS 必定命中與範圍攻擊（v20261226b）】
+- 只套用在競技場世界 BOSS 本體（boss-combat.js 的 BossCombat.world(mob)：spawn.arena 且 spawn.boss）；召喚小怪、無限大戰、野外 BOSS 不變。
+- 必定命中：native-combat-rules.js physical／magical 的 sure 參數，不看防禦與迴避擲骰；防禦、減傷、魔防仍會降低傷害，但至少留下防禦前的 10%（再乘 BOSS 與 GM 倍率）。出手後跑開或躲障礙物也會中（island-npc-ai.js update）。
+- 普通攻擊擴散：目標周圍 SPREAD＝3 格。傷害技能（連環掌與有傷害的魔法）範圍至少 WIDE＝8 格，目標型以被鎖定的人為中心，target:'none' 以 BOSS 為中心。暈眩、中毒、相消等狀態技能範圍與抵抗不變。
+- 其他玩家由 arena-battle.js play() 依同步的出手位置各自計算傷害；普通攻擊（order 為 null）也會判定。震波特效編號 990904＝震裂術 1812 的圖加速到 0.7 秒，沒有新圖片。
+- 玩家自己的技能效果（絕對屏障、反射、聖結界減半等，class-buffs.js onHurt）照舊有效；隱身不會被鎖定，但站在範圍內仍會受傷。
+
 【2026-12-25 無限大戰關卡數顯示（v20261225o）】
 - arena-battle.js drawHud：無限大戰標題改為 .arena-stage（關卡數放大，BOSS 關另有紅色標籤）＋ .arena-info（剩餘怪物、時間），世界 BOSS 標題不變。
 - 無限大戰也有抽屜按鈕：收合時顯示關卡數與剩餘怪物（倒下時顯示「倒下」），狀態存 localStorage tianmo-arena-hud，與世界 BOSS 的 tianmo-world-hud 分開。

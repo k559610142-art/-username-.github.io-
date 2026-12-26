@@ -134,3 +134,34 @@ test('BOSS 範圍招式：鎖定別人時，範圍內的旁人也受傷且特效
  await act(2,33503,32738);assert.deepEqual(hits,[[2,true]]);assert.deepEqual(fx,[5]);
  await act(2,33504,32738);await act(3,33501,32738);assert.equal(hits.length,1,'4 格外與單體招式不受傷');
 });
+
+test('世界 BOSS：普通攻擊與技能必定命中、有最低傷害，普攻擴散 3 格、傷害技能至少 8 格；其他怪物不變',()=>{
+ const g={movementTime:()=>0,CharacterActions:{}};g.window=g;vm.createContext(g);vm.runInContext(read('native-combat-rules.js'),g);vm.runInContext(read('boss-combat.js'),g);
+ const N=g.NativeCombatRules,B=g.BossCombat,npc={name:'[BOSS] 測',level:100,str:40},spell={type:2,id:1,leverage:10,area:[3,3],spell:{damage:[300,10,10]}},palm={type:1,leverage:30};
+ const wall={ac:-400,dodge:99,reduction:9999,magicReduction:9999,mr:900,role:'騎士'};
+ for(let i=0;i<3000;i++){for(const k of [null,palm]){const r=N.physical(npc,wall,Math.random,k,true);assert.ok(r.hit&&r.damage>=5);}assert.ok(N.magical(npc,spell,wall,Math.random,true).damage>=31);}
+ assert.equal(N.physical(npc,wall,Math.random,null).hit,false);assert.equal(N.magical(npc,spell,wall).damage,0);
+ const world={spawn:{npc,boss:true,arena:{power:1}}},minion={spawn:{npc,arena:{power:1}}},wild={spawn:{npc,boss:true}};
+ assert.ok(B.world(world)&&!B.world(minion)&&!B.world(wild));
+ assert.deepEqual([null,palm,spell,{type:2,id:11,spell:{damage:[0,0,0]}},{type:5}].map(k=>B.radius(k,world)),[3,8,8,0,0]);
+ assert.deepEqual([null,palm,spell].map(k=>B.radius(k,wild)),[0,0,3]);
+});
+test('世界 BOSS 普通攻擊擴散：旁人 3 格內受傷、外面不受傷，障礙物擋不住；小怪普攻不擴散',async()=>{
+ const s=start(),{g}=s,hits=[],fx=[];g.setTimeout=(f,ms)=>ms?f():setTimeout(f);g.IslandNpcAi.strike=(m,k,t,quiet)=>hits.push([k,quiet]);g.IslandMonsters.playEffect=id=>fx.push(id);g.IslandCombat.clearShot=()=>false;
+ g.sure=true;vm.runInContext("window.BossCombat={WAVE:990904,is:()=>true,world:()=>sure,special:()=>false,radius:k=>k?8:3}",g);
+ await s.run();let id=1000001;const act=async(x,y)=>{g.row=[101,7,1000,1000,33505,32730,4,1,[id++,'attack',null,x,y],null];await s.run();};
+ await act(33503,32738);assert.deepEqual(hits,[[null,true]]);assert.deepEqual(fx,[990904]);
+ await act(33504,32738);assert.equal(hits.length,1);g.sure=false;await act(33500,32738);assert.equal(hits.length,1);
+});
+
+test('世界 BOSS 變身：低於 50% 換戰鬥型態並播一次演出，不會變回；進場時已低於 50% 不播演出',async()=>{
+ const make=hp=>{const s=start(),{g}=s,cut=[];g.IslandMonsters.preload=()=>{};g.Image=function(){};g.NPC_EFFECT_DATA={};g.islandMonsterFrames[9]={};g.document.querySelector=()=>({append(x){cut.push(x);}});g.document.querySelector=q=>q==='.boss-cutin'?null:{append(x){if(x.isCut)cut.push(x);}};
+  const ce=g.document.createElement;g.document.createElement=t=>{const n=ce(t);Object.defineProperty(n,'isCut',{get(){return this.className==='boss-cutin';}});return n;};
+  g.islandMonsterTemplates[7].battle={gfx:9,hp:50,sheet:'b.webp',art:'b'};g.Colosseum.battle.world=true;g.row[0]=1;g.row[2]=hp;
+  g.TmCloud.worldSync=async d=>structuredClone({n:d.n,rev:5,world:true,power:1,stage:1,phase:'fight',left:9000,seat:0,best:0,mobs:[g.row],players:[{seat:0,name:'A',me:true,damage:0}]});return {s,g,cut};};
+ const a=make(600);await a.s.run();const mob=a.g.ArenaBattle.mobs[0];assert.equal(mob.spawn.npc.gfx,1);
+ a.g.row[2]=500;await a.s.run();assert.equal(mob.spawn.npc.gfx,1,'剛好 50% 還不變');
+ a.g.row[2]=499;await a.s.run();assert.equal(mob.spawn.npc.gfx,9);assert.equal(mob.action.clip,'transform');assert.equal(a.cut.length,1);
+ a.g.row[2]=900;await a.s.run(400,3);assert.equal(mob.spawn.npc.gfx,9);assert.equal(a.cut.length,1);assert.equal(a.g.islandMonsterTemplates[7].gfx,1,'不能改到共用範本');
+ const b=make(300);await b.s.run(400,2);assert.equal(b.g.ArenaBattle.mobs[0].spawn.npc.gfx,9);assert.equal(b.cut.length,0);
+});

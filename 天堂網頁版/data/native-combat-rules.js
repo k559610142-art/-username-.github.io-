@@ -9,14 +9,16 @@ const NativeCombatRules=(()=>{
  function soak(def,rng){const cap=Math.max(0,Math.trunc(Math.max(0,10-def.ac)/({騎士:2,妖精:3,王族:5,法師:5}[def.role]||5)));return cap?rand(cap,rng)+Math.max(1,cap>>3):0;}
  // 真人打來的傷害扣掉自己的防禦與減傷（魔法的魔防已由施法者計算）
  function guard(raw,magic,def=defense(),rng=Math.random){return Math.max(0,Math.trunc(magic?raw-(def.magicReduction||0):raw-soak(def,rng)-(def.reduction||0)-(window.DollEffects?.chanceReduction()||0)));}
- function physical(npc,def=defense(),rng=Math.random,skill=null){
+ // sure：世界 BOSS 必定命中（不看防禦與迴避），傷害至少是防禦前的一成
+ const floor=(raw,sure)=>sure?Math.max(1,Math.ceil(raw*.1)):0;
+ function physical(npc,def=defense(),rng=Math.random,skill=null,sure=false){
   const level=Math.max(1,integer(npc.level,1));
   const hitRate=level+5+integer(npc.hit),die=rand(20,rng)+1;
   const dodge=Math.max(0,def.dodge||0),defendDie=def.ac>=0?10-def.ac:11+rand(-def.ac,rng);
   const attackDie=die+(npc.petAccuracy??hitRate)-3-dodge;
-  const hit=npc.petAccuracy===undefined
+  const hit=sure||(npc.petAccuracy===undefined
    ?attackDie>hitRate+19||attackDie>hitRate&&attackDie>defendDie
-   :die>1&&attackDie>defendDie;
+   :die>1&&attackDie>defendDie);
   if(!hit){
    const withoutOil=die+hitRate-3-Math.max(0,(def.dodge||0)-(def.oilDodge||0));
    const oilEvade=def.oilDodge>0&&(withoutOil>hitRate+19||withoutOil>hitRate&&withoutOil>defendDie);
@@ -30,9 +32,9 @@ const NativeCombatRules=(()=>{
   if(critical)raw=Math.floor(raw*(pet?1.5:2));
   raw+=integer(npc.dmgup);raw=Math.trunc(raw*(skill?.leverage||10)/10);
   const acDefense=soak(def,rng);
-  return {hit:true,damage:Math.max(0,Math.trunc(raw-acDefense-(def.reduction||0)-(window.DollEffects?.chanceReduction()||0))),critical,acDefense,raw};
+  return {hit:true,damage:Math.max(floor(raw,sure),Math.trunc(raw-acDefense-(def.reduction||0)-(window.DollEffects?.chanceReduction()||0))),critical,acDefense,raw};
  }
- function magical(npc,skill,def=defense(),rng=Math.random){const [base,sides,dice]=skill?.spell?.damage||[0,0,0];let raw=base;for(let i=0;i<dice&&sides;i++)raw+=1+rand(sides,rng);if(!raw)raw=Math.max(1,Math.floor((npc.str+npc.level)/10));raw=Math.max(0,raw*(npc.magicMultiplier??1)*(npc.dreamIslandMagicMultiplier??1)-(def.magicReduction||0));const factor=def.mr<100?1-Math.floor(def.mr/2)*.01:.6-Math.floor(def.mr/10)*.01;return {hit:true,damage:Math.max(0,Math.trunc(raw*Math.max(0,factor)*(window.PlayerAbilityRules?.elementalFactor(skill,def.elements)||1)*(skill?.leverage||10)/10)),magic:true};}
- let lastResult=null;function resolve(mob,skill){return lastResult=skill?.type===2?magical(window.ClassBuffs?.targetNpc?.(mob)||mob.spawn.npc,skill):physical(window.ClassBuffs?.targetNpc?.(mob)||mob.spawn.npc,undefined,undefined,skill);}
+ function magical(npc,skill,def=defense(),rng=Math.random,sure=false){const [base,sides,dice]=skill?.spell?.damage||[0,0,0];let raw=base;for(let i=0;i<dice&&sides;i++)raw+=1+rand(sides,rng);if(!raw)raw=Math.max(1,Math.floor((npc.str+npc.level)/10));raw*=(npc.magicMultiplier??1)*(npc.dreamIslandMagicMultiplier??1);const least=floor(raw*(skill?.leverage||10)/10,sure);raw=Math.max(0,raw-(def.magicReduction||0));const factor=def.mr<100?1-Math.floor(def.mr/2)*.01:.6-Math.floor(def.mr/10)*.01;return {hit:true,damage:Math.max(least,Math.trunc(raw*Math.max(0,factor)*(window.PlayerAbilityRules?.elementalFactor(skill,def.elements)||1)*(skill?.leverage||10)/10)),magic:true};}
+ let lastResult=null;function resolve(mob,skill){const npc=window.ClassBuffs?.targetNpc?.(mob)||mob.spawn.npc,sure=!!window.BossCombat?.world?.(mob);return lastResult=skill?.type===2?magical(npc,skill,undefined,undefined,sure):physical(npc,undefined,undefined,skill,sure);}
  return {guard,armorClass,defense,vitals,physical,magical,resolve,get lastResult(){return lastResult;}};
 })();window.NativeCombatRules=NativeCombatRules;

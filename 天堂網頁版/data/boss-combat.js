@@ -2,6 +2,8 @@
 window.BossCombat=(()=>{
  const dragons=new Map([[45681,[1.7,1.15,.38]],[45682,[1.9,1.25,.35]],[45683,[1.65,1.1,.4]],[45684,[1.8,1.2,.39]]]);
  const is=m=>!!m?.spawn&&!m.spawn.ally&&!m.spawn.bot&&!m.spawn.minion&&(m.spawn.boss||/BOSS/i.test(m.spawn.npc?.name||''));
+ // 競技場世界 BOSS（使用者 2026-12-26）：必定命中；普通攻擊擴散到目標周圍 3 格，傷害技能範圍至少 8 格
+ const world=m=>!!m?.spawn?.arena&&!!m.spawn.boss,SPREAD=3,WIDE=8,WAVE=990904;
  const rage=m=>is(m)&&m.hp>0&&m.hp*10<m.spawn.npc.hp*3;
  function scale(m,k,amount){
   if(m?.spawn?.arena)amount*=m.spawn.arena.power; // 無限大賽每關提高攻擊
@@ -86,5 +88,9 @@ window.BossCombat=(()=>{
    if(r.hit)Summons.hurt(a,scale(m,k,r.damage));
   }
  }
- return {is,rage,scale,radius:k=>radii[k.id]||Math.max(...(k.area||[]),0),active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
+ function radius(k,m){
+  const own=k?radii[k.id]||Math.max(...(k.area||[]),0):0;if(!world(m))return own;
+  return k?k.type===1||k.type===2&&!special(k)&&k.spell?.damage?.some(Boolean)?Math.max(WIDE,own):own:SPREAD;
+ }
+ return {is,world,WAVE,rage,scale,radius,active,list,clear,cast,special,reach,tick,splash,get morph(){return active('poly')?effects.get('poly').value:null;}};
 })();

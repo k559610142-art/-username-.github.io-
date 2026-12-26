@@ -1,5 +1,6 @@
 // 功夫聖誕老人：SDF 立體造型，8 方向輸出
-const FS=`precision highp float;uniform vec2 R;uniform float yaw,PX,GY;uniform vec3 V[14];uniform vec4 Q;uniform mat3 B;uniform vec3 BO;uniform float glow,seed;
+const BT=window.BATTLE; // battle.html：戰鬥型態
+let FS=`precision highp float;uniform vec2 R;uniform float yaw,PX,GY;uniform vec3 V[14];uniform vec4 Q;uniform mat3 B;uniform vec3 BO;uniform float glow,seed;
 #define FL V[0]
 #define FR V[1]
 #define HL V[2]
@@ -88,7 +89,9 @@ void main(){
  c*=li;vec3 H=normalize(L-rd);float sp2=m.y>4.5&&m.y<5.5?1.6:m.y>2.5&&m.y<3.5?.35:m.y>9.5&&m.y<10.5?1.:.05;c+=sp2*vec3(1.,.9,.7)*pow(max(dot(n,H),0.),40.)*sh;
  float gl=glow*(min(exp(-9.*length(lp-HL)),1.)+exp(-9.*length(lp-HR)));c+=vec3(1.5,.75,.16)*gl;c+=glow*.35*vec3(1.,.6,.15)*rim;
  c=c/(1.+c*.25);c=pow(clamp(c,0.,1.),vec3(.52));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1);gl_FragColor=vec4(clamp(c,0.,1.),1.);}`;
-const Z=1.4,SS=4,W=300*Z,H=Math.round(260*Z),GYp=90*Z,PXU=66*Z; // Z＝人物大小倍率
+if(BT){const a=FS.indexOf('vec2 map(vec3 w){'),b=FS.indexOf('vec3 nor(vec3 p)');FS=FS.slice(0,a)+BT.map+FS.slice(b);
+ FS=FS.replace(':vec3(.10,.08,.08);}',':m<11.5?vec3(.10,.08,.08):m<12.5?vec3(.30,.02,.03):vec3(.93,.92,.88);}').replace(' float df=max(dot(n,L)',()=>BT.shade+' float df=max(dot(n,L)').replace('c=c/(1.+c*.25);','c*=mix(.25,1.,smoothstep(.05,.32,dot(n,-rd)));c=c/(1.+c*.25);');}
+const Z=BT?.Z||1.4,SS=BT?3:4,W=300*Z,H=Math.round(260*Z),GYp=90*Z,PXU=66*Z; // Z＝人物大小倍率
 const cv=document.createElement('canvas');cv.width=W*SS;cv.height=H*SS;const gl=cv.getContext('webgl',{premultipliedAlpha:false,preserveDrawingBuffer:true,antialias:false});
 const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o;};
 const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
@@ -97,18 +100,19 @@ const U=n=>gl.getUniformLocation(pr,n);
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,s)=>a.map(v=>v*s),len=a=>Math.hypot(...a),mix=(a,b,t)=>Array.isArray(a)?a.map((v,i)=>v+(b[i]-v)*t):a+(b-a)*t;
 const ry=(p,a)=>[p[0]*Math.cos(a)+p[2]*Math.sin(a),p[1],-p[0]*Math.sin(a)+p[2]*Math.cos(a)];
 // 姿勢：L＝角色左手側（+x）。hl/hr 為手腕位置（相對胸口），fl/fr 為腳，tw 上身扭轉，lean 前傾
-const base={fl:[.24,0,.06],fr:[-.24,0,-.06],hl:[.12,.02,.34],hr:[-.22,-.12,.26],y:0,tw:0,lean:.03,side:0,yaw:0,fall:0,tip:[.13,.13,-.12],glow:0,hem:.32,up:0};
+const base={fl:[.24,0,.06],fr:[-.24,0,-.06],hl:[.12,.02,.34],hr:[-.22,-.12,.26],y:0,tw:0,lean:.03,side:0,yaw:0,fall:0,tip:[.13,.13,-.12],glow:0,hem:.32,up:0,...BT?.pose};
 function joints(a,b,l,pole){const d=sub(b,a),D=len(d),m=mix(a,b,.5),h=Math.sqrt(Math.max(.0004,l*l-D*D/4));const u=mul(d,1/(D||1));let p=sub(pole,mul(u,pole[0]*u[0]+pole[1]*u[1]+pole[2]*u[2]));p=mul(p,1/(len(p)||1));return add(m,mul(p,Math.min(h,.26)));}
 function pose(o={}){return {...base,...o};}
 function lerp(a,b,t){const r={};for(const k in a)r[k]=mix(a[k],b[k],t);return r;}
+const SW=BT?.shoulder||.235,SEG=BT?.seg||.28,RE=BT?.reach||.5;
 function setup(s){
  const PV=[(s.fl[0]+s.fr[0])*.18+s.side*.4,.86-s.y,(s.fl[2]+s.fr[2])*.2],CH=add(PV,[s.side*.5,.4,s.lean*1.2]);
- const sl=add(CH,ry([.235,.1,0],s.tw)),sr=add(CH,ry([-.235,.1,0],s.tw));const lim=(sh,h)=>{const d=sub(h,sh),D=len(d);return D>.5?add(sh,mul(d,.5/D)):h;};
+ const sl=add(CH,ry([SW,.1,0],s.tw)),sr=add(CH,ry([-SW,.1,0],s.tw));const lim=(sh,h)=>{const d=sub(h,sh),D=len(d);return D>RE?add(sh,mul(d,RE/D)):h;};
  const hl=lim(sl,add(CH,ry(s.hl,s.tw))),hr=lim(sr,add(CH,ry(s.hr,s.tw)));
  const HD=add(CH,[s.side*.2,.375,.03+s.lean*.5]);
  const kn=(f,x)=>joints(add(PV,[x,-.05,0]),add(f,[0,.12,0]),.42,[x*1.5,0,1]);
  const spread=Math.abs(s.fl[0]-s.fr[0]),dep=Math.abs(s.fl[2]-s.fr[2]);
- const V=[s.fl,s.fr,hl,hr,joints(sl,hl,.28,[1,-1.1,-.5]),joints(sr,hr,.28,[-1,-1.1,-.5]),PV,CH,sl,sr,HD,s.tip,kn(s.fl,.1),kn(s.fr,-.1)];
+ const V=[s.fl,s.fr,hl,hr,joints(sl,hl,SEG,[1,-1.1,-.5]),joints(sr,hr,SEG,[-1,-1.1,-.5]),PV,CH,sl,sr,HD,s.tip,kn(s.fl,.1),kn(s.fr,-.1)];
  gl.uniform3fv(U('V'),V.flat());gl.uniform4f(U('Q'),s.hem,Math.min(.5,.27+spread*.3),Math.min(.46,.25+dep*.34),0);gl.uniform1f(U('glow'),s.glow);
  // 倒下：繞腳後方向後仰
  const a=-s.fall,c=Math.cos(a),n=Math.sin(a);gl.uniformMatrix3fv(U('B'),false,[1,0,0,0,c,n,0,-n,c]);gl.uniform3f(U('BO'),0,.16,-.05);
@@ -131,4 +135,13 @@ const A={
  special:key([[90,0],[80,.12],[80,.24],[80,.36],[80,.48],[80,.6],[80,.7],[150,.82],[100,.95]],[[0,guard],[.12,pose({y:.1,tw:-.6,hl:[.1,.05,.35],hr:[-.3,0,.05],glow:.2})],[.4,pose({y:.04,yaw:Math.PI,hl:[.58,.12,.1],hr:[-.58,.12,-.1],glow:.5,tip:[.22,.1,-.1]})],[.7,pose({y:.04,yaw:Math.PI*2,hl:[.5,.3,.08],hr:[-.5,.3,-.05],glow:.6,tip:[.22,.1,-.1]})],[.85,pose({y:.02,yaw:Math.PI*2,hl:[.32,.55,.12],hr:[-.32,.55,.12],glow:.9,fl:[.28,0,.04],fr:[-.28,0,-.04]})],[1,{...guard,yaw:Math.PI*2}]]),
  death:key([[110,0],[110,.18],[110,.34],[100,.5],[90,.64],[90,.78],[160,.9],[600,1]],[[0,guard],[.2,pose({y:.06,lean:-.1,tw:.3,hl:[.4,.2,.2],hr:[-.4,.15,.2]})],[.42,pose({y:.12,lean:-.12,fall:.35,hl:[.5,.25,.12],hr:[-.5,.25,.1],fl:[.2,.03,.16],fr:[-.2,0,.05]})],[.75,pose({y:.05,fall:1.2,hl:[.5,.3,.12],hr:[-.5,.25,.12],fl:[.2,.06,.1],fr:[-.2,0,.05]})],[.9,pose({y:0,fall:1.42,hl:[.52,.2,.02],hr:[-.52,.15,.02],fl:[.2,.03,.06],fr:[-.2,0,.02]})],[1,pose({y:0,fall:1.42,hl:[.52,.2,.0],hr:[-.52,.15,.0],fl:[.2,0,.04],fr:[-.2,0,.02]})]])
 };
+if(BT){
+ A.idle=Array.from({length:8},(_,i)=>{const p=Math.PI*2*i/8,s=Math.sin(p),b=BT.pose;return [150,pose({y:b.y+.018*s,hl:add(b.hl,[0,.025*s,0]),hr:add(b.hr,[0,.025*Math.cos(p),0]),tip:[.16+.03*s,.1+.02*Math.cos(p),-.14]})];});
+ A.walk=Array.from({length:8},(_,i)=>{const p=Math.PI*2*i/8,s=Math.sin(p),c=Math.cos(p);return [80,pose({fl:[.18,Math.max(0,c)*.15,.32*s],fr:[-.18,Math.max(0,-c)*.15,-.32*s],y:.05+.03*Math.abs(s),lean:.16,tw:-.25*s,hl:[.48,-.18,.16-.26*s],hr:[-.48,-.18,.16+.26*s],tip:[.12,.08,-.2]})];});
+ // 重拳：右拳直轟（同參考圖），再換左勾拳
+ A.attack=key([[90,0],[80,.18],[70,.36],[90,.5],[80,.68],[80,.82],[100,.94]],[[0,guard],[.2,pose({y:.12,tw:-.75,hl:[.35,.02,.42],hr:[-.45,-.02,-.2],fl:[.28,0,.24],fr:[-.28,0,-.24]})],[.42,pose({y:.12,tw:.5,lean:.2,hr:[-.3,.12,.8],hl:[.52,-.22,-.12],fl:[.26,0,.36],fr:[-.28,0,-.32]})],[.62,pose({y:.1,tw:.2,lean:.12,hr:[-.38,.05,.4],hl:[.5,-.1,.0],fl:[.26,0,.3],fr:[-.28,0,-.26]})],[.84,pose({y:.12,tw:-.5,lean:.2,hl:[.3,.12,.8],hr:[-.52,-.2,-.1],fl:[.26,0,.36],fr:[-.28,0,-.32]})],[1,guard]]);
+ A.cast=key([[110,0],[110,.16],[110,.3],[120,.44],[70,.56],[70,.64],[170,.72],[120,.84],[100,.95]],[[0,guard],[.2,pose({y:.05,hl:[.66,.26,.1],hr:[-.66,.26,.1],glow:.25})],[.46,pose({y:.2,lean:-.02,tw:-.55,hl:[.3,-.1,.1],hr:[-.5,-.25,-.05],glow:.9,fl:[.34,0,.18],fr:[-.34,0,-.18]})],[.64,pose({y:.18,lean:.22,hl:[.2,.12,.72],hr:[-.2,.12,.72],glow:1,fl:[.28,0,.38],fr:[-.3,0,-.34]})],[.8,pose({y:.17,lean:.2,hl:[.22,.12,.7],hr:[-.22,.12,.7],glow:.8,fl:[.28,0,.38],fr:[-.3,0,-.34]})],[1,guard]]);
+ // 變身：蓄力蹲低、怒吼張臂
+ A.transform=key([[110,0],[110,.14],[120,.28],[90,.4],[90,.5],[140,.6],[140,.7],[140,.8],[120,.92]],[[0,guard],[.3,pose({y:.2,lean:.2,hl:[.2,-.2,.3],hr:[-.2,-.2,.3],glow:.5})],[.5,pose({y:.02,lean:-.1,hl:[.72,.02,.06],hr:[-.72,.02,.06],glow:1,fl:[.36,0,.06],fr:[-.36,0,-.06],tip:[.1,.24,-.1]})],[.8,pose({y:.05,lean:-.08,hl:[.68,-.06,.14],hr:[-.68,-.06,.14],glow:1,fl:[.36,0,.06],fr:[-.36,0,-.06],tip:[.14,.22,-.12]})],[1,guard]]);
+}
 function board(h,scale=1){const rows=Object.entries(A),x=out.getContext('2d');out.width=9*150*scale;out.height=rows.length*165*scale;x.fillStyle='#6b6654';x.fillRect(0,0,out.width,out.height);rows.forEach(([n,f],r)=>f.forEach(([,p],i)=>x.drawImage(render(p,h),75*Z,19*Z,150*Z,165*Z,i*150*scale,r*165*scale,150*scale,165*scale)));out.style.width='100%';}
