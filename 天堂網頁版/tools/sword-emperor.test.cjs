@@ -60,21 +60,21 @@ test('大千諸仙弒魔訣：先金字後動畫，目標中心 10 格，巨劍�
  for(let t=5;t<s.ms;t+=10)c.SwordEmperorSkills.draw(pen,{ki:s.ki,cast:s.ms},t,0,0,0,0,1);
  const order=[...new Set(cells)];assert.equal(order.length,27);assert.ok(order.slice(0,12).every(x=>x.startsWith('heaven-title')));assert.ok(order.slice(12).every(x=>x.startsWith('heaven:')));
 });
-test('九天十地無蒼生：先血字後動畫，20 格範圍，剛好 10 段傷害',()=>{
+test('九天十地無蒼生：20 格施放觸發、全戰場、剛好 10 段傷害',()=>{
  const c=setup(),AI=c.IslandNpcAi,npc=c.islandMonsterTemplates[990943],V=c.SwordEmperorSkills.VOID,s=npc.skills[0],hurt=[];
- assert.equal(s.spell.name,'九天十地無蒼生');assert.equal(s.hits.length,10);assert.equal(s.ms,7000);assert.ok(s.hits.every((h,i)=>h*s.ms>=V.title&&h<1&&(!i||h>s.hits[i-1])));
+ assert.equal(s.spell.name,'九天十地無蒼生');assert.equal(s.hits.length,10);assert.equal(s.ms,8000);assert.ok(s.hits.every((h,i)=>h*s.ms>=V.title&&h<1&&(!i||h>s.hits[i-1])));
  const m={x:0,y:0,homeX:0,homeY:0,hp:npc.hp*.5+1,heading:4,spawn:{npc,boss:true,arena:{power:1}}},steps=[[1,0],[0,1],[-1,0],[0,-1]];
  AI.playerActive();AI.reset(m);m.alert=true;
  assert.notEqual(AI.pickSkill(m,1,1000,3),s);m.hp=npc.hp*.5;assert.equal(AI.pickSkill(m,20,1000,3),s);assert.notEqual(AI.pickSkill(m,21,1000,3),s);
- assert.equal(c.BossCombat.radius(s,m),20);
+ assert.equal(c.BossCombat.radius(s,m),20);assert.equal(c.BossCombat.fullBattle(m,s),true);assert.equal(c.BossCombat.fullBattle(m,npc.skills[1]),false);
  c.CharacterActions.damage=n=>hurt.push(n);const at=[];
- for(let t=1000;t<8000;t+=10){const n=hurt.length;AI.update(m,t,[m],steps,()=>false);if(hurt.length>n)at.push(t);if(t===3990)assert.equal(hurt.length,0);}
- assert.equal(hurt.length,10);assert.ok(hurt.every(n=>n>0));assert.deepEqual(at,Array.from(V.hits,n=>1000+3000+(n-1)*200));
- AI.reset(m);m.alert=true;m.hp=npc.hp*.5;hurt.length=0;AI.update(m,60000,[m],steps,()=>false);AI.update(m,63400,[m],steps,()=>false);assert.equal(hurt.length,1);
- c.CharacterActions.dead=true;for(let t=63500;t<67000;t+=100)AI.update(m,t,[m],steps,()=>false);assert.equal(hurt.length,1);
+ for(let t=1000;t<9000;t+=10){if(t===2000){c.worldX=50;c.IslandCombat.clearShot=()=>false;}const n=hurt.length;AI.update(m,t,[m],steps,()=>false);if(hurt.length>n)at.push(t);if(t===4990)assert.equal(hurt.length,0);}
+ assert.equal(hurt.length,10);assert.ok(hurt.every(n=>n>0));assert.deepEqual(at,Array.from(V.hits,n=>1000+4000+(n-1)*200));
+ c.worldX=1;c.IslandCombat.clearShot=()=>true;AI.reset(m);m.alert=true;m.hp=npc.hp*.5;hurt.length=0;AI.update(m,60000,[m],steps,()=>false);AI.update(m,64400,[m],steps,()=>false);assert.equal(hurt.length,1);
+ c.CharacterActions.dead=true;for(let t=64500;t<68000;t+=100)AI.update(m,t,[m],steps,()=>false);assert.equal(hurt.length,1);
  // 每一格都畫得到，血字在技能動畫之前；畫面以整個視窗為準
  const cells=[],pen={canvas:{width:780,height:1600},getTransform:()=>({a:2}),save(){},restore(){},fillRect(...r){assert.deepEqual(r,[0,0,390,800]);},drawImage(image,x,y,w,h,...dst){assert.ok(dst.every(Number.isFinite));cells.push(image.src.match(/void-(\w+)/)[1]+':'+x+','+y);}};
- for(let t=5;t<7000;t+=10)c.SwordEmperorSkills.draw(pen,{ki:s.ki,cast:s.ms},t,0,0,0,0,1);
+ for(let t=5;t<8000;t+=10)c.SwordEmperorSkills.draw(pen,{ki:s.ki,cast:s.ms},t,0,0,0,0,1);
  const order=[...new Set(cells)];assert.equal(order.length,32);assert.ok(order.slice(0,12).every(x=>x.startsWith('title')));assert.ok(order.slice(12).every(x=>/^[12]:/.test(x)));
 });
 test('release protection, data load order and GM entry metadata',()=>{

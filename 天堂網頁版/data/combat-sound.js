@@ -26,10 +26,11 @@ const CombatSound = (() => {
     return ctx;
   }
   for (const type of ['pointerdown', 'touchend', 'keydown']) addEventListener(type, () => { if (enabled) audio(); }, {capture: true, passive: true});
+  const soundPath=id=>'assets/combat-sound/'+id+(['sword-emperor-void-voice','sword-emperor-void-cinematic'].includes(id)?'.mp3':'.wav');
   function load(id, c) {
     const entry = {buffer: null, failed: false, wanted: 0, volume: 0};
     buffers.set(id, entry);
-    fetch('assets/combat-sound/' + id + '.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+    fetch(soundPath(id)).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
       .then(data => new Promise((ok, fail) => c.decodeAudioData(data, ok, fail)))
       .then(buffer => { entry.buffer = buffer; if (performance.now() - entry.wanted < (entry.late || 250)) start(entry, entry.volume); })
       .catch(() => { entry.failed = true; });
@@ -60,7 +61,7 @@ const CombatSound = (() => {
     }
     let clip = clips.get(id);
     if (!clip) {
-      clip = new Audio('assets/combat-sound/'+id+'.wav');
+      clip = new Audio(soundPath(id));
       clip.addEventListener('ended', () => playing.delete(clip));
       clip.addEventListener('error', () => playing.delete(clip));
       clips.set(id, clip);
@@ -144,6 +145,8 @@ const CombatSound = (() => {
       hit((dead && (morph?.[8] || avatar?.[8])) || playerEvents(2),.58);
     },
     monsterAttack(mob,skill,duration) {
+      // The approved cinematic mix starts once with the title; the two dragon roars and ten impact sounds are timed inside the clip.
+      if(skill?.ki==='emperor-void'){play('sword-emperor-void-cinematic',.85,150);return;}
       const clips = combatSoundData[mob.spawn.npc.gfx];
       const action = mob.action;
       const code = skill?.action || (skill?.type===2 ? skill.spell?.action || 19 : 1);

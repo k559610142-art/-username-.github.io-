@@ -217,7 +217,7 @@ const IslandNpcAi = (() => {
       if (now >= hit.at) {
         mob.windup = null;
         // 世界 BOSS 出手後，跑開或躲到障礙物後面也會被打中
-        if (window.BossCombat?.sure?.(mob) || clear && gap <= hit.range) strike(mob, hit.skill, now,false,hit.sword);
+        if (window.BossCombat?.fullBattle?.(mob,hit.skill) || window.BossCombat?.sure?.(mob) || clear && gap <= hit.range) strike(mob, hit.skill, now,false,hit.sword);
         // 多段技能（skill.hits）：排入下一段，直到打完、BOSS 倒下或玩家倒下
         const next=(hit.step||0)+1,times=hit.skill?.hits;
         if(times?.[next]!==undefined&&mob.hp>0&&!CharacterActions.dead)mob.windup={...hit,step:next,at:hit.start+hit.duration*times[next]};

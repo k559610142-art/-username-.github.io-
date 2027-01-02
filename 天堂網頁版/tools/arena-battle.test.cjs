@@ -244,3 +244,20 @@ test('連續 BOSS：死亡後倒數、換下一隻，漏收死亡通知也會換
  wave={...wave,no:1};g.islandMonsterTemplates[7].introLoop=true;g.islandMonsterTemplates[7].intro='-mage';mobs=[row(7,1000)];await s.run();assert.equal(intro.at(-1),'-mage');mobs=[row(7,0)];alive=[];await s.run();assert.equal(intro.at(-1),null,'死亡時停止循環音樂');mobs=[row(9,1000)];alive=[1];await s.run(400,20);mobs=[row(9,1000)];wave={...wave,no:3};await s.run();
  wave=undefined;await s.run();assert.equal(A.mobs.length,1);
 });
+
+test('九天十地無蒼生：其他玩家超出20格且有障礙仍命中10段，其他技能維持原範圍',async()=>{
+ const s=start(),{g}=s,sync=g.TmCloud.arenaSync;
+ Object.assign(g,{nativeMonsterFiles:new Set(),combatSoundData:{},NPC_EFFECT_DATA:{},Image:class{},worldX:33519,worldY:32748});
+ g.IslandMonsters.preload=()=>{};g.IslandMonsters.playKi=()=>{};g.IslandCombat.clearShot=()=>false;
+ for(const f of ['sword-emperor-art.js','sword-emperor.js','boss-combat.js'])vm.runInContext(read(f),g);
+ const npc=g.islandMonsterTemplates[990943],voidSkill=npc.skills.find(k=>k.ki==='emperor-void'),ordinary=npc.skills.find(k=>k.ki==='emperor-array');
+ g.Colosseum.battle.world=true;g.TmCloud.worldSync=async(...a)=>({...await sync(...a),world:true,power:1});
+ g.row=[1,990943,10000000,20000000,33491,32721,4,3,null,null];await s.run();
+ const calls=[],timers=[];g.IslandNpcAi.strike=(m,k)=>calls.push(k.ki);g.setTimeout=(fn,ms)=>{timers.push([fn,ms]);};
+ const cast=async(id,skill)=>{g.row=[1,990943,10000000,20000000,33491,32721,4,3,[id,skill.clip,skill.order,33491,32721],null];await s.run();};
+ await cast(1,voidSkill);assert.equal(timers.length,10);assert.deepEqual(timers.map(t=>t[1]),Array.from(voidSkill.hits,t=>t*voidSkill.ms));for(const [fn] of timers.splice(0))fn();
+ assert.deepEqual(calls,Array(10).fill('emperor-void'));
+ await cast(2,ordinary);assert.equal(timers.length,2);for(const [fn] of timers.splice(0))fn();assert.equal(calls.length,10);
+ await cast(3,voidSkill);g.CharacterActions.dead=true;for(const [fn] of timers.splice(0))fn();assert.equal(calls.length,10);
+ g.CharacterActions.dead=false;await cast(4,voidSkill);g.phase='rest';await s.run();for(const [fn] of timers.splice(0))fn();assert.equal(calls.length,10);
+});

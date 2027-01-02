@@ -9,8 +9,8 @@
  const SET={array:2400,ultimate:3600};
  SET.ms=SET.array+SET.ultimate;
  const setHits=[SET.array*6/12/SET.ms,(SET.array+SET.ultimate*7/12)/SET.ms];
- // 九天十地無蒼生（使用者 2026-12-31）：先播 3 秒血字，再播 4 秒技能動畫；動畫第 3 格起分 10 段命中。
- const VOID={title:3000,film:4000,titles:12,frames:20,hits:[3,4,5,9,10,12,13,16,18,19]};
+ // 九天十地無蒼生：先播 4 秒血字與核准的原聲參考念白，接神龍咆哮及 4 秒技能動畫；10 段命中與爆破聲同步，音軌含收尾餘音。
+ const VOID={title:4000,film:4000,titles:12,frames:20,hits:[3,4,5,9,10,12,13,16,18,19]};
  VOID.ms=VOID.title+VOID.film;
  const voidHits=VOID.hits.map(n=>(VOID.title+(n-1)*VOID.film/VOID.frames)/VOID.ms);
  // 大千諸仙弒魔訣（使用者 2026-12-31）：先播 3 秒金字，再播 15 格技能動畫；第 14 格巨劍刺地時命中。
@@ -39,14 +39,14 @@
  const skill=(order,kind,name,{radius,ms,reuse,chance,hp,mp,damage,leverage,target,hits})=>({
   order,type:2,chance,hp,companionHp:0,triggerRange:-radius,limit:0,changeTarget:0,range:radius,area:[radius,radius],leverage,
   id:ID*10+order,gfx:0,action:19,summon:[0,0,0],poly:0,reuse,clip:kind,ki:kind,ms,hit:HIT[kind],...(hits?{hits}:{}),
-  spell:{name,mp,reuse:0,duration:0,damage,range:radius,target,action:19,gfx:0,gfx2:0}
+  ...(kind==='emperor-void'?{fullBattle:true}:{}),spell:{name,mp,reuse:0,duration:0,damage,range:radius,target,action:19,gfx:0,gfx2:0}
  });
  const level=180,hp=20000000;
  islandMonsterTemplates[ID]={name:'[BOSS] 劍帝・軒轅無敵',kind:'L1Monster',gfx:ID,level,hp,mp:8000,ac:-200,
   str:90,con:80,dex:70,wis:80,int:90,mr:160,exp:10000,ranged:3,walk:600,attack:1040,cast:2400,
   poison:0,paralysis:0,aggressive:true,agroSosc:true,agroCoi:true,family:'',familyAggro:0,damageReduction:0,
   regeneration:{hp:0,hpMs:3000,mp:500,mpMs:5000},skills:[
-   // 10 段傷害、自身中心 20 格；damage 是每一段的數值。
+   // 10 段全戰場傷害；20 格為原本施放觸發距離，damage 是每一段的數值。
    skill(2,kinds[2],'九天十地無蒼生',{radius:20,ms:VOID.ms,reuse:45000,chance:40,hp:50,mp:200,damage:[90,10,6],leverage:15,target:'none',hits:voidHits}),
    // 冷卻加上比原本多出的演出時間，兩次施放的間隔不變。
    skill(0,kinds[1],'大千諸仙弒魔訣',{radius:10,ms:HEAVEN.ms,reuse:14400+HEAVEN.ms,chance:55,hp:60,mp:90,damage:[400,15,10],leverage:20,target:'attack'}),
@@ -78,7 +78,7 @@
   }
   return entry.image;
  }
- function preload(npc){if(npc?.gfx===ID){for(const part of ['array','ultimate'])sheet(part);for(const name of Object.keys(voidArt))voidSheet(name);}}
+ function preload(npc){if(npc?.gfx===ID){for(const part of ['array','ultimate'])sheet(part);for(const name of Object.keys(voidArt))voidSheet(name);if(typeof CombatSound!=='undefined')CombatSound.preload?.('sword-emperor-void-cinematic');}}
  // 全畫面演出：以畫面為準，不跟著 BOSS 或目標位置移動。
  function voidCell(pen,name,index,x,y,w,h,alpha=1){
   const image=voidSheet(name),[,cols,cw,ch]=voidArt[name];
